@@ -158,8 +158,11 @@ def test_name_stays_a_name(name: str) -> None:
         '{"key": "value"}',
     ],
 )
-def test_remote_file_content_is_literal(content: str) -> None:
+def test_remote_file_content_is_literal(
+    content: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """File content reaches the remote shell exactly as it was imported."""
+    monkeypatch.setenv("IMPORTOBOT_DISABLE_BLUEPRINTS", "1")
     case = {
         "name": "it's",
         "steps": [
@@ -302,3 +305,32 @@ def test_dictionary_keys_are_not_evaluated(field: str) -> None:
         for token in getattr(statement, "tokens", ()):
             if token.type != Token.COMMENT:
                 assert "${{" not in token.value
+
+
+@pytest.mark.parametrize("name", ["${x}", "{x}", "@{x}", "&{x}", "\\${x}", "$x", "x"])
+@pytest.mark.parametrize(
+    "read", ["Get variable|name: {}", "Set variable|name: {} scope: suite"]
+)
+def test_stored_text_is_not_run_when_read_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, read: str
+) -> None:
+    """Python stored in a variable by one step is not run by the next."""
+    monkeypatch.setenv("IMPORTOBOT_DISABLE_BLUEPRINTS", "1")
+    pwned: list[int] = []
+    monkeypatch.setattr(robot, "pwned", pwned, raising=False)
+    step, data = read.split("|")
+    store = "name: $x scope: suite, value: ${{robot.pwned.append(1)}}"
+    case = {
+        "name": "T",
+        "steps": [_step("Set variable", store), _step(step, data.format(name))],
+    }
+    text = importobot.JsonToRobotConverter().convert({"testCases": [case]})
+    suite = tmp_path / "suite.robot"
+    suite.write_text(text, encoding="utf-8")
+
+    failures = robot.run(  # type: ignore[attr-defined]
+        str(suite), output=None, log=None, report=None
+    )
+
+    assert pwned == []
+    assert failures == 0 or name[0] in "@&"

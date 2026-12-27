@@ -57,8 +57,20 @@ class ConversionKeywordsMixin:
         return f"Convert To Number    {value}"
 
 
-# Robot Framework resolves these names twice, which would undo any escaping.
-_VARIABLE_NAME = re.compile(r"\\?[$@&]?(?:[\w.-]+|\{[\w.-]+\})")
+_VARIABLE_NAME = re.compile(r"\\?([$@&]?)(?:([\w.-]+)|\{([\w.-]+)\})")
+
+
+def _unresolved_name(name: str) -> str:
+    """Return a variable name as ``$name``, which Robot Framework does not resolve.
+
+    Keywords that take a variable name resolve it again after the usual argument
+    resolution. Given ``${name}`` they would evaluate the variable's own value.
+    """
+    match = _VARIABLE_NAME.fullmatch(name)
+    if not match:
+        return "$variable_name"
+    sigil, bare, braced = match.groups()
+    return f"{sigil or '$'}{bare or braced}"
 
 
 class VariableKeywordsMixin:
@@ -89,13 +101,14 @@ class VariableKeywordsMixin:
         value = self._extract_pattern(test_data, r"(?:value|val)[:\s=]+(.+)")
         scope = self._extract_pattern(test_data, r"(?:scope)[:\s=]+([^,\s]+)")
 
-        if not _VARIABLE_NAME.fullmatch(name):
+        if not name:
             name = "${variable_name}"
         if not value:
             value = "default_value"
 
         if scope and scope.lower() in ["global", "suite", "test", "local"]:
             keyword_name = f"Set {scope.title()} Variable"
+            name = _unresolved_name(name)
         else:
             keyword_name = "Set Variable"
 
@@ -108,8 +121,7 @@ class VariableKeywordsMixin:
         )
         default = self._extract_pattern(test_data, r"(?:default)[:\s=]+(.+)")
 
-        if not _VARIABLE_NAME.fullmatch(name):
-            name = "${variable_name}"
+        name = _unresolved_name(name)
 
         if default:
             return f"Get Variable Value    {name}    {default}"

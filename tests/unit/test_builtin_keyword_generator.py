@@ -66,7 +66,7 @@ class TestLoggingAndVariableKeywords:
         """Test get variable keyword generation."""
         test_data = "name: test_var"
         result = generator.generate_get_variable_keyword(test_data)
-        assert result == "Get Variable Value    test_var"
+        assert result == "Get Variable Value    $test_var"
 
 
 class TestStringValidationKeywords:
