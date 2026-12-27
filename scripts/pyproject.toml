@@ -13,7 +13,6 @@ dependencies = [
     "matplotlib>=3.5.0",
     "numpy>=1.20.0",
     "pandas>=1.5.0",
-    "seaborn>=0.11.0",
 
     # Import the main importobot package as a dependency (local workspace member)
     "importobot",
@@ -26,16 +25,13 @@ importobot = { workspace = true }
 interactive-demo = "importobot_scripts.interactive_demo:main"
 generate-enterprise-tests = "importobot_scripts.generate_enterprise_tests:main"
 generate-zephyr-tests = "importobot_scripts.generate_zephyr_tests:main"
-importobot-mcp = "importobot_scripts.mcp_cli:main"
 
 [dependency-groups]
 dev = [
     "pytest>=7.0.0",
     "pytest-cov>=4.0.0",
-    "pytest-mock>=3.10.0",
     "coverage>=7.0.0",
     "ruff>=0.1.0",
-    "PyQt5>=5.15.0",
 ]
 
 [tool.pytest.ini_options]
@@ -95,7 +91,7 @@ select = [
     "UP", # pyupgrade
 ]
 ignore = [
-    "E501",  # line too long, handled by black
+    "E501",  # line too long
     "B008",  # do not perform function calls in argument defaults
     "C901",  # too complex
 ]

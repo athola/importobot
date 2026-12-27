@@ -66,12 +66,6 @@ generate-tests:  ## Generate test cases
 	$(MAKE) generate-enterprise-tests
 	$(MAKE) generate-zephyr-tests
 
-MCP_ARGS ?=
-
-mcp:  ## Launch the Importobot MCP CLI (set MCP_ARGS=\"--help\" etc.)
-	@echo "==================== Launching Importobot MCP CLI ===================="
-	uv run importobot-mcp $(MCP_ARGS)
-
 all:  ## Run all checks (lint, test, format)
 	$(MAKE) lint
 	$(MAKE) test

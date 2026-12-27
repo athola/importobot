@@ -7,12 +7,10 @@ measures to ensure safe execution of the demo script.
 
 import importlib.util
 import logging
-import os
 import re
 import subprocess
 import time
 from pathlib import Path
-from typing import Any
 
 # Get logger for security events (configured by DemoLogger)
 security_logger = logging.getLogger("demo_security")
@@ -133,106 +131,6 @@ def sanitize_command(command: str, allowed_commands: list[str] | None = None) ->
     return command.strip()
 
 
-def validate_json_structure(
-    data: dict[str, Any], required_keys: list[str] | None = None
-) -> bool:
-    """
-    Validate JSON data structure.
-
-    Args:
-        data: JSON data to validate
-        required_keys: List of required top-level keys
-
-    Returns:
-        True if valid
-
-    Raises:
-        ValidationError: If validation fails
-    """
-    if not isinstance(data, dict):
-        raise ValidationError("JSON data must be a dictionary")
-
-    if required_keys:
-        missing_keys = [key for key in required_keys if key not in data]
-        if missing_keys:
-            raise ValidationError(f"Missing required keys: {missing_keys}")
-
-    return True
-
-
-def validate_numeric_range(
-    value: int | float,
-    min_val: float | None = None,
-    max_val: float | None = None,
-    name: str = "value",
-) -> bool:
-    """
-    Validate that a numeric value is within acceptable range.
-
-    Args:
-        value: Value to validate
-        min_val: Minimum allowed value
-        max_val: Maximum allowed value
-        name: Name of the value for error messages
-
-    Returns:
-        True if valid
-
-    Raises:
-        ValidationError: If validation fails
-    """
-    if not isinstance(value, int | float):
-        raise ValidationError(f"{name} must be a number")
-
-    if min_val is not None and value < min_val:
-        raise ValidationError(f"{name} must be at least {min_val}")
-
-    if max_val is not None and value > max_val:
-        raise ValidationError(f"{name} must be at most {max_val}")
-
-    return True
-
-
-def validate_business_metrics(metrics: dict[str, Any]) -> tuple[bool, list[str]]:
-    """
-    Validate business metrics for reasonableness.
-
-    Args:
-        metrics: Dictionary of business metrics
-
-    Returns:
-        Tuple of (is_valid, list_of_errors)
-    """
-    errors = []
-
-    try:
-        # Required keys for business metrics
-        required_keys = ["test_cases", "manual_time_per_test_days", "daily_cost_usd"]
-        validate_json_structure(metrics, required_keys)
-
-        # Validate individual metrics
-        validate_numeric_range(metrics["test_cases"], 1, 100000, "test_cases")
-        validate_numeric_range(
-            metrics["manual_time_per_test_days"], 0.1, 30, "manual_time_per_test_days"
-        )
-        validate_numeric_range(metrics["daily_cost_usd"], 100, 10000, "daily_cost_usd")
-
-        if "manual_success_rate" in metrics:
-            validate_numeric_range(
-                metrics["manual_success_rate"], 0, 100, "manual_success_rate"
-            )
-
-        if "importobot_success_rate" in metrics:
-            validate_numeric_range(
-                metrics["importobot_success_rate"], 0, 100, "importobot_success_rate"
-            )
-
-    except ValidationError as e:
-        errors.append(str(e))
-
-    return len(errors) == 0, errors
-
-
 def safe_remove_file(file_path: str) -> None:
     """
     Safely remove a file.
@@ -328,7 +226,7 @@ def validate_demo_environment() -> tuple[bool, list[str]]:
     issues = []
 
     # Check for required dependencies
-    required_deps = ["matplotlib", "numpy", "pandas", "seaborn"]
+    required_deps = ["matplotlib", "numpy", "pandas"]
     missing_deps = [
         f"Missing required dependency: {dep}"
         for dep in required_deps
@@ -357,24 +255,6 @@ def validate_demo_environment() -> tuple[bool, list[str]]:
     return len(issues) == 0, issues
 
 
-def log_demo_session(session_info: dict[str, Any]) -> None:
-    """
-    Log demo session information.
-
-    Args:
-        session_info: Dictionary containing session information
-    """
-    session_data = {
-        "timestamp": time.time(),
-        "user": os.getenv("USER", "unknown"),
-        "mode": session_info.get("mode", "unknown"),
-        "demos_run": session_info.get("demos_run", []),
-        "errors_encountered": session_info.get("errors", []),
-    }
-
-    security_logger.info("Demo session: %s", session_data)
-
-
 class DemoSecurityManager:
     """Manages security aspects of the demo execution."""
 
@@ -401,11 +281,6 @@ class DemoSecurityManager:
         self.files_accessed.append(
             {"file": file_path, "operation": operation, "timestamp": time.time()}
         )
-
-    def log_error(self, error: str) -> None:
-        """Log an error."""
-        self.errors_encountered.append({"error": error, "timestamp": time.time()})
-        security_logger.error("Demo error: %s", error)
 
     def end_session(self) -> dict[str, int | float]:
         """End the demo session and return summary."""

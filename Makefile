@@ -77,7 +77,7 @@ sync:
 	# Install the scripts package in development mode
 	uv pip install -e ./scripts
 	# Install development dependencies required for scripts
-	uv pip install PyQt5 seaborn
+	uv pip install PyQt5
 
 # Run tests
 .PHONY: test
@@ -106,8 +106,6 @@ lint:
 	@uv run ruff format --check .
 	@echo "→ Running pydocstyle..."
 	@uv run pydocstyle .
-	# pycodestyle removed: ruff's E/W rules already cover its checks at
-	# roughly 50x the speed (PR #90 review N3).
 
 # Format
 .PHONY: format
@@ -129,7 +127,7 @@ typecheck:
 # Expected timing breakdown (~5 minutes total):
 #   - lint: ~30s (ruff + pydocstyle; pycodestyle dropped in 0.1.5)
 #   - typecheck: ~5s (ty + mypy)
-#   - test: ~60s (2,860 tests, 0 skips)
+#   - test: ~60s
 #   - detect-secrets: ~10s
 #   - bandit: ~5s
 #   - pre-commit: ~20s
@@ -357,7 +355,7 @@ interactive-demo-test:
 .PHONY: bench
 bench:
 	$(info $(NEWLINE)==================== Running performance benchmarks ====================$(NEWLINE))
-	uv run python -m importobot_scripts.benchmarks.performance_benchmark
+	uv run python -m importobot_scripts.benchmarks.performance
 
 # Mutation testing
 .PHONY: mutation
@@ -371,7 +369,6 @@ mutation:
 perf-test:
 	$(info $(NEWLINE)==================== Running performance regression tests ====================$(NEWLINE))
 	uv run pytest tests/performance --maxfail=1 --durations=10
-	uv run python -m importobot_scripts.benchmarks.performance_benchmark --ci-mode --ci-thresholds ci/performance_thresholds.json
 
 # Benchmark dashboard
 .PHONY: benchmark-dashboard

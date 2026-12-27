@@ -62,9 +62,6 @@ jobs:
     - name: Run ruff format check
       run: uv run ruff format --check .
 
-    - name: Run pycodestyle
-      run: uv run pycodestyle src/ tests/ scripts/
-
     - name: Run pydocstyle
       run: uv run pydocstyle src/ scripts/
 

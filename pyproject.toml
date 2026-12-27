@@ -44,6 +44,9 @@ dependencies = [
     "robotframework-databaselibrary>=2.3.2",
     "psutil>=7.1.3",
     "bleach>=6.3.0",
+    "pyyaml>=6.0.3",
+    "requests>=2.32.0",
+    "typing-extensions>=4.12.0",
 ]
 
 [project.urls]
@@ -109,10 +112,7 @@ dev = [
     "coverage>=7.11.0",
     "ruff>=0.14.4",
     "asv>=0.6.5",
-    "pycodestyle>=2.11.0",
     "pydocstyle>=6.3.0",
-    "black>=25.9.0",
-    "pyyaml>=6.0.3",
     "mypy>=1.18.2",
     "ty",
     "types-PyYAML>=6.0.12.20250915",
@@ -137,7 +137,7 @@ exclude = ["scripts*", "importobot_scripts*"]
 "" = "src"
 
 [tool.setuptools.package-data]
-importobot = ["py.typed", "data/*.yaml"]
+importobot = ["py.typed", "data/*.yaml", "data/keywords/*.json", "data/templates/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -199,23 +199,6 @@ indent-style = "space"
 skip-magic-trailing-comma = false
 line-ending = "auto"
 
-
-
-# Configure Black to match Ruff line length and skip generated directories
-[tool.black]
-line-length = 88
-exclude = '''
-/(?:
-    \.venv
-  | \.uv-cache
-  | env
-  | \.asv
-)/
-'''
-
-
-
-
 [tool.pydocstyle]
 match-dir = '^(?!\.venv|\.uv-cache|build|env|benchmarks|examples).*'
 
@@ -252,9 +235,6 @@ tests_dir = [
 ]
 runner = "python scripts/src/importobot_scripts/mutmut_pytest_runner.py"
 backup = false
-mypy_path = "./src:./scripts/src"
-files = ["./src", "./tests"]
-
 
 [tool.ty.environment]
 root = ["./", "./src", "./tests", "./scripts/src", "./scripts/tests", "./benchmarks"]

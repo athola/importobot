@@ -62,7 +62,6 @@ The scripts subproject depends on:
 - **matplotlib** - For data visualizations
 - **pandas** - For data manipulation
 - **numpy** - For numerical operations
-- **seaborn** - For statistical visualizations
 
 ## Development
 
