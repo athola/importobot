@@ -137,7 +137,7 @@ exclude = ["scripts*", "importobot_scripts*"]
 "" = "src"
 
 [tool.setuptools.package-data]
-importobot = ["py.typed", "data/*.yaml", "data/keywords/*.json", "data/templates/*.json"]
+importobot = ["py.typed", "data/*.yaml", "data/templates/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

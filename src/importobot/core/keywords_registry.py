@@ -147,17 +147,18 @@ class RobotFrameworkKeywordRegistry:
                 "description": "Execute command via SSH",
                 "security_warning": "WARNING: Sanitize commands to prevent injection",
             },
-            "Login": {"args": ["username", "password"], "description": "Login to SSH"},
+            "Login": {
+                "args": ["username", "password"],
+                "description": "Login to SSH",
+                "security_warning": "WARNING: Avoid hardcoded credentials in tests",
+            },
             "Login With Public Key": {
                 "args": ["username", "keyfile"],
                 "description": "Login with key",
+                "security_note": "Recommended secure authentication method",
             },
             "Read": {"args": [], "description": "Read command output"},
             "Write": {"args": ["text"], "description": "Write to SSH session"},
-            "Create Directory": {
-                "args": ["path"],
-                "description": "Create directory via SSH",
-            },
             "List Directory": {
                 "args": ["path"],
                 "description": "List directory contents via SSH",
@@ -166,13 +167,135 @@ class RobotFrameworkKeywordRegistry:
                 "args": ["expected"],
                 "description": "Read until expected output",
             },
-            "Enable Logging": {
+            "Enable Ssh Logging": {
                 "args": ["logfile"],
                 "description": "Enable SSH logging",
             },
             "Switch Connection": {
-                "args": ["alias"],
+                "args": ["index_or_alias"],
                 "description": "Switch to another SSH connection",
+            },
+            "Close All Connections": {
+                "args": [],
+                "description": "Closes all open SSH connections",
+            },
+            "Get Connection": {
+                "args": ["index_or_alias"],
+                "description": "Returns information about the connection",
+            },
+            "Get Connections": {
+                "args": [],
+                "description": "Returns information about all open connections",
+            },
+            "Set Default Configuration": {
+                "args": [
+                    "timeout",
+                    "newline",
+                    "prompt",
+                    "loglevel",
+                    "term_type",
+                    "width",
+                    "height",
+                    "path_separator",
+                    "encoding",
+                ],
+                "description": "Updates default library configuration values",
+            },
+            "Set Client Configuration": {
+                "args": [
+                    "timeout",
+                    "newline",
+                    "prompt",
+                    "term_type",
+                    "width",
+                    "height",
+                    "path_separator",
+                    "encoding",
+                ],
+                "description": (
+                    "Updates configuration values for current SSH connection"
+                ),
+            },
+            "Start Command": {
+                "args": ["command"],
+                "description": (
+                    "Starts executing command on the remote machine in background"
+                ),
+            },
+            "Read Command Output": {
+                "args": [],
+                "description": "Returns output from the started command",
+            },
+            "Write Bare": {
+                "args": ["text"],
+                "description": (
+                    "Writes the given text to the server without appending newline"
+                ),
+            },
+            "Read Until Prompt": {
+                "args": [],
+                "description": (
+                    "Consumes and returns the server output until prompt is found"
+                ),
+            },
+            "Read Until Regexp": {
+                "args": ["regexp"],
+                "description": (
+                    "Consumes and returns the server output until regexp is found"
+                ),
+            },
+            "Write Until Expected Output": {
+                "args": ["text", "expected", "timeout", "retry_interval"],
+                "description": (
+                    "Writes the given text repeatedly until expected output is found"
+                ),
+            },
+            "Put Directory": {
+                "args": ["source", "destination"],
+                "description": (
+                    "Copies directories from local machine to remote machine"
+                ),
+            },
+            "Get Directory": {
+                "args": ["source", "destination"],
+                "description": (
+                    "Copies directories from remote machine to local machine"
+                ),
+            },
+            "List Files In Directory": {
+                "args": ["path"],
+                "description": (
+                    "Returns files in the remote path, optionally filtered by pattern"
+                ),
+            },
+            "List Directories In Directory": {
+                "args": ["path"],
+                "description": (
+                    "Returns directories in the remote path, optionally filtered "
+                    "by pattern"
+                ),
+            },
+            "File Should Exist": {
+                "args": ["path"],
+                "description": (
+                    "Fails if the given path does not point to an existing file"
+                ),
+            },
+            "File Should Not Exist": {
+                "args": ["path"],
+                "description": "Fails if the given path points to an existing file",
+            },
+            "Directory Should Exist": {
+                "args": ["path"],
+                "description": (
+                    "Fails if the given path does not point to an existing directory"
+                ),
+            },
+            "Directory Should Not Exist": {
+                "args": ["path"],
+                "description": (
+                    "Fails if the given path points to an existing directory"
+                ),
             },
         },
         # SeleniumLibrary (Web automation)
@@ -526,11 +649,11 @@ class RobotFrameworkKeywordRegistry:
         "ssh_login": ("SSHLibrary", "Login"),
         "ssh_file_upload": ("SSHLibrary", "Put File"),
         "ssh_file_download": ("SSHLibrary", "Get File"),
-        "ssh_directory_create": ("SSHLibrary", "Create Directory"),
+        "ssh_directory_create": ("SSHLibrary", "Execute Command"),
         "ssh_directory_list": ("SSHLibrary", "List Directory"),
         "ssh_read_until": ("SSHLibrary", "Read Until"),
         "ssh_write": ("SSHLibrary", "Write"),
-        "ssh_enable_logging": ("SSHLibrary", "Enable Logging"),
+        "ssh_enable_logging": ("SSHLibrary", "Enable Ssh Logging"),
         "ssh_switch_connection": ("SSHLibrary", "Switch Connection"),
         # Web operations
         "web_open": ("SeleniumLibrary", "Open Browser"),

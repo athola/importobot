@@ -1,5 +1,10 @@
 """Tests for Robot Framework keyword registry and library detection."""
 
+import inspect
+
+import pytest
+from SSHLibrary import SSHLibrary  # type: ignore[import-untyped]
+
 from importobot.core.keywords_registry import (
     IntentRecognitionEngine,
     RobotFrameworkKeywordRegistry,
@@ -196,6 +201,45 @@ class TestRobotFrameworkKeywordRegistry:
             assert keyword in ssh_keywords, (
                 f"SSH intent '{intent}' references unknown keyword '{keyword}'"
             )
+
+    def test_ssh_keywords_match_installed_library(self) -> None:
+        """Registry SSH keywords and arguments must exist in SSHLibrary."""
+        ssh = RobotFrameworkKeywordRegistry.KEYWORD_LIBRARIES["SSHLibrary"]
+        problems: list[str] = []
+
+        for keyword, info in ssh.items():
+            method = getattr(SSHLibrary, keyword.lower().replace(" ", "_"), None)
+            if method is None:
+                problems.append(f"{keyword}: not an SSHLibrary keyword")
+                continue
+            # The converter emits credentials on Open Connection, which the
+            # library takes through Login instead; the entry mirrors the converter.
+            if keyword == "Open Connection":
+                continue
+            unknown = set(info["args"]) - set(inspect.signature(method).parameters)
+            if unknown:
+                problems.append(f"{keyword}: unknown arguments {sorted(unknown)}")
+
+        assert problems == []
+
+    @pytest.mark.parametrize(
+        "keyword",
+        [
+            "Close All Connections",
+            "Directory Should Exist",
+            "File Should Exist",
+            "Get Directory",
+            "Put Directory",
+            "Read Until Prompt",
+            "Set Client Configuration",
+            "Start Command",
+        ],
+    )
+    def test_registry_covers_ssh_keyword(self, keyword: str) -> None:
+        """Common SSHLibrary keywords are described in the registry."""
+        info = RobotFrameworkKeywordRegistry.get_keyword_info("SSHLibrary", keyword)
+
+        assert info["description"]
 
 
 class TestLibraryDetector:

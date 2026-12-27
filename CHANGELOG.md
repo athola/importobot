@@ -81,6 +81,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `LazyDataLoader.load_templates` no longer runs a simulated
   preprocessing loop that only burned CPU, and no longer adds
   `__index__`/`__precomputed__` keys to its result.
+- `core.keyword_loader` and `data/keywords/*.json`, which only tests used.
+  The 19 real SSH keywords that were missing from `keywords_registry`
+  moved there first, along with the login security guidance.
 - `PerformanceCache` object cache, which nothing wrote to. Its
   `object_cache_size` field, always 0, is gone from `get_stats()` and
   from the telemetry extras.
@@ -92,7 +95,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `pip install importobot` now works without dev dependencies: `pyyaml`,
   `requests`, and `typing-extensions` are imported at runtime but were
   not declared, so `import importobot` raised `ModuleNotFoundError`.
-- Keyword and template JSON files now ship in the wheel.
+- Template JSON files now ship in the wheel.
+- The SSH keyword registry listed `Create Directory` and `Enable Logging`,
+  which SSHLibrary does not have. Logging now maps to `Enable Ssh Logging`
+  and directory creation to `Execute Command`. A test compares the SSH
+  entries with the installed library.
 - `make bench` and `make perf-test` called a benchmark module that does
   not exist. `perf-test` now runs only the `tests/performance` suite.
 - Nine positional-argument tests were misnamed and never collected.
