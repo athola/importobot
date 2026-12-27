@@ -13,6 +13,17 @@ _LINE_BREAK = re.compile(r"\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]")
 _IMPORTED = "\x1f"
 
 
+# Robot Framework evaluates ${{...}} and ${NAME.method()} as Python. Names, numbers
+# and attributes are the only forms that cannot run code.
+_EVALUATED = re.compile(r"([$@&])\{(?![\w .-]+\})")
+
+
+def escape_evaluated_variables(text: str) -> str:
+    """Escape variable syntax that Robot Framework would evaluate as Python."""
+    # Escaping the brace holds even when the text has a backslash before the sigil.
+    return _EVALUATED.sub(r"\1\\x7b", text)
+
+
 def to_single_line(text: str) -> str:
     """Replace line breaks with spaces, for comments and other one-line text."""
     return _LINE_BREAK.sub(" ", text)

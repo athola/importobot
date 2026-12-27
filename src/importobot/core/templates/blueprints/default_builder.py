@@ -169,6 +169,11 @@ def _render_default_suite(
     return "\n".join(lines) + "\n"
 
 
+def _one_argument(text: str) -> str:
+    """Collapse whitespace that would split text into several arguments."""
+    return re.sub(r"\s{2,}|\t", " ", text).strip()
+
+
 def _render_command_step(
     step: Step,
     command: str,
@@ -184,10 +189,10 @@ def _render_command_step(
         or step.get("instruction")
     )
     if description:
-        description = to_single_line(str(description))
+        description = _one_argument(to_single_line(str(description)))
     expected = step.get("expectedResult")
     if isinstance(expected, str):
-        expected = escape_line_breaks(expected.strip())
+        expected = _one_argument(escape_line_breaks(expected.strip()))
     data_field = step.get("data")
 
     # Parse execution context and command

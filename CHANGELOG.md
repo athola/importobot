@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   name, used to start a new keyword that ran with the suite. Earlier
   versions are affected: review suites converted from exports you do not
   trust, or convert them again.
+- Inline Python (`${{...}}`) and method calls (`${NAME.method()}`) in
+  imported text are now literal. Robot Framework used to evaluate them
+  when the converted suite ran. Plain `${NAME}` variables still work.
 - Values in generated SSH file commands are passed literally when they
   contain `%{ENV}`, `@{...}`, `&{...}`, automatic variables such as
   `${TEST NAME}`, or whitespace other than plain spaces.

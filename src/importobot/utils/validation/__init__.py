@@ -20,6 +20,7 @@ from .path_validation import (
 )
 from .robot_validation import (
     convert_parameters_to_robot_variables,
+    escape_evaluated_variables,
     escape_line_breaks,
     format_robot_framework_arguments,
     mark_line_breaks,
@@ -37,6 +38,7 @@ __all__ = [
     "ValidationError",
     "ValidationPipeline",
     "convert_parameters_to_robot_variables",
+    "escape_evaluated_variables",
     "escape_line_breaks",
     "format_robot_framework_arguments",
     "mark_line_breaks",

@@ -4,8 +4,11 @@ import ast
 from typing import Any
 
 import pytest
-from robot.api.parsing import KeywordCall, TestCase, get_model
-from robot.variables import Variables  # type: ignore[import-untyped]
+from robot.api.parsing import KeywordCall, TestCase, Token, get_model
+from robot.variables import (  # type: ignore[import-untyped]
+    Variables,
+    search_variable,
+)
 
 import importobot
 
@@ -167,3 +170,67 @@ def test_remote_file_content_is_literal(content: str) -> None:
     assert len(command.args) == 1
     resolved = Variables().replace_scalar(command.args[0])
     assert resolved == f"printf '%s' '{content}' > /a"
+
+
+@pytest.mark.usefixtures("renderer")
+@pytest.mark.parametrize(
+    "expression",
+    [
+        "${{pwn()}}",
+        "@{{pwn()}}",
+        "&{{pwn()}}",
+        "${TEST NAME.__class__.pwn()}",
+        "${ {pwn()} }",
+        "\\${{pwn()}}",
+        "%{X=${{pwn()}}}",
+        "${{\npwn()}}",
+    ],
+)
+@pytest.mark.parametrize(
+    "field", ["name", "description", "tags", "requirement", "step", "data", "expected"]
+)
+def test_python_is_not_evaluated(expression: str, field: str) -> None:
+    """Robot Framework finds no Python to evaluate in imported text."""
+    text = f"contains {expression}"
+    step = _step(
+        text if field == "step" else "Log message",
+        text if field == "data" else "message: hi",
+        text if field == "expected" else "",
+    )
+    case: dict[str, Any] = {"name": "T", "steps": [step]}
+    if field in ("name", "description", "tags", "requirement"):
+        case[field] = [text] if field == "tags" else text
+
+    for statement in ast.walk(_convert(case)):
+        for token in getattr(statement, "tokens", ()):
+            if token.type in (Token.COMMENT, Token.SEPARATOR, Token.EOL):
+                continue
+            rest = token.value
+            while match := search_variable(rest, ignore_errors=True):
+                if match.identifier == "%":
+                    # The default of an environment variable is plain text.
+                    rest = str(match.base) + match.after
+                    continue
+                assert "pwn" not in str(match.match), token.value
+                rest = match.after
+
+
+@pytest.mark.usefixtures("renderer")
+def test_plain_variables_still_work() -> None:
+    """Variables the test author wrote stay live."""
+    case = {"name": "T", "steps": [_step("Run command", "echo ${user.name} ${5}")]}
+    calls = [n for n in ast.walk(_convert(case)) if isinstance(n, KeywordCall)]
+
+    assert any("${user.name} ${5}" in " ".join(call.args) for call in calls)
+
+
+def test_description_stays_one_argument(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A logged description cannot add arguments to Log."""
+    monkeypatch.setenv("IMPORTOBOT_FORCE_BLUEPRINTS", "1")
+    steps = [_step("Run it", "ls"), _step("note    html=True"), _step("a\tb")]
+    calls = [
+        n
+        for n in ast.walk(_convert({"name": "T", "steps": steps}))
+        if isinstance(n, KeywordCall) and n.keyword == "Log"
+    ]
+    assert [call.args for call in calls] == [("note html=True",), ("a b",)]

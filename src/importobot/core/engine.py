@@ -15,10 +15,22 @@ from importobot.core.templates.blueprints import render_with_blueprints
 from importobot.utils.logging import get_logger
 from importobot.utils.validation import (
     convert_parameters_to_robot_variables,
+    escape_evaluated_variables,
     sanitize_robot_string,
 )
 
 logger = get_logger()
+
+
+def _escape_imported(value: Any) -> Any:
+    """Return a copy of JSON data without variable syntax that runs Python."""
+    if isinstance(value, str):
+        return escape_evaluated_variables(value)
+    if isinstance(value, list):
+        return [_escape_imported(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _escape_imported(item) for key, item in value.items()}
+    return value
 
 
 class GenericConversionEngine(ConversionEngine):
@@ -38,7 +50,8 @@ class GenericConversionEngine(ConversionEngine):
         Args:
             json_data: The JSON data to convert
         """
-        specialized = render_with_blueprints(json_data)
+        # Escaped before rendering: templates may contain Python of their own.
+        specialized = render_with_blueprints(_escape_imported(json_data))
         if specialized is not None:
             return specialized
 
@@ -115,7 +128,10 @@ class GenericConversionEngine(ConversionEngine):
         output_lines.extend(test_cases_content)
 
         # Convert parameter placeholders to Robot Framework variables
-        robot_content = "\n".join(output_lines)
+        robot_content = "\n".join(
+            line if line.lstrip().startswith("#") else escape_evaluated_variables(line)
+            for line in output_lines
+        )
         robot_content = convert_parameters_to_robot_variables(robot_content)
 
         return robot_content
