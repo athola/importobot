@@ -81,6 +81,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `LazyDataLoader.load_templates` no longer runs a simulated
   preprocessing loop that only burned CPU, and no longer adds
   `__index__`/`__precomputed__` keys to its result.
+- `PerformanceCache` object cache, which nothing wrote to. Its
+  `object_cache_size` field, always 0, is gone from `get_stats()` and
+  from the telemetry extras.
 - Dev dependencies `black`, `pycodestyle`, `seaborn`, and the
   `importobot-mcp` script entry, which pointed at a missing module.
 

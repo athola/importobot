@@ -14,7 +14,6 @@ import time
 from collections.abc import Hashable
 from dataclasses import dataclass
 from typing import Any, Protocol, cast
-from weakref import WeakKeyDictionary
 
 from importobot.config import _int_from_env
 from importobot.telemetry import TelemetryClient, get_telemetry_client
@@ -97,7 +96,6 @@ class PerformanceCache:
         self._json_cache: dict[_CacheKey, str] = {}
         self._json_identity_refs: dict[_CacheKey, Any] = {}
         self._json_cache_expiry: dict[_CacheKey, float] = {}
-        self._object_cache: WeakKeyDictionary[Any, Any] = WeakKeyDictionary()
         self._manual_cache: dict[str, Any] = {}
         self._cache_hits = 0
         self._cache_misses = 0
@@ -206,7 +204,6 @@ class PerformanceCache:
         self._json_cache.clear()
         self._json_identity_refs.clear()
         self._json_cache_expiry.clear()
-        self._object_cache.clear()
         self._manual_cache.clear()
         self._emit_cache_metrics()
         logger.info("Performance caches cleared")
@@ -225,7 +222,6 @@ class PerformanceCache:
             "cache_size": len(self._string_cache) + len(self._manual_cache),
             "string_cache_size": len(self._string_cache),
             "json_cache_size": len(self._json_cache),
-            "object_cache_size": len(self._object_cache),
             "max_cache_size": self.max_cache_size,
             "ttl_seconds": self._ttl_seconds or 0,
         }
@@ -240,7 +236,6 @@ class PerformanceCache:
                 extras={
                     "string_cache_size": len(self._string_cache),
                     "json_cache_size": len(self._json_cache),
-                    "object_cache_size": len(self._object_cache),
                     "manual_cache_size": len(self._manual_cache),
                     "max_cache_size": self.max_cache_size,
                     "ttl_seconds": self._ttl_seconds or 0,
