@@ -227,7 +227,6 @@ stats = detection_cache.get_stats()
 - Mypy enforcement now applies to tests (removed `[[tool.mypy.overrides]]` for `tests.*`)
 - Architecture Decision Record: `wiki/architecture/ADR-0006-client-module-refactoring.md`
 - Performance validation: No regression detected, lazy loading provides 3x import speed improvement
-  (see `wiki/architecture/performance-validation-module-split.md`)
 
 ## [0.1.4] - 2025-11-11
 
