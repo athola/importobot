@@ -13,6 +13,20 @@ from importobot.utils.step_processing import (
 )
 from importobot.utils.validation import format_robot_framework_arguments
 
+# Anything but a plain ${NAME}, such as inline Python in ${{...}}.
+_UNSAFE_VARIABLE = re.compile(r"[$@&%](?=\{)(?!\{[A-Za-z_][\w ]*\})")
+
+
+def _escape_for_robot(value: str) -> str:
+    """Stop Robot Framework from decoding or evaluating parts of a value.
+
+    Plain ``${NAME}`` references still work.
+    """
+    value = value.replace("\\", "\\\\")
+    value = _UNSAFE_VARIABLE.sub(r"\\\g<0>", value)
+    # Two or more spaces, or a tab, would start a new argument.
+    return value.replace("\t", "\\t").replace("  ", " ${SPACE}")
+
 
 def _shell_quote(value: str) -> str:
     """Quote a value for the remote shell, keeping it a single Robot argument.
@@ -20,8 +34,9 @@ def _shell_quote(value: str) -> str:
     A leading ``~/`` stays unquoted so the remote shell still expands it.
     """
     prefix, rest = ("~/", value[2:]) if value.startswith("~/") else ("", value)
-    # Robot Framework splits arguments on two or more spaces.
-    return prefix + shlex.quote(rest).replace("  ", " ${SPACE}")
+    # Escape last: Robot decodes sequences like \x27 into a quote before the
+    # command reaches the shell.
+    return prefix + _escape_for_robot(shlex.quote(rest))
 
 
 def _remote_command(command: str, check: str, path: str) -> str:
@@ -30,7 +45,9 @@ def _remote_command(command: str, check: str, path: str) -> str:
     Execute Command does not fail when the command does. The check names
     SSHLibrary because OperatingSystem has local keywords with the same names.
     """
-    return f"Execute Command    {command}\nSSHLibrary.{check}    {path}"
+    return (
+        f"Execute Command    {command}\nSSHLibrary.{check}    {_escape_for_robot(path)}"
+    )
 
 
 class SSHKeywordGenerator(BaseKeywordGenerator):

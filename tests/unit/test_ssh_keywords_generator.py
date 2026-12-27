@@ -1,8 +1,11 @@
 """Tests for generating Robot Framework SSH keywords from various input formats."""
 
+import re
+import shlex
 from typing import Any
 
 import pytest
+from robot.variables import Variables  # type: ignore[import-untyped]
 
 from importobot.core.keywords.generators.ssh_keywords import SSHKeywordGenerator
 
@@ -606,6 +609,41 @@ class TestSSHFileOperationKeywords:
         """Shell metacharacters are quoted while home expansion still works."""
         result = ssh_generator.generate_file_removal_keyword(test_data)
         assert result.splitlines()[0] == f"Execute Command    {command}"
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            r"a\x27;touch pwned;\x27",
+            r"a\u0027;id;\u0027",
+            "a${{chr(39)}};id;${{chr(39)}}",
+            "a${SPACE.replace(chr(32),chr(39))};id",
+            r"C:\new\table",
+            "it's",
+            "a\tb",
+        ],
+    )
+    def test_remote_values_reach_the_shell_unchanged(
+        self, ssh_generator: SSHKeywordGenerator, value: str
+    ) -> None:
+        """Robot must not decode a value back into shell syntax."""
+        result = ssh_generator.generate_file_creation_keyword(
+            f"file: /tmp/a content: {value}"
+        )
+        cells = re.split(r" {2,}|\t", result.splitlines()[0])
+        assert len(cells) == 2
+
+        variables = Variables()
+        variables["${SPACE}"] = " "
+        command = variables.replace_string(cells[1])
+        assert shlex.split(command) == ["printf", "%s", value, ">", "/tmp/a"]
+
+    def test_check_uses_the_same_path_as_the_command(
+        self, ssh_generator: SSHKeywordGenerator
+    ) -> None:
+        """The follow-up check escapes the path for Robot as well."""
+        result = ssh_generator.generate_file_removal_keyword(r"file: /tmp/a\x27b")
+        check = result.splitlines()[1].split("    ")[1]
+        assert Variables().replace_string(check) == r"/tmp/a\x27b"
 
     def test_file_content_stays_one_robot_argument(
         self, ssh_generator: SSHKeywordGenerator
