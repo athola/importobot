@@ -212,10 +212,6 @@ class TestRobotFrameworkKeywordRegistry:
             if method is None:
                 problems.append(f"{keyword}: not an SSHLibrary keyword")
                 continue
-            # The converter emits credentials on Open Connection, which the
-            # library takes through Login instead; the entry mirrors the converter.
-            if keyword == "Open Connection":
-                continue
             unknown = set(info["args"]) - set(inspect.signature(method).parameters)
             if unknown:
                 problems.append(f"{keyword}: unknown arguments {sorted(unknown)}")

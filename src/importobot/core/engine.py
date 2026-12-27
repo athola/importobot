@@ -92,7 +92,12 @@ class GenericConversionEngine(ConversionEngine):
                 test_cases_content.extend(test_case_lines)
 
         # Also detect from generated Robot Framework content
-        generated_content = "\n".join(test_cases_content)
+        # SSHLibrary's Login keyword would otherwise read as a web login.
+        generated_content = "\n".join(
+            line
+            for line in test_cases_content
+            if not line.strip().startswith("Login    ")
+        )
         additional_libraries = LibraryDetector.detect_libraries_from_text(
             generated_content
         )

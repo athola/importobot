@@ -68,7 +68,8 @@ Retrieve File From Remote Host
 # Test Data (cont.): Password: ${PASSWORD}
 # WARNING: Security Warning: Hardcoded password detected in test data
 # Expected Result: Successfully connected and logged in to the remote host.
-Open Connection    ${REMOTE_HOST}    ${USERNAME}    ${PASSWORD}
+Open Connection    ${REMOTE_HOST}
+Login    ${USERNAME}    ${PASSWORD}
 # Step: Retrieve the specified file from the remote host.
 # Test Data: Remote File Path: ${REMOTE_FILE_PATH},
 # Test Data (cont.): Local Destination Path: ${LOCAL_DEST_PATH}

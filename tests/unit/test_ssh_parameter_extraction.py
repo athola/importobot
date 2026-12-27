@@ -102,17 +102,17 @@ class TestSSHParameterExtraction:
 
     def test_ssh_command_parsing(self, ssh_generator: SSHKeywordGenerator) -> None:
         """Test SSH command format parsing."""
-        test_cases: list[tuple[str, str, str]] = [
-            ("ssh user@host.com", "user", "host.com"),
-            ("ssh admin@192.168.1.100", "admin", "192.168.1.100"),
-            ("ssh deploy@prod-server.example.com", "deploy", "prod-server.example.com"),
-            ("SSH testuser@test.local", "testuser", "test.local"),  # Case insensitive
+        test_cases: list[tuple[str, str]] = [
+            ("ssh user@host.com", "host.com"),
+            ("ssh admin@192.168.1.100", "192.168.1.100"),
+            ("ssh deploy@prod-server.example.com", "prod-server.example.com"),
+            ("SSH testuser@test.local", "test.local"),  # Case insensitive
         ]
 
-        for test_data, expected_user, expected_host in test_cases:
+        for test_data, expected_host in test_cases:
             # Test the connection keyword generation which uses this parsing
             result = ssh_generator.generate_connect_keyword(test_data)
-            expected = f"Open Connection    {expected_host}    {expected_user}"
+            expected = f"Open Connection    {expected_host}"
             assert result == expected, f"Failed for: {test_data}"
 
     def test_file_path_extraction_patterns(self) -> None:
@@ -268,12 +268,12 @@ class TestSSHParameterFormatting:
             {
                 "method": "generate_connect_keyword",
                 "input": "host: server.com username: user",
-                "expected": "Open Connection    server.com    user",
+                "expected": "Open Connection    server.com",
             },
             {
                 "method": "generate_connect_keyword",
                 "input": "host: server.com username: user password: pass",
-                "expected": "Open Connection    server.com    user    pass",
+                "expected": "Open Connection    server.com\nLogin    user    pass",
             },
             {
                 "method": "generate_file_transfer_keyword",

@@ -408,7 +408,7 @@ class TestSSHKeywordCoverage:
                     ["Execute Command", "Run Process", "List Directory", "Run"],
                 ),  # May use SSH, Process, or OperatingSystem library
                 ("File Transfer", ["Put File"]),
-                ("Directory Creation", ["Create Directory"]),
+                ("Directory Creation", ["mkdir -p"]),
                 ("File Verification", ["File Should Exist"]),
                 ("Shell Interaction", ["Write"]),
                 (

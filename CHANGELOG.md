@@ -100,6 +100,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   which SSHLibrary does not have. Logging now maps to `Enable Ssh Logging`
   and directory creation to `Execute Command`. A test compares the SSH
   entries with the installed library.
+- Converted SSH steps now run on the remote host. The converter wrote
+  `Create Directory`, `Remove Directory`, `Create File`, and `Remove File`,
+  which SSHLibrary does not have, so Robot Framework used the
+  OperatingSystem keywords and changed the local machine. They are now
+  `Execute Command` calls followed by an SSHLibrary check.
+- SSH logins now use `Open Connection` followed by `Login`. The password
+  used to be passed as the port, which raised `ValueError`. A username
+  without a password is no longer passed as the connection alias.
+- The converter no longer emits `Disable Ssh Logging`, which does not exist.
 - `make bench` and `make perf-test` called a benchmark module that does
   not exist. `perf-test` now runs only the `tests/performance` suite.
 - Nine positional-argument tests were misnamed and never collected.

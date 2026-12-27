@@ -127,7 +127,7 @@ class RobotFrameworkKeywordRegistry:
         # SSHLibrary
         "SSHLibrary": {
             "Open Connection": {
-                "args": ["host", "username", "password"],
+                "args": ["host"],
                 "description": "Open SSH connection",
                 "security_warning": "WARNING: Use key-based auth instead of passwords",
             },

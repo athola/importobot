@@ -125,11 +125,11 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
                 keyword_lines = self._generate_credential_input_keywords()
                 lines.extend([f"    {line}" for line in keyword_lines])
             else:
-                # Generate single Robot keyword (existing behavior)
                 keyword_line = self._determine_robot_keyword(
                     description, test_data, expected
                 )
-                lines.append(f"    {keyword_line}")
+                # Some steps need more than one keyword, one per line
+                lines.extend(f"    {line}" for line in keyword_line.splitlines())
 
         return lines
 
@@ -451,22 +451,13 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
     def _handle_file_removal(self, description: str, test_data: str) -> str:
         """Handle file removal operations."""
         if self._is_ssh_context(description, test_data):
-            file_path = extract_pattern(test_data, r"(?:file|path):\s*([^,\s]+)")
-            if file_path:
-                return f"Remove File    {file_path}"
-            return "Remove File    ${file_path}"
+            return self.ssh_generator.generate_file_removal_keyword(test_data)
         return self.file_generator.generate_remove_keyword(test_data)
 
     def _handle_file_creation(self, description: str, test_data: str) -> str:
         """Handle file creation operations."""
         if self._is_ssh_context(description, test_data):
-            file_path = extract_pattern(test_data, r"(?:file|path):\s*([^,\s]+)")
-            content = extract_pattern(test_data, r"(?:content|data):\s*(.+)")
-            if file_path:
-                if content:
-                    return f"Create File    {file_path}    {content}"
-                return f"Create File    {file_path}"
-            return "Create File    ${file_path}    ${content}"
+            return self.ssh_generator.generate_file_creation_keyword(test_data)
         return self.file_generator.generate_create_keyword(description, test_data)
 
     def _handle_ssh_enable_logging(self, test_data: str) -> str:
