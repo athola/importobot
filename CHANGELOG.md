@@ -19,6 +19,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Imported text can no longer add keywords to a converted suite. A line
+  break (including `\r`, `U+0085` and `U+2028`) in a step, test data,
+  expected result, tag or metadata field, or a run of spaces in a test
+  name, used to start a new keyword that ran with the suite. Earlier
+  versions are affected: review suites converted from exports you do not
+  trust, or convert them again.
+- Values in generated SSH file commands are passed literally when they
+  contain `%{ENV}`, `@{...}`, `&{...}`, automatic variables such as
+  `${TEST NAME}`, or whitespace other than plain spaces.
 - Whole-word safe-keyword matching (PR #90 B2): the credential scanner
   no longer suppresses real credential values whose names happen to
   contain dictionary substrings like `test`, `foo`, `bar`.

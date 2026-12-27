@@ -11,21 +11,53 @@ from importobot.utils.step_comments import generate_step_comments
 from importobot.utils.step_processing import (
     extract_step_information,
 )
-from importobot.utils.validation import format_robot_framework_arguments
+from importobot.utils.validation import (
+    format_robot_framework_arguments,
+    mark_line_breaks,
+    split_keywords,
+)
 
-# Anything but a plain ${NAME}, such as inline Python in ${{...}}.
-_UNSAFE_VARIABLE = re.compile(r"[$@&%](?=\{)(?!\{[A-Za-z_][\w ]*\})")
+# An opening brace with its sigil, and the name when it is a plain {NAME}.
+_BRACE = re.compile(r"([$@&%]?)\{(?=(?:\s*([A-Za-z_][\w ]*?)\s*\})?)")
+# Robot Framework fills these from the suite itself, so they can carry imported text.
+_AUTOMATIC_VARIABLES = frozenset(
+    f"{scope}{field}"
+    for scope in ("test", "prevtest", "suite", "keyword")
+    for field in (
+        "name",
+        "documentation",
+        "tags",
+        "metadata",
+        "source",
+        "status",
+        "message",
+    )
+)
+
+
+def _escape_brace(match: re.Match[str]) -> str:
+    """Escape a brace unless it belongs to a variable the test author defines."""
+    sigil, name = match.groups()
+    if name is None and not sigil:
+        return match.group()
+    if name and sigil in ("", "$"):
+        normalized = re.sub(r"[\s_]", "", name).lower()
+        if normalized not in _AUTOMATIC_VARIABLES:
+            return match.group()
+    # Not a backslash before the sigil: {NAME} is turned into ${NAME} later.
+    return f"{sigil}\\x7b"
 
 
 def _escape_for_robot(value: str) -> str:
     """Stop Robot Framework from decoding or evaluating parts of a value.
 
-    Plain ``${NAME}`` references still work.
+    Plain ``${NAME}`` references to the author's own variables still work.
     """
     value = value.replace("\\", "\\\\")
-    value = _UNSAFE_VARIABLE.sub(r"\\\g<0>", value)
-    # Two or more spaces, or a tab, would start a new argument.
-    return value.replace("\t", "\\t").replace("  ", " ${SPACE}")
+    value = _BRACE.sub(_escape_brace, value)
+    # Two or more spaces, or any other whitespace, could start a new argument.
+    value = re.sub(r"[^\S ]", lambda m: f"\\u{ord(m.group()):04x}", value)
+    return value.replace("  ", " ${SPACE}")
 
 
 def _shell_quote(value: str) -> str:
@@ -349,6 +381,7 @@ class SSHKeywordGenerator(BaseKeywordGenerator):
 
         # Extract step information for keyword generation
         description, test_data, _ = extract_step_information(step)
+        test_data = mark_line_breaks(test_data)
 
         # Generate Robot keyword based on step content
         combined = f"{description} {test_data}".lower()
@@ -367,7 +400,7 @@ class SSHKeywordGenerator(BaseKeywordGenerator):
             or "No Operation  # SSH operation not recognized"
         )
 
-        lines.extend(keyword.splitlines())
+        lines.extend(split_keywords(keyword))
         return lines
 
     def generate_configuration_keyword(self, test_data: str, config_type: str) -> str:

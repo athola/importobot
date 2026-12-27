@@ -34,6 +34,11 @@ from importobot.utils.ssh_patterns import (
 from importobot.utils.step_processing import (
     extract_step_information,
 )
+from importobot.utils.validation import (
+    mark_line_breaks,
+    split_keywords,
+    to_single_line,
+)
 
 
 class GenericKeywordGenerator(BaseKeywordGenerator):
@@ -90,9 +95,9 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
         # Add traceability comments in the correct order
         indent = "    "
         if description:
-            lines.append(f"{indent}# Step: {description}")
+            lines.append(f"{indent}# Step: {to_single_line(description)}")
         if test_data:
-            lines.append(f"{indent}# Test Data: {test_data}")
+            lines.append(f"{indent}# Test Data: {to_single_line(test_data)}")
 
         # Add security warnings if sensitive data is detected (before Expected Result)
         if test_data:
@@ -100,7 +105,11 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
             lines.extend(security_warnings)
 
         if expected:
-            lines.append(f"{indent}# Expected Result: {expected}")
+            lines.append(f"{indent}# Expected Result: {to_single_line(expected)}")
+
+        description, test_data, expected = (
+            mark_line_breaks(text) for text in (description, test_data, expected)
+        )
 
         # Check if test_data contains multiple fields that should generate multiple
         # commands (prioritize MultiCommandParser for structured data)
@@ -114,7 +123,11 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
             keyword_lines = self.multi_command_parser.generate_multiple_robot_keywords(
                 description, parsed_data, expected
             )
-            lines.extend([f"    {line}" for line in keyword_lines])
+            lines.extend(
+                f"    {line}"
+                for keyword_line in keyword_lines
+                for line in split_keywords(keyword_line)
+            )
         else:
             # Check for composite credential input intent (when no structured data)
             combined = f"{description} {test_data}".lower()
@@ -129,7 +142,7 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
                     description, test_data, expected
                 )
                 # Some steps need more than one keyword, one per line
-                lines.extend(f"    {line}" for line in keyword_line.splitlines())
+                lines.extend(f"    {line}" for line in split_keywords(keyword_line))
 
         return lines
 

@@ -20,9 +20,14 @@ from .path_validation import (
 )
 from .robot_validation import (
     convert_parameters_to_robot_variables,
+    escape_line_breaks,
     format_robot_framework_arguments,
+    mark_line_breaks,
     sanitize_error_message,
     sanitize_robot_string,
+    sanitize_test_name,
+    split_keywords,
+    to_single_line,
 )
 
 __all__ = [
@@ -32,12 +37,17 @@ __all__ = [
     "ValidationError",
     "ValidationPipeline",
     "convert_parameters_to_robot_variables",
+    "escape_line_breaks",
     "format_robot_framework_arguments",
+    "mark_line_breaks",
     "merge_validation_results",
     "require_valid_input",
     "sanitize_error_message",
     # Robot Framework specific
     "sanitize_robot_string",
+    "sanitize_test_name",
+    "split_keywords",
+    "to_single_line",
     "validate_directory_path",
     "validate_file_path",
     "validate_json_dict",

@@ -6,6 +6,52 @@ from typing import Any
 
 from importobot.core.constants import ROBOT_FRAMEWORK_ARGUMENT_SEPARATOR
 
+# Robot Framework reads a suite with str.splitlines(), so each of these ends a line.
+_LINE_BREAK = re.compile(r"\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]")
+# Follows every line break that came from imported text. Regexes and strip() treat
+# it as whitespace, so parsing is unaffected.
+_IMPORTED = "\x1f"
+
+
+def to_single_line(text: str) -> str:
+    """Replace line breaks with spaces, for comments and other one-line text."""
+    return _LINE_BREAK.sub(" ", text)
+
+
+def escape_line_breaks(text: str) -> str:
+    """Write line breaks as Robot Framework escapes, keeping them in the value."""
+
+    def escape(match: re.Match[str]) -> str:
+        char = match.group()
+        return "\\n" if char in ("\n", "\r\n") else f"\\u{ord(char):04x}"
+
+    return _LINE_BREAK.sub(escape, text)
+
+
+def mark_line_breaks(text: str) -> str:
+    """Mark line breaks in imported text so split_keywords can recognise them."""
+    return re.sub(r"\r\n?|\n", f"\n{_IMPORTED}", text.strip())
+
+
+def split_keywords(keywords: str) -> list[str]:
+    """Split generated keywords into lines, one per keyword.
+
+    Only line breaks written by a generator separate keywords. Those marked by
+    mark_line_breaks belong to a value and are escaped instead.
+    """
+    text = keywords.replace(f"\n{_IMPORTED}", "\\n").replace(_IMPORTED, " ")
+    return [escape_line_breaks(line) for line in text.split("\n")]
+
+
+def sanitize_test_name(text: Any) -> str:
+    """Return text as a test name Robot Framework cannot read as anything else."""
+    # Two spaces would end the name and start a keyword on the same line.
+    name = re.sub(r"\s{2,}|\t", " ", sanitize_robot_string(text))
+    # These start a section, a comment, a pipe-separated row or a continuation.
+    if name.startswith(("*", "#", "|", "...")):
+        return f"\\{name}"
+    return name or "Unnamed Test"
+
 
 def convert_parameters_to_robot_variables(
     text: str, parameters: list[dict[str, Any]] | None = None
@@ -79,10 +125,7 @@ def sanitize_robot_string(text: Any) -> str:
 
     # Handle control characters and line endings while preserving intended spacing
     text_str = str(text)
-    # Replace Windows line endings first to avoid double spaces
-    text_str = text_str.replace("\r\n", " ")
-    # Then replace remaining newlines and carriage returns
-    text_str = text_str.translate({ord("\n"): " ", ord("\r"): " "})
+    text_str = to_single_line(text_str)
     # Replace other non-printable control characters with spaces (e.g., form feed)
     text_str = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", " ", text_str)
     # Trim leading/trailing whitespace but preserve internal spacing

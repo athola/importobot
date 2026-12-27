@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from importobot.utils.validation import sanitize_robot_string
+from importobot.utils.validation import sanitize_robot_string, to_single_line
 
 from .registry import get_suite_settings
 from .utils import (
@@ -135,9 +135,9 @@ def render_test_metadata_comments(test_case: dict[str, Any]) -> list[str]:
             if isinstance(field_value, list):
                 items = ", ".join(str(item) for item in field_value if item)
                 if items:
-                    lines.append(f"    # {field_label}: {items}")
+                    lines.append(f"    # {field_label}: {to_single_line(items)}")
             elif isinstance(field_value, str) and field_value.strip():
-                lines.append(f"    # {field_label}: {field_value}")
+                lines.append(f"    # {field_label}: {to_single_line(field_value)}")
     return lines
 
 
@@ -150,7 +150,7 @@ def render_test_metadata(test_case: dict[str, Any], command: str) -> list[str]:
 
     tags = render_test_tags(test_case)
     if tags:
-        tags_str = "    ".join(tags)
+        tags_str = "    ".join(sanitize_robot_string(tag) for tag in tags)
         lines.append(f"    [Tags]    {tags_str}")
 
     lines.extend(render_test_metadata_comments(test_case))

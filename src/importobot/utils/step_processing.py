@@ -8,6 +8,7 @@ from importobot.core.constants import (
     TEST_DATA_FIELD_NAMES,
 )
 from importobot.utils.field_extraction import extract_field
+from importobot.utils.validation import to_single_line
 
 
 def combine_step_text(steps: list[dict[str, Any]]) -> str:
@@ -62,11 +63,11 @@ def format_step_comments(
     indent = " " * indent_level if indent_level > 0 else ""
 
     if description:
-        lines.append(f"{indent}# Step: {description}")
+        lines.append(f"{indent}# Step: {to_single_line(description)}")
     if test_data:
-        lines.append(f"{indent}# Test Data: {test_data}")
+        lines.append(f"{indent}# Test Data: {to_single_line(test_data)}")
     if expected:
-        lines.append(f"{indent}# Expected Result: {expected}")
+        lines.append(f"{indent}# Expected Result: {to_single_line(expected)}")
 
     return lines
 

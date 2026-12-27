@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any
 
-from importobot.utils.validation import sanitize_robot_string
+from importobot.utils.validation import sanitize_test_name
 
 Step = dict[str, Any]
 
@@ -53,10 +53,10 @@ def format_test_name(test_case: dict[str, Any]) -> str:
     """Produce a sanitized display name for a test case."""
     key = test_case.get("key")
     if isinstance(key, str) and key.strip():
-        return sanitize_robot_string(key.replace("-", " "))
+        return sanitize_test_name(key.replace("-", " "))
 
     name = test_case.get("name") or test_case.get("title") or "Unnamed Test"
-    return sanitize_robot_string(str(name))
+    return sanitize_test_name(str(name))
 
 
 def resolve_cli_command(

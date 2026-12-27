@@ -4,6 +4,7 @@ from typing import Any
 
 from importobot.core.constants import EXPECTED_RESULT_FIELD_NAMES, TEST_DATA_FIELD_NAMES
 from importobot.utils.field_extraction import extract_field
+from importobot.utils.validation import to_single_line
 
 
 def generate_step_comments(step: dict[str, Any]) -> list[str]:
@@ -24,11 +25,11 @@ def generate_step_comments(step: dict[str, Any]) -> list[str]:
 
     # Add traceability comments
     if description:
-        lines.append(f"# Step: {description}")
+        lines.append(f"# Step: {to_single_line(description)}")
     if test_data:
-        lines.append(f"# Test Data: {test_data}")
+        lines.append(f"# Test Data: {to_single_line(test_data)}")
     if expected:
-        lines.append(f"# Expected Result: {expected}")
+        lines.append(f"# Expected Result: {to_single_line(expected)}")
 
     return lines
 

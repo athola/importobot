@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from importobot.utils.validation import escape_line_breaks, to_single_line
+
 from .default_render import (
     build_suite_documentation,
     format_test_name,
@@ -80,7 +82,7 @@ def _resolve_cli_commands(
         command = _resolve_cli_command(test_case, context)
         if context and context.get("command"):
             command = context["command"].strip().lower()
-        commands.append(command)
+        commands.append(to_single_line(command))
     return commands
 
 
@@ -181,17 +183,23 @@ def _render_command_step(
         or step.get("step")
         or step.get("instruction")
     )
+    if description:
+        description = to_single_line(str(description))
     expected = step.get("expectedResult")
+    if isinstance(expected, str):
+        expected = escape_line_breaks(expected.strip())
     data_field = step.get("data")
 
     # Parse execution context and command
     context, command_text = _parse_execution_context(test_data)
+    # The space keeps the first word of a multi-line command separate.
+    command_text = escape_line_breaks(re.sub(r"[ \t]*(?=[\r\n])", " ", command_text))
 
     step_lines: list[str] = []
     if description:
         step_lines.append(f"    # {description}")
     if data_field and isinstance(data_field, str) and data_field.strip():
-        step_lines.append(f"    # Data: {data_field}")
+        step_lines.append(f"    # Data: {to_single_line(data_field)}")
 
     if not command_text:
         if description:

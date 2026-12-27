@@ -1,6 +1,5 @@
 """Base keyword generator with shared functionality."""
 
-import re
 from abc import ABC, abstractmethod
 from typing import Any
 
@@ -17,6 +16,8 @@ from importobot.utils.step_processing import (
 )
 from importobot.utils.validation import (
     sanitize_robot_string,
+    sanitize_test_name,
+    to_single_line,
 )
 
 logger = get_logger()
@@ -48,13 +49,11 @@ class BaseKeywordGenerator(KeywordGenerator, ABC):
 
         # Test name
         name = self._extract_field(test_data, ["name", "title", "testname", "summary"])
-        sanitized_name = sanitize_robot_string(name or "Unnamed Test")
-        if isinstance(name, str) and re.search(r"[\x00-\x1f]", name):
-            sanitized_name = re.sub(r" {2,}", " ", sanitized_name)
+        sanitized_name = sanitize_test_name(name)
         if name and name != sanitized_name:
-            lines.append(f"# Original Name: {name}")
+            lines.append(f"# Original Name: {to_single_line(name)}")
 
-            normalized_name = name.replace("\n", " ").replace("\r", " ").strip()
+            normalized_name = to_single_line(name).strip()
             while "  " in normalized_name:
                 normalized_name = normalized_name.replace("  ", " ")
 
@@ -182,7 +181,7 @@ class BaseKeywordGenerator(KeywordGenerator, ABC):
             return []
 
         # Clean the test data
-        cleaned_data = test_data.strip()
+        cleaned_data = to_single_line(test_data).strip()
         max_length = 88  # Conservative line length for Robot Framework
 
         lines = []
