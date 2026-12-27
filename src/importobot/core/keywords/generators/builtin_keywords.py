@@ -57,6 +57,10 @@ class ConversionKeywordsMixin:
         return f"Convert To Number    {value}"
 
 
+# Robot Framework resolves these names twice, which would undo any escaping.
+_VARIABLE_NAME = re.compile(r"\\?[$@&]?(?:[\w.-]+|\{[\w.-]+\})")
+
+
 class VariableKeywordsMixin:
     """Mixin for variable manipulation keywords."""
 
@@ -85,7 +89,7 @@ class VariableKeywordsMixin:
         value = self._extract_pattern(test_data, r"(?:value|val)[:\s=]+(.+)")
         scope = self._extract_pattern(test_data, r"(?:scope)[:\s=]+([^,\s]+)")
 
-        if not name:
+        if not _VARIABLE_NAME.fullmatch(name):
             name = "${variable_name}"
         if not value:
             value = "default_value"
@@ -104,7 +108,7 @@ class VariableKeywordsMixin:
         )
         default = self._extract_pattern(test_data, r"(?:default)[:\s=]+(.+)")
 
-        if not name:
+        if not _VARIABLE_NAME.fullmatch(name):
             name = "${variable_name}"
 
         if default:

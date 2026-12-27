@@ -1,9 +1,11 @@
 """Imported text must never add keywords to the generated suite."""
 
 import ast
+from pathlib import Path
 from typing import Any
 
 import pytest
+import robot
 from robot.api.parsing import KeywordCall, TestCase, Token, get_model
 from robot.variables import (  # type: ignore[import-untyped]
     Variables,
@@ -65,8 +67,8 @@ def renderer(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) ->
 
 
 def _convert(test_case: dict[str, Any]) -> ast.AST:
-    robot = importobot.JsonToRobotConverter().convert({"testCases": [test_case]})
-    model: ast.AST = get_model(robot)
+    text = importobot.JsonToRobotConverter().convert({"testCases": [test_case]})
+    model: ast.AST = get_model(text)
     return model
 
 
@@ -234,3 +236,69 @@ def test_description_stays_one_argument(monkeypatch: pytest.MonkeyPatch) -> None
         if isinstance(n, KeywordCall) and n.keyword == "Log"
     ]
     assert [call.args for call in calls] == [("note html=True",), ("a b",)]
+
+
+@pytest.mark.parametrize("sigil", ["$", "@", "&"])
+@pytest.mark.parametrize(
+    ("step", "keyword", "data"),
+    [
+        ("Get variable", "Get Variable Value", "name: {}"),
+        ("Get variable", "Get Variable Value", "name: $nope default: {}"),
+        ("Set variable", "Set Variable", "name: {}"),
+        ("Set variable", "Set Suite Variable", "name: {} scope: suite"),
+        ("Set variable", "Set Suite Variable", "name: $x scope: suite, value: {}"),
+        ("Set variable", "Set Global Variable", "name: @x scope: global, value: {}"),
+        ("Set variable", "Set Test Variable", "name: &x scope: test, value: a={}"),
+    ],
+)
+def test_variable_steps_do_not_run_python(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    sigil: str,
+    step: str,
+    keyword: str,
+    data: str,
+) -> None:
+    """Keywords that resolve a variable name twice still run no Python."""
+    monkeypatch.setenv("IMPORTOBOT_DISABLE_BLUEPRINTS", "1")
+    # Robot Framework imports the modules an expression names.
+    pwned: list[int] = []
+    monkeypatch.setattr(robot, "pwned", pwned, raising=False)
+    code = "robot.pwned.append(1)"
+    names = [
+        f"{sigil}{{{{{code}}}}}",
+        f"\\{sigil}{{{{{code}}}}}",
+        f"$x[${{{{{code}}}}}]",
+        f"${{TEST_NAME.__class__({code})}}",
+        f"$TEST_NAME.__class__({code})",
+    ]
+    cases = [
+        {"name": f"T{index}", "steps": [_step(step, data.format(name))]}
+        for index, name in enumerate(names)
+    ]
+    text = importobot.JsonToRobotConverter().convert({"testCases": cases})
+    assert text.count(f"    {keyword}    ") == len(names)
+    suite = tmp_path / "suite.robot"
+    suite.write_text(text, encoding="utf-8")
+
+    robot.run(  # type: ignore[attr-defined]
+        str(suite), output=None, log=None, report=None
+    )
+
+    assert pwned == []
+
+
+@pytest.mark.usefixtures("renderer")
+@pytest.mark.parametrize("field", ["objective", "tags", "step"])
+def test_dictionary_keys_are_not_evaluated(field: str) -> None:
+    """Text that arrives as a dictionary key is escaped like any other."""
+    nested = {"${{pwn()}}": "${{pwn()}}"}
+    step: dict[str, Any] = {"step": nested if field == "step" else "x", "testData": ""}
+    case: dict[str, Any] = {"name": "T", "steps": [_step("Run it", "ls"), step]}
+    if field != "step":
+        case[field] = [nested] if field == "tags" else nested
+
+    for statement in ast.walk(_convert(case)):
+        for token in getattr(statement, "tokens", ()):
+            if token.type != Token.COMMENT:
+                assert "${{" not in token.value

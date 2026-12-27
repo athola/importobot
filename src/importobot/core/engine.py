@@ -29,7 +29,9 @@ def _escape_imported(value: Any) -> Any:
     if isinstance(value, list):
         return [_escape_imported(item) for item in value]
     if isinstance(value, dict):
-        return {key: _escape_imported(item) for key, item in value.items()}
+        return {
+            _escape_imported(key): _escape_imported(item) for key, item in value.items()
+        }
     return value
 
 
