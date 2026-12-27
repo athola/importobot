@@ -52,6 +52,6 @@ print(result)
 [![Lint](https://github.com/athola/importobot/actions/workflows/lint.yml/badge.svg)](https://github.com/athola/importobot/actions/workflows/lint.yml)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 
-- **Tests**: 2,860 tests passing
+- **Tests**: about 2,800 tests
 - **Code quality**: ruff & mypy clean
 - **Performance**: ~6s to convert 1000 tests (see [Benchmarks](Performance-Benchmarks.md))

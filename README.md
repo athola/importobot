@@ -151,7 +151,7 @@ ASV charts publish on tagged releases; the workflow is in `.github/workflows/`.
 - New `importobot.security` subsystem with `CredentialManager`, `TemplateSecurityScanner`, and `SecurityValidator`
 - New `importobot[enterprise]` extra: HSM, SIEM connectors, SOC2/ISO27001 scoring
 - CI: `actions/checkout@v6`, PR coverage-delta gate (60% on modified files), pre-commit workflow
-- Test suite: 2,860 tests including 23 new security/enterprise modules
+- Test suite: about 2,800 tests
 
 See the [changelog](CHANGELOG.md) for the full history.
 

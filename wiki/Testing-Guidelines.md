@@ -14,7 +14,6 @@ The Importobot project adheres to Test-Driven Development (TDD) principles, guid
 
 ## Current State
 
-- **2,105 total tests** passing with 0 skips
 - **250 mock instances** across 57 test files (34% of test files)
 - **Primary issues**: Logger mocking (34 instances) and module-level patching (120+ instances)
 
@@ -209,8 +208,8 @@ with patch.object(loader.logger, "warning") as mock_warning:
 
 ```python
 #  Anti-pattern - knowing internal collaborators
-@patch("importobot.core.conversion_strategies.load_json_file")
-@patch("importobot.core.conversion_strategies.get_conversion_suggestions")
+@patch("importobot.cli.handlers.load_json_file")
+@patch("importobot.cli.handlers.get_conversion_suggestions")
 def test_conversion(mock_load_json, mock_get_suggestions):
     # Tests implementation details, not behavior
 ```
@@ -225,10 +224,9 @@ assert result.level == "warning"
 assert "Configuration file not found" in result.message
 
 #  Test with real collaborators
-strategy = SingleFileStrategy(
-    json_loader=SimpleJsonLoader(),
-    suggestion_generator=SimpleSuggestionGenerator()
-)
+converter = JsonToRobotConverter()
+output = converter.convert_json_string(json.dumps(test_case))
+assert "*** Test Cases ***" in output
 ```
 
 ## Migration Strategy
@@ -240,7 +238,6 @@ strategy = SingleFileStrategy(
 
 ### Phase 2: High-Value Targets
 - **KeywordLibraryLoader** - Most logger mocks (11 instances)
-- **ConversionStrategies** - Most module patches (30+ instances)
 - **ValidationServices** - Mix of both (15 instances)
 
 ### Phase 3: Gradual Improvement

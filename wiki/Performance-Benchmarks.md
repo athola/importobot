@@ -31,10 +31,10 @@ A dedicated script facilitates quick performance benchmarks during development. 
 
 ```bash
 # Run the full benchmark suite
-uv run python -m importobot_scripts.benchmarks.performance_benchmark
+uv run python -m importobot_scripts.benchmarks.performance
 
 # Run a specific scenario with a limited number of iterations
-uv run python -m importobot_scripts.benchmarks.performance_benchmark --iterations 20 --complexity complex
+uv run python -m importobot_scripts.benchmarks.performance --iterations 20 --complexity complex
 ```
 
 ### Key Metrics

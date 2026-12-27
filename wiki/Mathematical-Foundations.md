@@ -165,43 +165,6 @@ Genetic algorithms, inspired by natural selection, are effective for exploring l
 Simulated annealing is an optimization technique adept at escaping local minima. It is employed within our experimental optimization service to explore the solution space more comprehensively than gradient descent alone.
 
 
-## Statistical Methods & Validation
-
-### Cross-Validation Framework
-
-**K-Fold Cross-Validation**:
-```python
-for fold in range(k_folds):
-    validation_data = data_list[start_idx:end_idx]
-    train_data = data_list[:start_idx] + data_list[end_idx:]
-
-    for strategy in strategies:
-        results = validate_multiple(validation_data, [strategy], context)
-        valid_ratio = calculate_valid_ratio(results)
-```
-
-**Properties**:
--   **Unbiased Estimation**: Provides lower variance compared to hold-out validation.
--   **Efficiency**: Utilizes all available data for both training and validation.
--   **Complexity**: O(k×m×n), where k represents the number of folds, m the number of strategies, and n the data size.
-
-### Bootstrap Confidence Intervals
-
-**Algorithm**:
-```python
-for i in range(n_bootstrap):
-    sample = resample_with_replacement(data)
-    statistic = calculate_statistic(sample)
-    bootstrap_statistics.append(statistic)
-
-confidence_interval = percentile(bootstrap_statistics, [2.5, 97.5])
-```
-
-**Properties**:
--   **Consistency**: The method converges to the true parameter as the sample size n approaches infinity.
--   **Coverage**: Provides approximately 95% coverage for large samples.
--   **Complexity**: O(b×n), where b is the number of bootstrap samples and n is the data size.
-
 ## Numerical Stability
 
 ### Kahan Summation Algorithm
@@ -277,7 +240,6 @@ statistical_score = (
 
 #### Polynomial Scaling Components
 
--   **Cross-Validation**: O(k×m×n), where k is the number of folds, m is the number of strategies, and n is the data size.
 -   **Genetic Algorithm**: O(g×p×f), where g is the number of generations, p is the population size, and f is the fitness function cost.
 -   **Gradient Descent**: O(i×g×n), where i is the number of iterations, g is the gradient cost, and n is the data size.
 
@@ -310,7 +272,6 @@ statistical_score = (
 | Pattern Matching | O(n) | O(1) | Linear with input size |
 | Quality Assessment | O(n) | O(1) | Linear with metrics count |
 | Cache Operations | O(1) | O(1) | Average case hash table |
-| Cross-Validation | O(k×m×n) | O(n) | k=folds, m=strategies |
 | Genetic Algorithm | O(g×p×f) | O(p×n) | g=generations, p=population |
 | Gradient Descent | O(i×g×n) | O(n) | i=iterations, g=gradient cost |
 
@@ -346,23 +307,6 @@ For a convex function f: ℝⁿ → ℝ with a Lipschitz continuous gradient ∇
 #### Application in Importobot
 
 The conversion-quality objective is approximated as convex within the experimental optimization service (`src/importobot/services/optimization_service.py`). Step sizes are truncated using Lipschitz estimates from the same module, but can revert to a conservative default when the bound is unknown. The formal convergence claim serves as guidance for future tuning rather than a strict guarantee. Production deployments facilitate gathering more data for the hand-tuned heuristic.
-
-### Bootstrap Consistency Theorem
-
-#### Theorem
-
-The bootstrap distribution of a statistic θ̂* converges in probability to the true sampling distribution of θ̂ as the sample size n → ∞, under generic regularity conditions.
-
-#### Proof Sketch
-
-1.  **Empirical Distribution**: F̂_n converges to the true distribution F.
-2.  **Functional Delta Method**: θ̂ = φ(F̂_n), θ̂* = φ(F̂_n*).
-3.  **Convergence**: ||F̂_n* - F|| → 0 in probability.
-4.  **Consistency**: θ̂* converges to θ̂ in distribution.
-
-#### Application in Importobot
-
-Bootstrap summaries remain optional due to the amplified computational cost with large test suites. For data analysis improvements, particularly in offline analysis notebooks, the fixtures contain hundreds of cases, making asymptotic properties relevant. The improvements to data quality results should be evaluated against the performance cost. TODO: Capture concrete coverage numbers from those notebooks before recommending this approach for day-to-day use.
 
 ### Genetic Algorithm Convergence
 
@@ -446,23 +390,17 @@ Simulated annealing with a logarithmic cooling schedule T_k = T₀/log(k+1) conv
 12. Trefethen, L.N. & Bau, D. (1997). Numerical Linear Algebra
 13. Golub, G.H. & Van Loan, C.F. (2013). Matrix Computations, 4th Edition
 
-### Statistical Methods & Validation
-
-14. Efron, B. & Tibshirani, R.J. (1993). An Introduction to the Bootstrap
-15. Wasserman, L. (2006). All of Nonparametric Statistics
-16. Shao, J. (2003). Mathematical Statistics, 2nd Edition
-
 ### Genetic Algorithms & Evolutionary Computation
 
-17. Holland, J.H. (1992). Adaptation in Natural and Artificial Systems
-18. Goldberg, D.E. (1989). Genetic Algorithms in Search, Optimization, and Machine Learning
-19. Mitchell, M. (1998). An Introduction to Genetic Algorithms
+14. Holland, J.H. (1992). Adaptation in Natural and Artificial Systems
+15. Goldberg, D.E. (1989). Genetic Algorithms in Search, Optimization, and Machine Learning
+16. Mitchell, M. (1998). An Introduction to Genetic Algorithms
 
 ### Simulated Annealing & Global Optimization
 
-20. Kirkpatrick, S., et al. (1983). Optimization by Simulated Annealing
-21. Geman, S. & Geman, D. (1984). Stochastic Relaxation, Gibbs Distributions, and the Bayesian Restoration of Images
-22. van Laarhoven, P.J.M. & Aarts, E.H.L. (1987). Simulated Annealing: Theory and Applications
+17. Kirkpatrick, S., et al. (1983). Optimization by Simulated Annealing
+18. Geman, S. & Geman, D. (1984). Stochastic Relaxation, Gibbs Distributions, and the Bayesian Restoration of Images
+19. van Laarhoven, P.J.M. & Aarts, E.H.L. (1987). Simulated Annealing: Theory and Applications
 
 ## Summary
 

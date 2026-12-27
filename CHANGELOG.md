@@ -35,9 +35,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `importobot.security`.
 - `SecureString.__eq__` uses `hmac.compare_digest`; `__hash__` returns
   an HMAC-SHA256 derived value under a process-local key (PR #90 N5).
-- `SecureString.zeroize()` now clears `_original_value` and
-  `_normalized_value` so plaintext does not survive zeroization
-  (PR #90 I1).
+- `SecureString` no longer keeps an unused second plaintext copy, and
+  `zeroize()` clears `_normalized_value` so plaintext does not survive
+  zeroization (PR #90 I1).
 - Failed credential encryption now redacts the parameter value and
   raises a high-severity warning rather than leaving plaintext in the
   output (PR #90 C11).
@@ -72,6 +72,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   lives only in the `dev` group.
 - `pycodestyle` removed from `make lint` (PR #90 N3). `ruff`'s `E`/`W`
   rules cover the same checks at ~50x the speed.
+- Dead code: about 4,000 lines of unreferenced modules, functions, and
+  tests that only exercised them. Includes `core.conversion_strategies`
+  (a duplicate of `cli.handlers`), `utils.error_handling`,
+  `utils.data_extraction`, `utils.runtime_paths`, the unused bronze
+  `evidence_evaluator` and `context_searcher`, and the stub SSH test
+  generators. None were part of the documented public API.
+- `LazyDataLoader.load_templates` no longer runs a simulated
+  preprocessing loop that only burned CPU, and no longer adds
+  `__index__`/`__precomputed__` keys to its result.
+- Dev dependencies `black`, `pycodestyle`, `seaborn`, and the
+  `importobot-mcp` script entry, which pointed at a missing module.
+
+### Fixed
+
+- `pip install importobot` now works without dev dependencies: `pyyaml`,
+  `requests`, and `typing-extensions` are imported at runtime but were
+  not declared, so `import importobot` raised `ModuleNotFoundError`.
+- Keyword and template JSON files now ship in the wheel.
+- `make bench` and `make perf-test` called a benchmark module that does
+  not exist. `perf-test` now runs only the `tests/performance` suite.
+- Nine positional-argument tests were misnamed and never collected.
 
 ## [0.1.5] - 2026-02-18
 

@@ -127,7 +127,6 @@ wiki/images/
 
 # Runtime data and learning artifacts
 medallion_data/
-learned_bayesian_parameters.json
 
 # Application cache and configuration
 .importobot/
@@ -144,3 +143,6 @@ tmp.robot
 
 # ASV artifacts
 .asv
+
+# Unbloat session log
+.unbloat-log
