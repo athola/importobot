@@ -15,7 +15,6 @@ from typing import Any
 import pytest
 
 from importobot import telemetry
-from tests.business_requirements import BusinessRequirements
 
 # Import shared fixtures to make them available globally
 try:
@@ -197,28 +196,3 @@ def configure_timeout(
     # Mark test with timeout if it doesn't already have one
     if "timeout" not in request.node.keywords:
         request.node.add_marker(pytest.mark.timeout(timeout))
-
-
-@pytest.fixture(scope="session")
-def business_requirements() -> dict[str, Any]:
-    """Load business requirements for testing."""
-    br = BusinessRequirements()
-    return {
-        "format_confidence": {
-            "standard": br.MIN_FORMAT_CONFIDENCE_STANDARD,
-            "high_quality": br.MIN_FORMAT_CONFIDENCE_HIGH_QUALITY,
-            "perfect_match": br.MIN_FORMAT_CONFIDENCE_PERFECT_MATCH,
-            "generic": br.MIN_GENERIC_FORMAT_CONFIDENCE,
-        },
-        "bayesian_confidence": {
-            "strong_evidence_min": br.STRONG_EVIDENCE_MIN_CONFIDENCE,
-            "zero_evidence_max": br.ZERO_EVIDENCE_MAX_CONFIDENCE,
-            "zero_evidence_tolerance": br.ZERO_EVIDENCE_TOLERANCE,
-        },
-        "performance": {
-            "max_format_detection_time": br.MAX_FORMAT_DETECTION_TIME,
-            "max_confidence_calculation_time": br.MAX_CONFIDENCE_CALCULATION_TIME,
-            "min_bulk_processing_speedup": br.MIN_BULK_PROCESSING_SPEEDUP,
-            "max_memory_usage_large_dataset": br.MAX_MEMORY_USAGE_LARGE_DATASET,
-        },
-    }

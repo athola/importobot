@@ -19,12 +19,6 @@ def standard_security_gateway() -> SecurityGateway:
 
 
 @pytest.fixture
-def strict_security_gateway() -> SecurityGateway:
-    """Create a SecurityGateway instance with strict security."""
-    return SecurityGateway(SecurityLevel.STRICT)
-
-
-@pytest.fixture
 def permissive_security_gateway() -> SecurityGateway:
     """Create a SecurityGateway instance with lenient security."""
     return SecurityGateway(SecurityLevel.PERMISSIVE)

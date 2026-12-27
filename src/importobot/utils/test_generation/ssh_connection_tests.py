@@ -3,15 +3,9 @@
 import random
 from typing import Any
 
-from .ssh_base import BaseSSHTestGenerator
 
-
-class SSHConnectionTestGenerator(BaseSSHTestGenerator):
+class SSHConnectionTestGenerator:
     """Generate SSH connection test cases."""
-
-    def __init__(self) -> None:
-        """Initialize the SSH connection test generator."""
-        # No initialization needed for base class
 
     def generate_open_connection_test(self) -> dict[str, Any]:
         """Generate test for Open Connection keyword."""

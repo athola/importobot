@@ -40,11 +40,6 @@ class RobotFrameworkAssertion:
         """Check if content has a Test Cases section."""
         return any(line.startswith("*** Test Cases ***") for line in self.lines)
 
-    def has_library_import(self, library: str) -> bool:
-        """Check if content imports a specific library."""
-        library_pattern = re.compile(f"Library\\s+{re.escape(library)}", re.IGNORECASE)
-        return any(library_pattern.search(line) for line in self.lines)
-
     def get_library_imports(self) -> set[str]:
         """Get all library imports from the content."""
         libraries = set()
@@ -54,10 +49,6 @@ class RobotFrameworkAssertion:
             if match:
                 libraries.add(match.group(1))
         return libraries
-
-    def has_test_case(self, test_name: str) -> bool:
-        """Check if content has a specific test case."""
-        return any(line.strip() == test_name for line in self.lines)
 
     def get_test_cases(self) -> list[str]:
         """Get all test case names from the content."""
@@ -73,11 +64,6 @@ class RobotFrameworkAssertion:
                 # Test case names are not indented and don't start with special chars
                 test_cases.append(line.strip())
         return test_cases
-
-    def has_keyword(self, keyword: str) -> bool:
-        """Check if content contains a specific keyword."""
-        keyword_pattern = re.compile(f"^\\s*{re.escape(keyword)}", re.IGNORECASE)
-        return any(keyword_pattern.search(line) for line in self.lines)
 
     def get_keywords_used(self) -> set[str]:
         """Get all keywords used in the content (heuristic approach)."""
@@ -102,37 +88,6 @@ class RobotFrameworkAssertion:
                 if keyword_match:
                     keywords.add(keyword_match.group(1).strip())
         return keywords
-
-    def has_documentation(self, doc_text: str | None = None) -> bool:
-        """Check if content has documentation (optionally matching specific text)."""
-        doc_pattern = re.compile(r"Documentation\s+(.+)", re.IGNORECASE)
-        if doc_text is None:
-            return any(doc_pattern.search(line) for line in self.lines)
-        for line in self.lines:
-            match = doc_pattern.search(line)
-            if match and doc_text.lower() in match.group(1).lower():
-                return True
-        return False
-
-    def has_tags(self, *tags: str) -> bool:
-        """Check if content has specific tags."""
-        tag_pattern = re.compile(r"Force Tags\s+(.+)", re.IGNORECASE)
-        for line in self.lines:
-            match = tag_pattern.search(line)
-            if match:
-                found_tags = [tag.strip() for tag in match.group(1).split()]
-                return all(tag in found_tags for tag in tags)
-        return False
-
-    def count_comments(self) -> int:
-        """Count comment lines in the content."""
-        return sum(1 for line in self.lines if line.strip().startswith("#"))
-
-    def has_security_warnings(self) -> bool:
-        """Check if content contains security warnings."""
-        return any(
-            "WARNING" in line and "Security Warning" in line for line in self.lines
-        )
 
 
 def assert_robot_content_equivalent(generated: str, expected: str) -> None:

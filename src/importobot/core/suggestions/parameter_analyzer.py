@@ -263,13 +263,6 @@ class ParameterAnalyzer:
                 references.update(matches)
         return references
 
-    def _convert_to_robot_variable_name(self, param_name: str) -> str:
-        """Convert parameter name to Robot Framework variable format."""
-        # Remove special characters and spaces, keep alphanumeric and underscores
-        clean_name = re.sub(r"[^\w\s]", "", param_name)
-        clean_name = re.sub(r"\s+", "_", clean_name.strip())
-        return f"${{{clean_name}}}"
-
     def _extract_defined_parameters(self, test_case: dict[str, Any]) -> set[str]:
         """Extract defined parameter names from test case."""
         defined_parameters = set()
@@ -312,36 +305,6 @@ class ParameterAnalyzer:
                             incomplete_params.add(clean_param)
 
         return detected_params, incomplete_params
-
-    def _suggest_parameter_improvements(
-        self, detected_params: set[str], incomplete_params: set[str], case_num: int
-    ) -> list[str]:
-        """Generate parameter improvement suggestions."""
-        # detected_params parameter is kept for interface consistency
-        # but not used in this implementation
-        _ = detected_params  # Mark as intentionally unused
-        suggestions = []
-
-        # Suggest Robot Framework format for incomplete parameters
-        for param in incomplete_params:
-            if param in ["username", "password", "host", "file", "content"]:
-                suggested_format = f"${{{param}}}"
-                if param.startswith("(") and param.endswith(")"):
-                    original_format = f"({param})"
-                elif param.startswith("<") and param.endswith(">"):
-                    original_format = f"<{param}>"
-                elif param.startswith("[") and param.endswith("]"):
-                    original_format = f"[{param}]"
-                else:
-                    original_format = f"({param})"
-
-                suggestions.append(
-                    f"Test case {case_num}: Replace '{original_format}' with "
-                    f"proper syntax '{suggested_format}' for Robot Framework "
-                    "compatibility"
-                )
-
-        return suggestions
 
     def _get_undefined_parameters(
         self,

@@ -20,7 +20,6 @@ class BuiltInKeywordAnalyzer:
     def __init__(self) -> None:
         """Initialize the analyzer with keyword patterns and ambiguity rules."""
         self._ambiguous_patterns = self._build_ambiguous_patterns()
-        self._builtin_keywords = self._build_builtin_keywords_map()
 
     def check_builtin_keyword_ambiguities(
         self,
@@ -154,59 +153,6 @@ class BuiltInKeywordAnalyzer:
             "variable_operations": [
                 r"(?:set|create|define).*variable.*(?:and|then).*(?:verify|check)",
                 r"(?:verify|check).*variable.*(?:exists?|defined)",
-            ],
-        }
-
-    def _build_builtin_keywords_map(self) -> dict[str, list[str]]:
-        """Build mapping of keyword categories to actual BuiltIn keywords."""
-        return {
-            "logging": ["Log", "Log Many", "Log To Console", "Log Variables"],
-            "conversions": [
-                "Convert To Binary",
-                "Convert To Boolean",
-                "Convert To Bytes",
-                "Convert To Hex",
-                "Convert To Integer",
-                "Convert To Number",
-                "Convert To Octal",
-                "Convert To String",
-            ],
-            "assertions": [
-                "Should Be Equal",
-                "Should Not Be Equal",
-                "Should Contain",
-                "Should Not Contain",
-                "Should Be Empty",
-                "Should Not Be Empty",
-                "Should Be True",
-                "Should Be False",
-                "Should Match",
-                "Should Not Match",
-                "Should Start With",
-                "Should End With",
-            ],
-            "length_operations": ["Get Length", "Length Should Be"],
-            "collections": ["Get Count", "Should Be Empty", "Should Not Be Empty"],
-            "variables": [
-                "Set Global Variable",
-                "Set Suite Variable",
-                "Set Test Variable",
-                "Set Local Variable",
-                "Get Variable Value",
-                "Get Variables",
-            ],
-            "conditionals": [
-                "Run Keyword If",
-                "Run Keyword Unless",
-                "Run Keywords",
-                "Repeat Keyword",
-                "Continue For Loop",
-                "Exit For Loop",
-            ],
-            "evaluation": ["Evaluate"],
-            "control_flow": ["Pass Execution", "Return From Keyword", "Fail"],
-            "type_checking": [
-                "Should Be X Type"  # Placeholder for type checking keywords
             ],
         }
 

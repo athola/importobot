@@ -267,14 +267,6 @@ class ConversionPerformanceBenchmark:
         process = psutil.Process()
         return int(process.memory_info().rss)
 
-    def _format_memory_size(self, size_bytes: float) -> str:
-        """Format memory size in the most appropriate units (B, KB, or MB)."""
-        if size_bytes < 1024:
-            return f"{size_bytes:.1f} B"
-        if size_bytes < 1024 * 1024:
-            return f"{size_bytes / 1024:.1f} KB"
-        return f"{size_bytes / 1024 / 1024:.2f} MB"
-
     def _calculate_statistics(self, values: list[float]) -> dict[str, float]:
         """Calculate statistics for a list of values."""
         if not values:

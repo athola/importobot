@@ -10,8 +10,7 @@ from typing import Any
 # Export the test generator
 __all__ = ["TestSuiteGenerator"]
 
-from importobot.core.business_domains import BusinessDomainTemplates, TestCaseTemplates
-from importobot.core.keywords_registry import RobotFrameworkKeywordRegistry
+from importobot.core.business_domains import TestCaseTemplates
 from importobot.utils.defaults import (
     KEYWORD_PATTERNS,
     PROGRESS_CONFIG,
@@ -30,9 +29,6 @@ from importobot.utils.test_generation.distributions import (
 from importobot.utils.test_generation.templates import TemplateManager
 
 # Resource limits to prevent exhaustion
-MAX_TOTAL_TESTS = 50000  # Maximum number of tests in a single generation
-MAX_FILE_SIZE_MB = 100  # Maximum size per generated file in MB
-MAX_MEMORY_USAGE_MB = 500  # Maximum memory usage for generation process
 
 
 @dataclass
@@ -83,9 +79,7 @@ class TestSuiteGenerator:
 
     def __init__(self) -> None:
         """Initialize test generator with domain templates and keywords."""
-        self.domain_templates = BusinessDomainTemplates()
         self.test_templates = TestCaseTemplates()
-        self.keyword_registry = RobotFrameworkKeywordRegistry()
         self.template_manager = TemplateManager()
         self.resource_manager = get_resource_manager()
         self.logger = get_logger()

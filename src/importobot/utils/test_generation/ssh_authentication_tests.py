@@ -3,15 +3,9 @@
 import random
 from typing import Any
 
-from .ssh_base import BaseSSHTestGenerator
 
-
-class SSHAuthenticationTestGenerator(BaseSSHTestGenerator):
+class SSHAuthenticationTestGenerator:
     """Generate SSH authentication test cases."""
-
-    def __init__(self) -> None:
-        """Initialize the SSH authentication test generator."""
-        # No initialization needed for base class
 
     def generate_login_test(self) -> dict[str, Any]:
         """Generate test for Login keyword."""

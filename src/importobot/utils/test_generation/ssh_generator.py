@@ -276,16 +276,6 @@ class SSHKeywordTestGenerator:
             expected="File non-existence verification passed",
         )
 
-    def _generate_change_file_permissions_test(self) -> dict[str, Any]:
-        """Generate test for Change File Permissions keyword."""
-        return self._create_simple_test(
-            name="SSH Change File Permissions Test",
-            description="Test changing file permissions on SSH server",
-            step="Change file permissions on SSH server",
-            test_data=f"path: {_remote_path('test.txt')} permissions: 755",
-            expected="File permissions changed successfully",
-        )
-
     def _generate_get_file_size_test(self) -> dict[str, Any]:
         """Generate test for Get File Size keyword."""
         return self._create_simple_test(
@@ -446,16 +436,6 @@ class SSHKeywordTestGenerator:
             step="Read until shell prompt appears",
             test_data="",
             expected="Shell prompt detected successfully",
-        )
-
-    def _generate_set_prompt_test(self) -> dict[str, Any]:
-        """Generate test for Set Prompt keyword."""
-        return self._create_simple_test(
-            name="SSH Set Prompt Test",
-            description="Test setting shell prompt pattern",
-            step="Set shell prompt pattern",
-            test_data="prompt: $",
-            expected="Shell prompt pattern set successfully",
         )
 
     def _generate_write_bare_test(self) -> dict[str, Any]:

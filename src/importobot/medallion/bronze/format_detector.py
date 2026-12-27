@@ -41,7 +41,6 @@ class FormatDetector:
             self.evidence_accumulator,
         )
 
-        self._cache_lock = threading.Lock()
         self._circuit_lock = threading.Lock()
         self._consecutive_failures = 0
         self._circuit_open_until = 0.0

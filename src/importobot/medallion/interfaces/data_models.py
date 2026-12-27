@@ -50,19 +50,6 @@ class DataLineage:
         """
         return len(self.transformation_history)
 
-    def add_transformation(self, transformation: dict[str, Any]) -> DataLineage:
-        """Add transformation step to lineage history."""
-        new_history = [*self.transformation_history, transformation]
-        return DataLineage(
-            source_id=self.source_id,
-            source_type=self.source_type,
-            source_location=self.source_location,
-            transformation_history=new_history,
-            parent_records=self.parent_records,
-            child_records=self.child_records,
-            created_timestamp=self.created_timestamp,
-        )
-
 
 @dataclass
 class LayerMetadata:

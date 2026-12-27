@@ -77,14 +77,6 @@ ALLOWED_TEMPLATE_SUFFIXES = (
 TEMPLATE_CACHE_VERSION = 1
 
 
-def _is_path_within_root(candidate: Path, root: Path) -> bool:
-    try:
-        candidate.relative_to(root)
-        return True
-    except ValueError:
-        return False
-
-
 def _prepare_template_entry(
     raw_entry: str, safe_root: Path
 ) -> tuple[str | None, Path] | None:
@@ -443,11 +435,6 @@ def _add_resource_import(raw_path: str) -> None:
         return
     if path not in RESOURCE_IMPORTS:
         RESOURCE_IMPORTS.append(path)
-
-
-def _collect_resource_imports_from_template(content: str) -> None:
-    for reference in _collect_resource_imports_from_lines(content.splitlines()):
-        _add_resource_import(reference)
 
 
 def _register_resource_path(path: Path, *, base_dir: Path | None) -> None:

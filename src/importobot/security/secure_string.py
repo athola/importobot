@@ -79,9 +79,6 @@ class SecureString:
         if len(value) == 0:
             raise SecurityError("Empty strings cannot be secured")
 
-        # Store original string for character-level operations
-        self._original_value = value
-
         # Apply Unicode normalization for security
         self._normalized_value = normalize_unicode_string(value, normalization)
 
@@ -317,13 +314,12 @@ class SecureString:
     def zeroize(self) -> None:
         """Immediately zeroize the string value.
 
-        Also clears ``_original_value`` and ``_normalized_value`` - they
-        live in regular Python ``str`` objects that survive past
+        Also clears ``_normalized_value`` - it lives in a regular Python
+        ``str`` object that survives past
         ``self._memory.zeroize()``, which previously left plaintext
         accessible via attribute reads (PR #90 review I1).
         """
         self._memory.zeroize()
-        self._original_value = ""
         self._normalized_value = ""
 
     def __enter__(self) -> SecureString:

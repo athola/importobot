@@ -392,27 +392,6 @@ class BusinessMetricsReporter:
             self.logger.info(f"  Automated Cost: ${auto_cost:,.0f}")
             self.logger.info(f"  Savings: ${savings:,.0f}")
 
-    def report_risk_analysis(
-        self, manual_success_rate: float, auto_success_rate: float, project_value: float
-    ) -> None:
-        """Report risk analysis comparing manual vs automated approaches."""
-        self.logger.info("=== Risk Analysis ===")
-
-        manual_failure_rate = 100 - manual_success_rate
-        auto_failure_rate = 100 - auto_success_rate
-
-        manual_risk = (manual_failure_rate / 100) * project_value
-        auto_risk = (auto_failure_rate / 100) * project_value
-        risk_reduction = manual_risk - auto_risk
-
-        self.logger.info(
-            f"Manual Failure Risk: {manual_failure_rate:.1f}% (${manual_risk:,.0f})"
-        )
-        self.logger.info(
-            f"Automated Failure Risk: {auto_failure_rate:.1f}% (${auto_risk:,.0f})"
-        )
-        self.logger.info(f"Risk Reduction: ${risk_reduction:,.0f}")
-
 
 # Global logger instance
 demo_logger = DemoLogger()

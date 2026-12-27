@@ -118,9 +118,6 @@ class SchemaParser:
     """Parse documentation files to extract test data schema."""
 
     # Patterns to identify field definitions
-    FIELD_HEADER_PATTERN: re.Pattern[str] = re.compile(
-        r"^([A-Z][A-Za-z\s]+)$|^([A-Z][A-Za-z\s]+):?\s*$", re.MULTILINE
-    )
 
     # Patterns for field descriptions.
     # Order matters:

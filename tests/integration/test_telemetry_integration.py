@@ -155,11 +155,9 @@ class TestFileContentCacheTelemetry:
 
         # Initial cache
         cache.cache_content(test_file, '{"version": 1}')
-        initial_hits = 0
 
         # Hit
         cache.get_cached_content(test_file)
-        initial_hits += 1
 
         # Modify file
         time.sleep(0.01)  # Ensure mtime changes

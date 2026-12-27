@@ -361,15 +361,3 @@ class SSHKeywordGenerator(BaseKeywordGenerator):
             return "Set Default Configuration"
 
         return "Set Client Configuration"
-
-    def generate_logging_keyword(self, test_data: str, operation: str) -> str:
-        """Generate SSH logging keyword."""
-        logfile = extract_pattern(test_data, r"logfile[:\s=]+([^,\s]+)")
-
-        if operation == "enable":
-            if logfile:
-                return format_robot_framework_arguments("Enable Ssh Logging", logfile)
-            return "Enable Ssh Logging"
-        if operation == "disable":
-            return "Disable Ssh Logging"
-        return "Enable Ssh Logging"

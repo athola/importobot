@@ -35,7 +35,6 @@ class ValidationThresholds:
     NULL_VALUE_WARNING_PERCENT = (
         20  # Warn when null/empty values exceed this % - range: 15-35%
     )
-    HIGH_NULL_VALUE_PERCENT = 50  # Critical null value threshold - range: 40-70%
 
     # String Content Limits (in characters)
     MAX_STRING_LENGTH_CHARS = (
@@ -43,7 +42,6 @@ class ValidationThresholds:
     )
 
     # Test Data Quality Indicators
-    MIN_TEST_INDICATORS = 1  # Minimum test-related indicators expected - range: 1-3
 
 
 class BronzeValidator:

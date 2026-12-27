@@ -42,8 +42,6 @@ class TestLazyDataLoader:
             # Assert
             assert "web_automation" in result
             assert result["web_automation"] == template_data["web_automation"]
-            assert "__precomputed__" in result
-            assert "__index__" in result
 
     def test_load_templates_with_nonexistent_file(self) -> None:
         """Test loading templates when file doesn't exist returns empty dict."""
@@ -52,53 +50,7 @@ class TestLazyDataLoader:
         result = LazyDataLoader.load_templates("nonexistent_template")
 
         # Assert
-        assert "__precomputed__" in result
-        assert isinstance(result, dict)
-
-    def test_load_keyword_mappings_with_existing_file(self, tmp_path: Path) -> None:
-        """Test loading keyword mappings from existing JSON file."""
-        LazyDataLoader.load_keyword_mappings.cache_clear()
-        # Clear any cached results first
-
-        # Arrange
-        mapping_data = {
-            "ssh_connect": [
-                "SSHLibrary",
-                "Open Connection",
-            ],  # JSON deserializes as lists
-            "ssh_execute": ["SSHLibrary", "Execute Command"],
-            "web_navigate": ["SeleniumLibrary", "Go To"],
-        }
-
-        # Create the expected directory structure
-        keywords_dir = tmp_path / "data" / "keywords"
-        keywords_dir.mkdir(parents=True)
-        mapping_file = (
-            keywords_dir / "ssh_mappings.json"
-        )  # Method adds "_mappings" suffix to library_type
-        mapping_file.write_text(json.dumps(mapping_data))
-
-        # Mock the path resolution
-        mock_file_path = tmp_path / "utils" / "lazy_loader.py"
-        with patch("importobot.utils.lazy_loader.__file__", str(mock_file_path)):
-            # Act
-            result = LazyDataLoader.load_keyword_mappings("ssh")
-
-            # Assert
-            assert "ssh_connect" in result
-            assert result["ssh_connect"] == ["sshlibrary", "open connection"]
-            assert "__reverse_index__" in result
-            assert "__precomputed__" in result
-
-    def test_load_keyword_mappings_with_nonexistent_file(self) -> None:
-        """Test loading keyword mappings when file doesn't exist returns empty dict."""
-        LazyDataLoader.load_keyword_mappings.cache_clear()
-        # Act
-        result = LazyDataLoader.load_keyword_mappings("nonexistent_mappings")
-
-        # Assert
-        assert "__precomputed__" in result
-        assert isinstance(result, dict)
+        assert result == {}
 
     def test_caching_behavior_templates(self, tmp_path: Path) -> None:
         """Test that templates are cached using LRU cache."""
@@ -115,26 +67,6 @@ class TestLazyDataLoader:
             # Act - Load same template multiple times
             result1 = LazyDataLoader.load_templates("cached_test")
             result2 = LazyDataLoader.load_templates("cached_test")
-
-            # Assert - Both results should be identical (cached)
-            assert result1 == result2
-            assert result1 is result2  # Should be same object due to caching
-
-    def test_caching_behavior_keyword_mappings(self, tmp_path: Path) -> None:
-        """Test that keyword mappings are cached using LRU cache."""
-        LazyDataLoader.load_keyword_mappings.cache_clear()
-        # Arrange
-        mapping_data = {"test": "mapping"}
-        keywords_dir = tmp_path / "data" / "keywords"
-        keywords_dir.mkdir(parents=True)
-        mapping_file = keywords_dir / "cached_mappings.json"
-        mapping_file.write_text(json.dumps(mapping_data))
-
-        mock_file_path = tmp_path / "utils" / "lazy_loader.py"
-        with patch("importobot.utils.lazy_loader.__file__", str(mock_file_path)):
-            # Act - Load same mappings multiple times
-            result1 = LazyDataLoader.load_keyword_mappings("cached_mappings")
-            result2 = LazyDataLoader.load_keyword_mappings("cached_mappings")
 
             # Assert - Both results should be identical (cached)
             assert result1 == result2
@@ -207,7 +139,6 @@ class TestLazyDataLoader:
 
             # Assert
             assert result["unicode_test"] == "测试数据"
-            assert "__precomputed__" in result
 
     def test_file_path_construction(self) -> None:
         """Test that file paths are constructed correctly."""
@@ -223,10 +154,9 @@ class TestLazyDataLoader:
 
             # Act
             LazyDataLoader.load_templates.cache_clear()
-            result = LazyDataLoader.load_templates("test")
+            assert LazyDataLoader.load_templates("test") == {}
 
             # Assert
-            assert "__precomputed__" in result
             mock_path.assert_called()
 
     def test_json_parsing_error_handling(self, tmp_path: Path) -> None:

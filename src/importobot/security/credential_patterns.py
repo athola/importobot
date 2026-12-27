@@ -22,22 +22,6 @@ from importobot.utils.logging import get_logger
 logger = get_logger()
 
 
-class CredentialMatch(TypedDict, total=False):
-    """TypedDict for credential match results."""
-
-    credential_type: str
-    pattern: str
-    confidence: float
-    severity: str
-    match_text: str
-    start_pos: int
-    end_pos: int
-    line_number: int
-    remediation: str
-    examples: list[str]
-    file_path: str  # Optional, added for file scanning
-
-
 class CredentialStatistics(TypedDict):
     """TypedDict for credential pattern statistics."""
 
@@ -772,9 +756,6 @@ class ThreadLocalRegistryStorageFactory:
     Example:
         # Get the default storage instance
         storage = ThreadLocalRegistryStorageFactory.get_storage()
-
-        # For testing: create isolated storage
-        test_storage = ThreadLocalRegistryStorageFactory.create_storage()
     """
 
     _instance: _ThreadLocalRegistryStorage | None = None
@@ -794,26 +775,6 @@ class ThreadLocalRegistryStorageFactory:
                 if cls._instance is None:
                     cls._instance = _ThreadLocalRegistryStorage()
         return cls._instance
-
-    @classmethod
-    def create_storage(cls) -> _ThreadLocalRegistryStorage:
-        """Create a new isolated _ThreadLocalRegistryStorage instance.
-
-        Useful for testing or isolated execution contexts.
-
-        Returns:
-            A new _ThreadLocalRegistryStorage instance
-        """
-        return _ThreadLocalRegistryStorage()
-
-    @classmethod
-    def reset_storage(cls) -> None:
-        """Reset the default storage instance.
-
-        Primarily for testing purposes to ensure clean state.
-        """
-        with cls._lock:
-            cls._instance = None
 
 
 class CredentialRegistryContext:

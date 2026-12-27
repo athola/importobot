@@ -8,7 +8,7 @@ from typing import Any
 from importobot.utils.logging import get_logger
 from importobot.utils.regex_cache import get_compiled_pattern
 
-from .format_models import EvidenceThreshold, EvidenceWeight
+from .format_models import EvidenceWeight
 
 logger = get_logger()
 
@@ -46,10 +46,6 @@ class ScoringConstants:
     MIN_STRONG_INDICATORS_THRESHOLD = 2  # Require 2+ strong indicators for
     # fast-path detection
 
-    # Confidence calculation thresholds (inherited from existing logic)
-    MIN_REQUIRED_MATCH_RATIO = 0.3  # 30% of required keys must match for boost
-    MIN_STRONG_INDICATORS_FOR_BOOST = 1  # Minimum strong indicators for extra boost
-
 
 class ScoringAlgorithms:
     """Contains scoring algorithms for format detection."""
@@ -64,27 +60,6 @@ class ScoringAlgorithms:
     FIELD_PATTERN_SCORE = (
         EvidenceWeight.MODERATE
     )  # Moderate evidence from field matches
-
-    # Detection threshold using evidence evaluation
-    MIN_DETECTION_SCORE = (
-        EvidenceThreshold.INSUFFICIENT_MAX + 1
-    )  # Require > INSUFFICIENT
-
-    # Confidence boost factors for strong matches (percentages as decimals)
-    REQUIRED_MATCH_BOOST = (
-        1.2  # 120% boost when 30%+ required keys match - moderate boost
-    )
-    STRONG_INDICATOR_BOOST = (
-        1.4  # 40% boost multiplier for 1+ strong indicators - moderate boost
-    )
-
-    # Confidence calculation thresholds
-    MIN_REQUIRED_MATCH_RATIO = (
-        0.3  # 30% of required keys must match for boost - more lenient
-    )
-    MIN_STRONG_INDICATORS = (
-        1  # Minimum strong indicators for extra boost - more lenient
-    )
 
     @staticmethod
     def calculate_format_score(
@@ -193,16 +168,6 @@ class ScoringAlgorithms:
                     data_str, field_name, pattern
                 )
         return score
-
-    @staticmethod
-    def _score_structured_pattern(
-        data: dict[str, Any], field_name: str, pattern: str
-    ) -> int:
-        """Score pattern matching for structured data."""
-        field_values = ScoringAlgorithms._extract_field_values(data, field_name)
-        return ScoringAlgorithms._score_structured_pattern_cached(
-            field_name, pattern, field_values
-        )
 
     @staticmethod
     def _score_structured_pattern_cached(

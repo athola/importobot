@@ -95,18 +95,3 @@ class SecurityLevel(Enum):
             SecurityLevel.PERMISSIVE: "Relaxed security for trusted environments",
         }
         return descriptions[self]
-
-    @property
-    def is_strict(self) -> bool:
-        """Check if this is strict security level."""
-        return self == SecurityLevel.STRICT
-
-    @property
-    def is_standard(self) -> bool:
-        """Check if this is standard security level."""
-        return self == SecurityLevel.STANDARD
-
-    @property
-    def is_permissive(self) -> bool:
-        """Check if this is permissive security level."""
-        return self == SecurityLevel.PERMISSIVE

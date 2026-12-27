@@ -325,24 +325,6 @@ def _parse_execution_context(test_data: str) -> tuple[str, str]:
     return CONTEXT_REMOTE, command_text  # Default to remote execution
 
 
-def _normalize_command(command_text: str) -> str:
-    """Normalize command text (placeholder for future variable substitution)."""
-    return command_text
-
-
-def _split_command_and_notes(command_text: str) -> tuple[str, list[str]]:
-    if ";" not in command_text:
-        return command_text, []
-    segments = [
-        segment.strip() for segment in command_text.split(";") if segment.strip()
-    ]
-    if not segments:
-        return command_text, []
-    primary = segments[0]
-    notes = segments[1:]
-    return primary, notes
-
-
 def _extract_assigned_variable(stripped_line: str) -> str | None:
     if "=" not in stripped_line:
         return None

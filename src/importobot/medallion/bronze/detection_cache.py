@@ -212,50 +212,6 @@ class DetectionCache:
             salt=b"collision_detect",  # Salt to differentiate from primary hash
         ).hexdigest()
 
-    def get_normalized_key_set(self, data: dict[str, Any]) -> set[str]:
-        """Get normalized key set using secure collision-resistant cache."""
-        # Create deterministic hash of sorted keys for consistent caching
-        keys_string = json.dumps(sorted(data.keys()), sort_keys=True)
-
-        # Security check: Reject oversized key sets
-        if len(keys_string) > self.MAX_CONTENT_SIZE:
-            self._rejected_large_content += 1
-            logger.warning(
-                "Cache rejected oversized key set: %d bytes (limit: %d). "
-                "Potential DoS attempt detected.",
-                len(keys_string),
-                self.MAX_CONTENT_SIZE,
-            )
-            # Compute directly without caching
-            return {key.lower().strip() for key in data if isinstance(key, str)}
-
-        primary_hash = hashlib.blake2b(keys_string.encode("utf-8")).hexdigest()
-        secondary_hash = self._get_secondary_hash(keys_string)
-        cache_key = f"{primary_hash}_{secondary_hash[:8]}"
-
-        if cache_key in self._normalized_key_cache:
-            self._cache_hits += 1
-            # Move to end (LRU)
-            self._normalized_key_cache.move_to_end(cache_key)
-            self._emit_cache_metrics()
-            return self._normalized_key_cache[cache_key]
-
-        self._cache_misses += 1
-
-        # Compute normalized keys
-        normalized_keys = {key.lower().strip() for key in data if isinstance(key, str)}
-
-        # Cache with optimized key (no data duplication)
-        self._normalized_key_cache[cache_key] = normalized_keys
-        self._emit_cache_metrics()
-
-        # Maintain cache size
-        if len(self._normalized_key_cache) > self.max_cache_size:
-            self._normalized_key_cache.popitem(last=False)
-            self._eviction_count += 1
-
-        return normalized_keys
-
     def cache_detection_result(self, data: Any, result: SupportedFormat) -> None:
         """Cache detection result using secure collision-resistant hashing."""
         try:

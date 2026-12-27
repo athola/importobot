@@ -175,22 +175,6 @@ class FileContentCache:
             self._current_size_bytes -= entry["size"]
         self._emit_cache_metrics()
 
-    def get_cache_stats(self) -> dict[str, int | float]:
-        """Return hit/miss statistics for the file content cache."""
-        total_requests = self._cache_hits + self._cache_misses
-        hit_rate = (
-            self._cache_hits / total_requests * 100 if total_requests > 0 else 0.0
-        )
-        return {
-            "cache_hits": self._cache_hits,
-            "cache_misses": self._cache_misses,
-            "hit_rate_percent": round(hit_rate, 2),
-            "entries": len(self._cache),
-            "current_bytes": self._current_size_bytes,
-            "max_bytes": self._max_size_bytes,
-            "ttl_seconds": self._ttl_seconds or 0,
-        }
-
     def _emit_cache_metrics(self) -> None:
         """Emit cache performance metrics to telemetry."""
         self._telemetry.record_cache_metrics(

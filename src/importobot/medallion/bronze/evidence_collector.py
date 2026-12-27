@@ -9,10 +9,25 @@ from typing import Any
 from importobot.medallion.interfaces.enums import EvidenceSource, SupportedFormat
 from importobot.utils.regex_cache import get_compiled_pattern
 
-from .context_searcher import ContextSearcher
 from .evidence_accumulator import EvidenceItem
 from .format_models import EvidenceWeight
 from .format_registry import FormatRegistry
+
+
+def extract_all_keys(data: Any) -> set[str]:
+    """Recursively extract all keys from a nested dict/list structure.
+
+    This ensures we check for actual field presence, not substring matches.
+    """
+    keys: set[str] = set()
+    if isinstance(data, dict):
+        for key, value in data.items():
+            keys.add(key)
+            keys |= extract_all_keys(value)
+    elif isinstance(data, list):
+        for item in data:
+            keys |= extract_all_keys(item)
+    return keys
 
 
 class EvidenceCollector:
@@ -21,16 +36,13 @@ class EvidenceCollector:
     def __init__(
         self,
         format_registry: FormatRegistry,
-        context_searcher: type[ContextSearcher] = ContextSearcher,
     ) -> None:
         """Initialize the EvidenceCollector.
 
         Args:
             format_registry: Registry containing format definitions
-            context_searcher: Type for context searching (default: ContextSearcher)
         """
         self._format_registry = format_registry
-        self._context_searcher = context_searcher
         self._format_patterns = self._build_format_patterns()
 
     def refresh_patterns(self) -> None:
@@ -62,7 +74,7 @@ class EvidenceCollector:
             return [], 0.0
 
         # Extract all keys from nested dict structure (preserve original case)
-        all_keys = self._extract_all_keys(data)
+        all_keys = extract_all_keys(data)
 
         evidence_items: list[EvidenceItem] = []
         # Pass original keys; methods convert to lowercase when needed
@@ -73,24 +85,6 @@ class EvidenceCollector:
 
         total_weight = sum(item.weight.value for item in evidence_items)
         return evidence_items, total_weight
-
-    def _extract_all_keys(self, data: Any, keys: set[str] | None = None) -> set[str]:
-        """Recursively extract all keys from nested dict structure.
-
-        This ensures we check for actual field presence, not substring matches.
-        """
-        if keys is None:
-            keys = set()
-
-        if isinstance(data, dict):
-            for key, value in data.items():
-                keys.add(key)
-                self._extract_all_keys(value, keys)
-        elif isinstance(data, list):
-            for item in data:
-                self._extract_all_keys(item, keys)
-
-        return keys
 
     def _build_format_patterns(self) -> dict[SupportedFormat, dict[str, Any]]:
         """Construct indicator and pattern definitions for each registered format.
@@ -327,4 +321,4 @@ class EvidenceCollector:
         return values
 
 
-__all__ = ["EvidenceCollector"]
+__all__ = ["EvidenceCollector", "extract_all_keys"]

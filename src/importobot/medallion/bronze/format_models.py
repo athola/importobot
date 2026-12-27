@@ -23,42 +23,6 @@ class EvidenceWeight(IntEnum):
     UNIQUE = 5  # Unique evidence: highly system-specific identifiers
     # (e.g., "testCase", "testExecutions")
 
-    @classmethod
-    def evaluate_total_evidence(cls, total_score: int) -> str:
-        """Map total accumulated score to evidence level using threshold boundaries.
-
-        Args:
-            total_score: Sum of individual evidence weights
-
-        Returns:
-            Evidence level: "INSUFFICIENT", "MODERATE", or "STRONG"
-        """
-        if total_score <= EvidenceThreshold.INSUFFICIENT_MAX:
-            return "INSUFFICIENT"
-        if total_score <= EvidenceThreshold.MODERATE_MAX:
-            return "MODERATE"
-        return "STRONG"
-
-    @classmethod
-    def is_sufficient_for_detection(cls, total_score: int) -> bool:
-        """Check if accumulated score is sufficient for format detection."""
-        return total_score > EvidenceThreshold.INSUFFICIENT_MAX
-
-
-class EvidenceThreshold(IntEnum):
-    """Score thresholds that define evidence level boundaries.
-
-    Optimized for real-world test data scenarios where minimal
-    indicators should still provide reasonable confidence scores.
-    """
-
-    INSUFFICIENT_MAX = 2  # Scores 0-2: UNKNOWN format (lowered from 3)
-    MODERATE_MAX = 5  # Scores 3-5: Possible format match (lowered from 6)
-    STRONG_MIN = 6  # Scores 6+: Confident format match (lowered from 7)
-    UNIQUE_THRESHOLD = (
-        4  # Single unique indicator provides strong evidence (lowered from 5)
-    )
-
 
 @dataclass
 class FieldDefinition:

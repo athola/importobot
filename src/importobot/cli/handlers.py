@@ -382,7 +382,6 @@ def handle_api_ingest(args: argparse.Namespace) -> str:
 
     args.input = str(payload_path)
     args.input_dir = str(config.output_dir)
-    args.fetched_payload_path = str(payload_path)
 
     logger.info(
         "Saved API payload to %s (pages=%s, items=%s, progress_events=%s)",

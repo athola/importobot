@@ -49,13 +49,6 @@ DEFAULT_FORMAT_PRIORS = {
 }
 
 # Evidence type preferences for Bayesian scoring
-DEFAULT_EVIDENCE_PREFERENCES = {
-    "required_key": 1.0,  # Standard baseline
-    "unique_indicator": 3.0,  # Strong preference for unique evidence
-    "pattern_match": 2.0,  # Good preference for pattern validation
-    "structure_indicator": 1.5,  # Moderate preference
-    "optional_key": 0.8,  # Slight preference reduction
-}
 
 # Common field sets for format detection
 TESTRAIL_COMMON_FIELDS = {
@@ -64,14 +57,6 @@ TESTRAIL_COMMON_FIELDS = {
     "results",
     "suite_id",
     "project_id",
-}
-
-TESTLINK_COMMON_FIELDS = {
-    "section_id",
-    "template_id",
-    "type_id",
-    "priority_id",
-    "milestone_id",
 }
 
 # Priority multipliers for confidence scoring

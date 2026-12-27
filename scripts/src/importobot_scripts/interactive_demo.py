@@ -62,18 +62,6 @@ def _check_visualization_dependencies() -> None:
         print("Note: Using validated performance benchmarks")
 
 
-def _safe_visualization(func):  # type: ignore
-    """Safely handle visualization functions."""
-
-    def wrapper(*args, **kwargs):  # type: ignore
-        if not MATPLOTLIB_AVAILABLE or not NUMPY_AVAILABLE:
-            print("Note: Visualization skipped - missing dependencies")
-            return None
-        return func(*args, **kwargs)
-
-    return wrapper
-
-
 # Initialize configuration early to set matplotlib backend
 config = DemoConfiguration()
 
@@ -106,8 +94,6 @@ create_business_case = module_loader.create_business_case
 safe_execute_command = module_loader.safe_execute_command
 safe_remove_file = module_loader.safe_remove_file
 read_and_display_file = module_loader.read_and_display_file
-
-VISUALIZATIONS_DIR = config.ensure_visualization_directory()
 
 
 def draw_sideways_bar_chart(
@@ -190,88 +176,6 @@ def draw_sideways_bar_chart(
     # Remove top and right spines
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
-
-    return bars
-
-
-def draw_waterfall_chart(
-    ax: Any,
-    categories: list[str],
-    values: list[float],
-    title: str,
-    colors: list[str] | None = None,
-) -> Any:
-    """Make a waterfall chart for cost breakdown."""
-    if colors is None:
-        demo_cfg = demo_config
-        viz_config = demo_cfg.visualization_config
-        colors = [
-            viz_config.colors.danger,  # For starting value
-            viz_config.colors.warning,  # For intermediate changes (costs/losses)
-            viz_config.colors.success,  # For final result (savings/gains)
-        ]
-
-    # Calculate bar positions, heights, bottoms, and colors
-    bar_positions = list(range(len(categories)))
-    bar_heights: list[float] = []
-    bar_bottoms: list[float] = []
-    bar_colors: list[str] = []
-
-    # First bar (starting point)
-    bar_heights.append(values[0])
-    bar_bottoms.append(0)
-    bar_colors.append(colors[0])
-
-    # Middle bars (changes) - positive values go up, negative values go down
-    cumulative = values[0]
-    for i in range(1, len(values) - 1):
-        bar_heights.append(values[i])
-        bar_bottoms.append(cumulative)
-        # Color based on whether it's a cost (negative) or saving (positive)
-        bar_colors.append(colors[1] if values[i] <= 0 else colors[2])
-        cumulative += values[i]
-
-    # Final bar (ending point/result) - show as independent value for comparison
-    bar_heights.append(values[-1])
-    bar_bottoms.append(0)  # Final bar starts from zero for visual comparison
-    bar_colors.append(colors[2])  # Always color final result as success
-
-    # Create bars
-    bars = []
-    for i, (pos, height) in enumerate(zip(bar_positions, bar_heights, strict=False)):
-        bars.append(
-            ax.bar(
-                pos,
-                height,
-                bottom=bar_bottoms[i],
-                color=bar_colors[i],
-                alpha=0.8,
-            )
-        )
-
-    # Add connecting lines between consecutive bars (except to the final comparison bar)
-    cumulative = values[0]
-    for i in range(
-        len(values) - 2
-    ):  # -2 because we don't connect to the final comparison bar
-        start_y = cumulative
-        end_y = cumulative + values[i + 1]
-        ax.plot(
-            [bar_positions[i] + 0.4, bar_positions[i + 1] - 0.4],
-            [start_y, end_y],
-            "k--",
-            alpha=0.5,
-            linewidth=1,
-        )
-        cumulative += values[i + 1]
-
-    ax.set_xticks(bar_positions)
-    ax.set_xticklabels(categories, rotation=45, ha="right")
-    ax.set_title(title, fontsize=16, fontweight="bold", pad=20)
-    ax.grid(True, alpha=0.3)
-
-    # Add a horizontal line at y=0 for reference
-    ax.axhline(y=0, color="k", linewidth=0.5)
 
     return bars
 
@@ -407,24 +311,6 @@ def make_risk_return_plot(
     _add_quadrant_label(ax, risks, returns, scenarios, viz_config)
 
     return scatter
-
-
-def animate_value_counter(
-    start_val: float, end_val: float, duration: float = 2.0, steps: int = 30
-) -> Any:
-    """Create smooth number animation sequence."""
-    if start_val == end_val:
-        return [end_val]
-
-    # Use easing function for smooth animation with duration consideration
-    t_values = np.linspace(0, 1, steps)
-    # Ease-out cubic for satisfying deceleration with duration scaling
-    eased_values = 1 - (1 - t_values) ** 3
-
-    # Apply duration-based scaling for smoother animation
-    duration_factor = min(duration / 2.0, 1.0)  # Normalize duration
-    animated_values = start_val + (end_val - start_val) * eased_values * duration_factor
-    return animated_values.tolist()
 
 
 def _display_business_challenge(metrics: Any) -> None:

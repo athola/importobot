@@ -9,7 +9,6 @@ from typing import Any
 
 from importobot.medallion.bronze.validation import BronzeValidator
 from importobot.medallion.interfaces.data_models import DataQualityMetrics
-from importobot.utils.data_analysis import count_data_elements, count_data_fields
 from importobot.utils.logging import get_logger
 from importobot.utils.validation_models import QualitySeverity, ValidationResult
 
@@ -273,11 +272,3 @@ class QualityAssessmentService:
         # Basic consistency check - no duplicate keys, consistent structure
         # This is simplified - could be expanded with more sophisticated rules
         return 1.0
-
-    def _count_records(self, data: Any) -> int:
-        """Count the number of records in the data."""
-        return count_data_elements(data)
-
-    def _count_fields(self, data: Any) -> int:
-        """Count the number of fields/attributes in the data."""
-        return count_data_fields(data)

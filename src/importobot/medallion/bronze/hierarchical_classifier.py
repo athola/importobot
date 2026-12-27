@@ -26,7 +26,7 @@ from importobot.utils.logging import get_logger
 
 from ..interfaces.enums import EvidenceSource
 from .evidence_accumulator import EvidenceAccumulator, EvidenceItem
-from .evidence_collector import EvidenceCollector
+from .evidence_collector import EvidenceCollector, extract_all_keys
 from .format_models import EvidenceWeight
 from .format_registry import FormatRegistry
 
@@ -53,13 +53,6 @@ class HierarchicalClassificationResult:
             return None
         return max(self.format_posteriors.items(), key=lambda x: x[1])[0]
 
-    @property
-    def best_format_confidence(self) -> float:
-        """Return confidence of best format, or 0.0 if no test data."""
-        if not self.is_test_data or not self.format_posteriors:
-            return 0.0
-        return max(self.format_posteriors.values())
-
 
 class HierarchicalClassifier:
     """Two-stage hierarchical Bayesian classifier for format detection.
@@ -81,8 +74,6 @@ class HierarchicalClassifier:
     FAST_PATH_TEST_DATA_INDICATORS = 3  # Number of indicators for Stage 1 fast pass
 
     # Stage 2 requirements
-    MIN_DISCRIMINATIVE_RATIO = 2.0  # P(correct|E) / P(wrong|E) >= 2.0 for confidence
-    FAST_PATH_UNIQUE_INDICATORS = 2  # Number of UNIQUE indicators for Stage 2 fast pass
 
     # Format-specific unique field combinations (for Stage 2 fast path)
     FORMAT_UNIQUE_COMBINATIONS: ClassVar[dict[str, list[set[str]]]] = {
@@ -151,7 +142,7 @@ class HierarchicalClassifier:
             HierarchicalClassificationResult with both stage results
         """
         # Stage 1 Fast Path: Check for strong test data indicators
-        all_keys = self._extract_all_keys(data)
+        all_keys = extract_all_keys(data)
         all_key_tokens = self._collect_key_tokens(all_keys)
         # Only process string keys - non-string keys indicate invalid test data
         all_keys_lower = {k.lower() for k in all_keys if isinstance(k, str)}
@@ -277,7 +268,7 @@ class HierarchicalClassifier:
             return False, 0.0, {"reason": "Not a dictionary or empty"}
 
         # Extract all keys from nested structure
-        all_keys = self._extract_all_keys(data)
+        all_keys = extract_all_keys(data)
         key_tokens = self._collect_key_tokens(all_keys)
 
         # Check for generic test data indicators
@@ -392,21 +383,6 @@ class HierarchicalClassifier:
         )
 
         return format_likelihoods, format_posteriors
-
-    def _extract_all_keys(self, data: Any, keys: set[str] | None = None) -> set[str]:
-        """Recursively extract all keys from nested dict structure."""
-        if keys is None:
-            keys = set()
-
-        if isinstance(data, dict):
-            for key, value in data.items():
-                keys.add(key)
-                self._extract_all_keys(value, keys)
-        elif isinstance(data, list):
-            for item in data:
-                self._extract_all_keys(item, keys)
-
-        return keys
 
     def _collect_key_tokens(self, keys: set[str]) -> set[str]:
         """Collect normalized token representations for a set of keys."""

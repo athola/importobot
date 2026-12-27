@@ -161,15 +161,6 @@ class TestBackwardsCompatibility:
         assert hasattr(validator.audit_logger, "warning")
         assert hasattr(validator.audit_logger, "error")
 
-    def test_private_pattern_accessors_remain_callable(self) -> None:
-        # Older code calls _get_patterns / _get_sensitive_paths; the
-        # underscore prefix is documentation, not enforcement.
-        validator = SecurityValidator()
-        assert isinstance(validator._get_patterns(None, SecurityLevel.STANDARD), list)
-        assert isinstance(
-            validator._get_sensitive_paths(None, SecurityLevel.STANDARD), list
-        )
-
 
 class TestCredentialManagerInitialization:
     """The validator wires up CredentialManager from env or ephemeral key."""

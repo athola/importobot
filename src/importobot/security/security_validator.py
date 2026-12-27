@@ -442,10 +442,6 @@ class SecurityValidator:
             standard: Balanced validation suitable for most environments
             permissive: Reduced validation to minimize false positives
         """
-        # Run the validation in-process so events flow through ``self``'s
-        # audit logger; the free ``_validate_test_security`` function
-        # creates its own internal validator which would not honour
-        # mocks attached to ``self``.
         start_time = time.time()
         self.log_validation_start(
             "TEST_CASE_SECURITY",
@@ -478,19 +474,6 @@ class SecurityValidator:
             "TEST_CASE_SECURITY", len(results["warnings"]), duration_ms
         )
         return results
-
-    # Backwards compatibility: expose pattern methods
-    def _get_patterns(
-        self, custom_patterns: list[str] | None, level: SecurityLevel
-    ) -> list[str]:
-        """Get dangerous patterns based on security level."""
-        return SecurityPatterns.get_dangerous_patterns(custom_patterns, level)
-
-    def _get_sensitive_paths(
-        self, custom_paths: list[str] | None, level: SecurityLevel
-    ) -> list[str]:
-        """Get sensitive paths based on security level."""
-        return SecurityPatterns.get_sensitive_paths(custom_paths, level)
 
 
 # Internal utility - not part of public API

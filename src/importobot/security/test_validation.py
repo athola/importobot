@@ -5,14 +5,11 @@ the various security checks for test automation scenarios.
 """
 
 import re
-import time
 from importlib import import_module
 from typing import TYPE_CHECKING, Any, cast
 
-from importobot.security.recommendations import generate_security_recommendations
 from importobot.services.security_types import SecurityLevel
 from importobot.utils.logging import get_logger
-from importobot.utils.string_cache import data_to_lower_cached
 
 if TYPE_CHECKING:  # pragma: no cover - import cycle safe guard for typing only
     from importobot.security.security_validator import SecurityValidator
@@ -45,53 +42,8 @@ def validate_test_security(test_case: dict[str, Any]) -> dict[str, list[str]]:
         Uses standard security level by default. For custom security levels,
         create a SecurityValidator instance directly with the desired level.
     """
-    start_time = time.time()
     validator = _get_security_validator()(security_level=SecurityLevel.STANDARD)
-
-    validator.log_validation_start(
-        "TEST_CASE_SECURITY",
-        {
-            "test_case_keys": list(test_case.keys()),
-            "has_steps": "steps" in test_case,
-            "steps_count": len(test_case.get("steps", [])),
-        },
-    )
-
-    results: dict[str, list[str]] = {
-        "warnings": [],
-        "recommendations": [],
-        "sanitized_errors": [],
-    }
-
-    # Validate SSH operations
-    if "ssh" in data_to_lower_cached(test_case):
-        for step in test_case.get("steps", []):
-            if (
-                "ssh" in data_to_lower_cached(step)
-                or step.get("library") == "SSHLibrary"
-            ):
-                test_data = step.get("test_data", "")
-                ssh_params = _extract_ssh_parameters(test_data)
-
-                ssh_warnings = validator.validate_ssh_parameters(ssh_params)
-                results["warnings"].extend(ssh_warnings)
-
-    # Generate security recommendations
-    recommendations = generate_security_recommendations(test_case)
-    results["recommendations"].extend(recommendations)
-
-    # Log security analysis
-    if results["warnings"]:
-        logger.warning(
-            "Security warnings for test case: %d issues found", len(results["warnings"])
-        )
-
-    duration_ms = (time.time() - start_time) * 1000
-    validator.log_validation_complete(
-        "TEST_CASE_SECURITY", len(results["warnings"]), duration_ms
-    )
-
-    return results
+    return validator.validate_test_security(test_case)
 
 
 def _extract_ssh_parameters(test_data: str) -> dict[str, Any]:

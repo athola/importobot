@@ -57,7 +57,6 @@ class TestPatternMatcher:
         """Test PatternMatcher initialization."""
         matcher = PatternMatcher()
         assert len(matcher.patterns) > 0
-        assert hasattr(matcher, "_pattern_cache")
         assert hasattr(matcher, "_intent_cache")
 
     def test_detect_intent_ssh_operations(self) -> None:

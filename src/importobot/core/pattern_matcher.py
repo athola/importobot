@@ -207,7 +207,6 @@ class PatternMatcher:
         self.patterns = self._build_patterns()
         # Sort by priority (descending) for more specific patterns first
         self.patterns.sort(key=lambda p: p.priority, reverse=True)
-        self._pattern_cache: dict[str, Pattern[str]] = {}
         self._intent_cache: dict[str, IntentType | None] = {}
 
     def _build_patterns(self) -> list[IntentPattern]:

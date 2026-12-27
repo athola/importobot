@@ -4,7 +4,6 @@ This module provides shared configuration and fixtures for property-based
 invariant testing across the entire codebase.
 """
 
-from collections.abc import Generator
 from pathlib import Path
 from typing import Any
 
@@ -53,18 +52,3 @@ settings.register_profile(
 
 # Use CI profile by default
 settings.load_profile("ci")
-
-
-@pytest.fixture(scope="session")
-def invariant_test_session() -> Generator[None, None, None]:
-    """Session-wide fixture for invariant test setup."""
-    print("\n*** Starting system-wide invariant test session")
-    yield
-    print("\n Invariant test session completed")
-
-
-@pytest.fixture
-def clean_temp_dir(tmp_path: Path) -> Path:
-    """Provide a clean temporary directory for each test."""
-    return tmp_path
-    # Cleanup is automatic with tmp_path

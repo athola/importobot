@@ -136,16 +136,6 @@ class ComplexityAnalyzer:
         return 0
 
     @classmethod
-    def calculate_value_type_diversity(cls, data: dict[str, Any]) -> float:
-        """Calculate diversity of value types in the data."""
-        try:
-            all_types = cls._count_types_recursive(data)
-            # Normalize: more types = higher diversity (0.0 to 1.0)
-            return min(len(all_types) / 10.0, 1.0)
-        except (RecursionError, MemoryError):
-            return 0.0  # Very complex structure
-
-    @classmethod
     def _count_types_recursive(
         cls, obj: Any, depth: int = 0, visited: set[int] | None = None
     ) -> dict[str, int]:
@@ -205,15 +195,6 @@ class ComplexityAnalyzer:
         """Merge type counts from source into target."""
         for type_name, count in source.items():
             target[type_name] = target.get(type_name, 0) + count
-
-    @classmethod
-    def calculate_text_density(cls, data: dict[str, Any]) -> float:
-        """Calculate the ratio of text content to total data size."""
-        try:
-            text_chars, total_chars = cls._count_text_recursive(data)
-            return text_chars / max(total_chars, 1)
-        except (RecursionError, MemoryError):
-            return 0.0  # Very complex structure
 
     @classmethod
     def _count_text_recursive(
@@ -283,25 +264,6 @@ class ComplexityAnalyzer:
         else:
             text_chars = len(str_repr)
         return text_chars, total_chars
-
-    @classmethod
-    def calculate_structural_complexity(cls, data: dict[str, Any]) -> float:
-        """Calculate overall structural complexity score (0.0 to 1.0)."""
-        try:
-            # Combine multiple complexity metrics
-            nesting_depth = cls.calculate_max_nesting_depth(data)
-            type_diversity = cls.calculate_value_type_diversity(data)
-            text_density = cls.calculate_text_density(data)
-
-            # Weight the metrics (more nesting = more complex)
-            depth_score = min(nesting_depth / 20.0, 1.0)  # Normalize to 0-1
-            complexity_score = (
-                depth_score * 0.4 + type_diversity * 0.3 + text_density * 0.3
-            )
-
-            return min(complexity_score, 1.0)
-        except Exception:
-            return 1.0  # Assume maximum complexity on error
 
 
 __all__ = ["ComplexityAnalyzer"]

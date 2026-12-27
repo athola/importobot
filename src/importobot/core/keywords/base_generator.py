@@ -6,7 +6,6 @@ from typing import Any
 
 from importobot.core.constants import EXPECTED_RESULT_FIELD_NAMES, TEST_DATA_FIELD_NAMES
 from importobot.core.interfaces import KeywordGenerator
-from importobot.core.keywords_registry import IntentRecognitionEngine
 from importobot.core.parsers import GenericTestFileParser
 from importobot.core.pattern_matcher import LibraryDetector
 from importobot.utils.field_extraction import extract_field
@@ -17,20 +16,12 @@ from importobot.utils.step_processing import (
     format_step_comments,
 )
 from importobot.utils.validation import (
-    format_robot_framework_arguments,
     sanitize_robot_string,
 )
 
 logger = get_logger()
 
 # Compiled regex patterns for performance optimization
-_URL_PATTERN = re.compile(r"https?://[^\s,]+")
-_EMAIL_PATTERN = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b")
-_IP_PATTERN = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
-_PORT_PATTERN = re.compile(r":(\d+)")
-_SQL_PATTERN = re.compile(
-    r"\b(?:SELECT|INSERT|UPDATE|DELETE|CREATE|DROP|ALTER)\b", re.IGNORECASE
-)
 
 
 class BaseKeywordGenerator(KeywordGenerator, ABC):
@@ -38,7 +29,6 @@ class BaseKeywordGenerator(KeywordGenerator, ABC):
 
     def __init__(self) -> None:
         """Initialize the base generator."""
-        self._intent_engine = IntentRecognitionEngine()
         self._library_detector = LibraryDetector()
 
     def generate_test_case(self, test_data: dict[str, Any]) -> list[str]:
@@ -243,30 +233,6 @@ class BaseKeywordGenerator(KeywordGenerator, ABC):
                 return idx + len(split_char)
         return max_length
 
-    def _extract_url(self, text: str) -> str:
-        """Extract URL from text using compiled regex."""
-        match = _URL_PATTERN.search(text)
-        return match.group(0) if match else ""
-
-    def _extract_email(self, text: str) -> str:
-        """Extract email from text using compiled regex."""
-        match = _EMAIL_PATTERN.search(text)
-        return match.group(0) if match else ""
-
-    def _extract_ip_address(self, text: str) -> str:
-        """Extract IP address from text using compiled regex."""
-        match = _IP_PATTERN.search(text)
-        return match.group(0) if match else ""
-
-    def _extract_port(self, text: str) -> str:
-        """Extract port number from text using compiled regex."""
-        match = _PORT_PATTERN.search(text)
-        return match.group(1) if match else ""
-
-    def _contains_sql(self, text: str) -> bool:
-        """Check if text contains SQL keywords using compiled regex."""
-        return bool(_SQL_PATTERN.search(text))
-
     def _get_test_data_fields(self, step: dict[str, Any]) -> str:
         """Extract test data from step fields."""
         for field_name in TEST_DATA_FIELD_NAMES:
@@ -305,7 +271,3 @@ class BaseKeywordGenerator(KeywordGenerator, ABC):
             lines.extend(self._format_test_data_comment(test_data))
 
         return lines
-
-    def _build_keyword_with_args(self, keyword: str, *args: Any) -> str:
-        """Build a Robot Framework keyword with arguments."""
-        return format_robot_framework_arguments(keyword, *args)

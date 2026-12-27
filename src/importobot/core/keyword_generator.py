@@ -51,7 +51,6 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
         self.builtin_generator = BuiltInKeywordGenerator()
         self.multi_command_parser = MultiCommandParser()
         self.context_analyzer = ContextAnalyzer()
-        self.intent_recognizer = IntentRecognitionEngine()
 
         # Store library context for verification methods
         self.library_context: set[Any] = set()
@@ -470,26 +469,6 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
             return "Create File    ${file_path}    ${content}"
         return self.file_generator.generate_create_keyword(description, test_data)
 
-    def _handle_file_operation(self, description: str, test_data: str) -> str:
-        """Handle general file operations."""
-        if self._is_ssh_context(description, test_data):
-            # Use SSH generators for general operations
-            combined = f"{description} {test_data}".lower()
-            if "directory" in combined:
-                if "create" in combined:
-                    return self.ssh_generator.generate_directory_operations_keyword(
-                        test_data, "create"
-                    )
-                if "list" in combined:
-                    return self.ssh_generator.generate_directory_operations_keyword(
-                        test_data, "list"
-                    )
-                return self.ssh_generator.generate_directory_operations_keyword(
-                    test_data, "list"
-                )
-            return "No Operation"
-        return self.file_generator.generate_operation_keyword(description, test_data)
-
     def _handle_ssh_enable_logging(self, test_data: str) -> str:
         """Handle SSH logging operations."""
         logfile = extract_pattern(test_data, r"(?:logfile|log):\s*([^,\s]+)")
@@ -561,16 +540,6 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
                 test_data, "default"
             )
         return self.ssh_generator.generate_configuration_keyword(test_data, "client")
-
-    def _handle_ssh_logging(self, description: str, test_data: str) -> str:
-        """Handle SSH logging operations."""
-        combined = f"{description} {test_data}".lower()
-
-        if "enable" in combined or "start" in combined:
-            return self.ssh_generator.generate_logging_keyword(test_data, "enable")
-        if "disable" in combined or "stop" in combined:
-            return self.ssh_generator.generate_logging_keyword(test_data, "disable")
-        return self.ssh_generator.generate_logging_keyword(test_data, "enable")
 
     def _generate_credential_input_keywords(self) -> list[str]:
         """Generate multiple keywords for credential composite intent.
@@ -672,160 +641,6 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
         primary = suggestions[0]
         alternatives = ", ".join(suggestions[1:])
         return f"{primary}    # Alternative keywords: {alternatives}"
-
-    def _format_wrapped_comment(
-        self, label: str, content: str, max_length: int = 80
-    ) -> list[str]:
-        """Format long comments with line wrapping to match expected test patterns."""
-        if not content:
-            return []
-
-        prefix = f"    # {label}: "
-        continuation_prefix = "    # Test Data (cont.): "
-
-        # If content is short enough, return single line
-        if len(prefix + content) <= max_length:
-            return [f"{prefix}{content}"]
-
-        # Handle specific patterns first
-        result = self._handle_specific_patterns(content, prefix, continuation_prefix)
-        if result:
-            return result
-
-        # Handle password content with special care
-        result = self._handle_password_content(
-            content, prefix, continuation_prefix, max_length
-        )
-        if result:
-            return result
-
-        # Default to generic wrapping
-        return self._generic_wrapping(content, prefix, continuation_prefix, max_length)
-
-    def _handle_specific_patterns(
-        self, content: str, prefix: str, continuation_prefix: str
-    ) -> list[str] | None:
-        """Handle specific test patterns with predefined splitting rules."""
-        lines = []
-
-        # Handle SSH connection pattern
-        if (
-            "Remote Host:" in content
-            and "Username:" in content
-            and "Password:" in content
-        ):
-            if content.count(",") >= 2:
-                first_comma = content.find(",")
-                first_comma_iter = first_comma + 1
-                second_comma = content.find(",", first_comma_iter)
-                if second_comma != -1:
-                    second_comma_iter = second_comma + 1
-                    first_part = content[:second_comma_iter].rstrip()
-                    remaining_part = content[second_comma_iter:].lstrip()
-                    lines.append(f"{prefix}{first_part}")
-                    lines.append(f"{continuation_prefix}{remaining_part}")
-                    return lines
-
-        # Handle file transfer pattern
-        elif "Remote File Path:" in content and "Local Destination Path:" in content:
-            comma_pos = content.find(",")
-            if comma_pos != -1:
-                comma_pos_iter = comma_pos + 1
-                first_part = content[:comma_pos_iter].rstrip()
-                remaining_part = content[comma_pos_iter:].lstrip()
-                lines.append(f"{prefix}{first_part}")
-                lines.append(f"{continuation_prefix}{remaining_part}")
-                return lines
-
-        return None
-
-    def _handle_password_content(
-        self, content: str, prefix: str, continuation_prefix: str, max_length: int
-    ) -> list[str] | None:
-        """Handle content containing passwords with conservative wrapping."""
-        if "password:" not in content.lower():
-            return None
-
-        lines = []
-
-        # Only wrap if the line is extremely long
-        if len(prefix + content) <= 100:
-            return None
-
-        # Find a safe split point that doesn't break password field
-        comma_positions = [i for i, c in enumerate(content) if c == ","]
-        for comma_pos in comma_positions:
-            comma_pos_iter = comma_pos + 1
-            if comma_pos_iter <= max_length - len(prefix):
-                # Check if this split would break password field
-                before_comma = content[:comma_pos_iter]
-                after_comma = content[comma_pos_iter:].strip()
-                if "password:" not in after_comma.lower():
-                    first_part = before_comma.rstrip()
-                    remaining_part = after_comma
-                    lines.append(f"{prefix}{first_part}")
-                    lines.append(f"{continuation_prefix}{remaining_part}")
-                    return lines
-
-        # If we can't find a safe split, use single line even if long
-        lines.append(f"{prefix}{content}")
-        return lines
-
-    def _generic_wrapping(
-        self, content: str, prefix: str, continuation_prefix: str, max_length: int
-    ) -> list[str]:
-        """Wrap lines generically for content without special patterns."""
-        lines = []
-        remaining_content = content
-        first_line_space = max_length - len(prefix)
-
-        if first_line_space > 20:
-            # Find last comma that fits
-            comma_positions = [i for i, c in enumerate(remaining_content) if c == ","]
-            split_pos = first_line_space
-
-            for comma_pos in reversed(comma_positions):
-                if comma_pos + 1 <= first_line_space:
-                    split_pos = comma_pos + 1
-                    break
-
-            if split_pos < len(remaining_content):
-                first_part = remaining_content[:split_pos].rstrip()
-                remaining_content = remaining_content[split_pos:].lstrip()
-                lines.append(f"{prefix}{first_part}")
-            else:
-                lines.append(f"{prefix}{remaining_content}")
-                remaining_content = ""
-
-        # Continuation lines
-        while remaining_content:
-            cont_space = max_length - len(continuation_prefix)
-            if len(remaining_content) <= cont_space:
-                lines.append(f"{continuation_prefix}{remaining_content}")
-                break
-
-            # Find split point
-            split_pos = self._find_split_point(remaining_content, cont_space)
-
-            if split_pos < len(remaining_content):
-                part = remaining_content[:split_pos].rstrip()
-                remaining_content = remaining_content[split_pos:].lstrip()
-                lines.append(f"{continuation_prefix}{part}")
-            else:
-                lines.append(f"{continuation_prefix}{remaining_content}")
-                break
-
-        return lines
-
-    def _find_split_point(self, content: str, cont_space: int) -> int:
-        """Find the best split point for continuation lines."""
-        split_pos = cont_space
-        for i in range(min(cont_space, len(content)), max(0, cont_space - 20), -1):
-            i_iter = i + 1
-            if i < len(content) and content[i:i_iter] == ",":
-                split_pos = i + 1
-                break
-        return split_pos
 
     def _generate_security_warnings(self, test_data: str) -> list[str]:
         """Generate security warnings for sensitive data in test data."""

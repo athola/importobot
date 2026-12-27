@@ -685,10 +685,6 @@ class RawDataProcessor(DataLayer):
         """Delegate to security operations."""
         self._security_ops.disable_security()
 
-    def _get_security_configuration(self) -> dict[str, Any]:
-        """Delegate to security operations."""
-        return self._security_ops.get_security_configuration()
-
     # Configuration Methods
     def configure_quality_thresholds(
         self,

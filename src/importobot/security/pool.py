@@ -70,9 +70,6 @@ class ThreadLocalPoolStorageFactory:
     Example:
         # Get the default storage instance
         storage = ThreadLocalPoolStorageFactory.get_storage()
-
-        # For testing: create isolated storage
-        test_storage = ThreadLocalPoolStorageFactory.create_storage()
     """
 
     _instance: ThreadLocalPoolStorage | None = None
@@ -92,26 +89,6 @@ class ThreadLocalPoolStorageFactory:
                 if cls._instance is None:
                     cls._instance = ThreadLocalPoolStorage()
         return cls._instance
-
-    @classmethod
-    def create_storage(cls) -> ThreadLocalPoolStorage:
-        """Create a new isolated ThreadLocalPoolStorage instance.
-
-        Useful for testing or isolated execution contexts.
-
-        Returns:
-            A new ThreadLocalPoolStorage instance
-        """
-        return ThreadLocalPoolStorage()
-
-    @classmethod
-    def reset_storage(cls) -> None:
-        """Reset the default storage instance.
-
-        Primarily for testing purposes to ensure clean state.
-        """
-        with cls._lock:
-            cls._instance = None
 
 
 class SecureMemoryPool:
