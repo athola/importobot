@@ -4,16 +4,15 @@ import re
 import shlex
 from typing import Any
 
-from importobot.core.constants import STEPS_FIELD_NAME
 from importobot.core.field_definitions import (
     STEP_ACTION_FIELDS,
     STEP_DATA_FIELDS,
-    TEST_SCRIPT_FIELDS,
-    TEST_STEP_FIELDS,
     get_field_value,
 )
 from importobot.utils.logging import get_logger
 from importobot.utils.step_processing import collect_command_steps
+
+from .steps import steps_container
 
 logger = get_logger()
 
@@ -144,16 +143,14 @@ class ComparisonAnalyzer:
         changes_made: list[dict[str, Any]],
     ) -> None:
         """Insert comparison steps directly into the test case when appropriate."""
-        steps_container = self._resolve_steps_container(test_case)
-        if steps_container is None:
+        container = steps_container(test_case)
+        if container is None:
             return
 
         hash_entries = self._group_comparable_commands(
             self._collect_command_steps(steps)
         )
-        indexed_commands = self._index_comparable_commands(
-            steps_container, hash_entries
-        )
+        indexed_commands = self._index_comparable_commands(container, hash_entries)
         if len(indexed_commands) < 2:
             return
 
@@ -164,7 +161,7 @@ class ComparisonAnalyzer:
             second_entry = indexed_commands[cursor + 1]
 
             inserted = self._insert_hash_comparison_step(
-                steps_container=steps_container,
+                steps_container=container,
                 parser_steps=steps,
                 first_entry=first_entry,
                 second_entry=second_entry,
@@ -176,25 +173,6 @@ class ComparisonAnalyzer:
             if inserted:
                 inserted_pairs += 1
             cursor += 2
-
-    def _resolve_steps_container(
-        self, test_case: dict[str, Any]
-    ) -> list[dict[str, Any]] | None:
-        """Return the mutable list that holds step dictionaries."""
-        script_field, script_data = TEST_SCRIPT_FIELDS.find_first(test_case)
-        if script_field and isinstance(script_data, dict):
-            steps_list = script_data.get(STEPS_FIELD_NAME)
-            if isinstance(steps_list, list):
-                return steps_list
-            if steps_list is None:
-                new_steps_list: list[dict[str, Any]] = []
-                script_data[STEPS_FIELD_NAME] = new_steps_list
-                return new_steps_list
-
-        steps_field, steps_value = TEST_STEP_FIELDS.find_first(test_case)
-        if steps_field and isinstance(steps_value, list):
-            return steps_value
-        return None
 
     def _index_comparable_commands(
         self,

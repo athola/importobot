@@ -1,18 +1,21 @@
 """Parameter analysis and improvement suggestions."""
 
 import re
-from typing import Any
+from typing import Any, cast
 
 from importobot.core.constants import (
     EXPECTED_RESULT_FIELD_NAMES,
     STEP_DESCRIPTION_FIELD_NAMES,
-    STEPS_FIELD_NAME,
     TEST_DATA_FIELD_NAMES,
 )
-from importobot.core.field_definitions import PARAMETERS_FIELDS, TEST_SCRIPT_FIELDS
+from importobot.core.field_definitions import PARAMETERS_FIELDS
+from importobot.core.parsers import GenericTestFileParser
 from importobot.utils.logging import get_logger
 
 logger = get_logger()
+
+# Brackets also hold plain text, so the content has to look like a name
+_PARAMETER = re.compile(r"[{<\[]([A-Za-z_]\w+)[}>\]]")
 
 
 class ParameterAnalyzer:
@@ -62,84 +65,44 @@ class ParameterAnalyzer:
         test_index: int,
         changes_made: list[dict[str, Any]],
     ) -> None:
-        """Improve parameter definitions and usage in test case."""
-        # Initialize parameters field if not present using field definitions
-        param_field, _ = PARAMETERS_FIELDS.find_first(test_case)
-        if not param_field:
-            param_field = "parameters"  # Use canonical name
-            test_case[param_field] = []
-
-        # Extract text sources from test steps
-        text_sources = self._extract_text_sources(test_case)
-
-        # Detect parameters and references
-        param_patterns = self._get_parameter_patterns()
-        detected_params = self._extract_parameters_from_text(
-            text_sources, param_patterns
-        )
-        parameter_refs = self._extract_parameter_references_for_improvement(
-            text_sources
-        )
-
-        # Get existing parameters
-        existing_params = self._get_existing_parameters(test_case)
-        defined_param_names = {
-            param.get("name", "")
-            for param in existing_params
-            if isinstance(param, dict)
+        """Add definitions for the parameters that the steps use."""
+        field_names = TEST_DATA_FIELD_NAMES + STEP_DESCRIPTION_FIELD_NAMES
+        used = {
+            name
+            for step in GenericTestFileParser().find_steps(test_case)
+            for field_name in field_names
+            if isinstance(step.get(field_name), str)
+            for name in _PARAMETER.findall(step[field_name])
         }
-
-        # Add missing parameter definitions
-        new_params = self._create_missing_parameters(
-            detected_params | parameter_refs, defined_param_names
-        )
-
-        # Add new parameters to test case
-        self._add_parameters_to_test_case(test_case, new_params)
-
-        # Record changes
+        parameters = self._parameter_list(test_case)
+        defined = {
+            param.get("name", "") for param in parameters if isinstance(param, dict)
+        }
+        new_params = self._create_missing_parameters(used, defined)
         if new_params:
+            parameters.extend(new_params)
+            field, _ = PARAMETERS_FIELDS.find_first(test_case)
+            if not field:
+                test_case["parameters"] = parameters
             self._record_parameter_changes(changes_made, test_index, new_params)
 
-    def _extract_text_sources(self, test_case: dict[str, Any]) -> list[str]:
-        """Extract text sources from test case steps."""
-        text_sources: list[str] = []
-        # Use field definitions to access test script
-        script_field, script_data = TEST_SCRIPT_FIELDS.find_first(test_case)
-        if script_field and isinstance(script_data, dict):
-            steps = script_data.get(STEPS_FIELD_NAME, [])
-            field_names = TEST_DATA_FIELD_NAMES + STEP_DESCRIPTION_FIELD_NAMES
-            text_sources.extend(
-                step[field_name]
-                for step in steps
-                if isinstance(step, dict)
-                for field_name in field_names
-                if isinstance(step.get(field_name), str)
-            )
-        return text_sources
-
-    def _get_existing_parameters(self, test_case: dict[str, Any]) -> list[Any]:
-        """Get existing parameters from test case, handling different formats."""
-        parameters_field = test_case.get("parameters", [])
-
-        if isinstance(parameters_field, dict):
-            # If it's a dict, look for entries, variables, or params arrays
-            result = (
-                parameters_field.get("entries", [])
-                or parameters_field.get("variables", [])
-                or parameters_field.get("params", [])
-            )
-            return list(result)
-        if isinstance(parameters_field, list):
-            return parameters_field
-        return []
+    def _parameter_list(self, test_case: dict[str, Any]) -> list[Any]:
+        """Return the test case's own list of parameters, or a new one."""
+        _, parameters = PARAMETERS_FIELDS.find_first(test_case)
+        if isinstance(parameters, dict):
+            for key in ("entries", "variables", "params"):
+                if isinstance(parameters.get(key), list):
+                    entries: list[Any] = parameters[key]
+                    return entries
+            return cast(list[Any], parameters.setdefault("entries", []))
+        return parameters if isinstance(parameters, list) else []
 
     def _create_missing_parameters(
         self, all_params: set[str], defined_param_names: set[str]
     ) -> list[dict[str, Any]]:
         """Create parameter definitions for missing parameters."""
         new_params = []
-        for param in all_params:
+        for param in sorted(all_params):
             if param not in defined_param_names:
                 default_value, description = self._suggest_default_value_for_param(
                     param
@@ -151,28 +114,6 @@ class ParameterAnalyzer:
                 }
                 new_params.append(new_param)
         return new_params
-
-    def _add_parameters_to_test_case(
-        self, test_case: dict[str, Any], new_params: list[dict[str, Any]]
-    ) -> None:
-        """Add new parameters to test case, handling different formats."""
-        if not new_params:
-            return
-
-        if isinstance(test_case["parameters"], dict):
-            # Add to the appropriate sub-array
-            param_field = test_case["parameters"]
-            if "entries" in param_field:
-                param_field["entries"].extend(new_params)
-            elif "variables" in param_field:
-                param_field["variables"].extend(new_params)
-            elif "params" in param_field:
-                param_field["params"].extend(new_params)
-            else:
-                # Create entries array if none exists
-                param_field["entries"] = new_params
-        elif isinstance(test_case["parameters"], list):
-            test_case["parameters"].extend(new_params)
 
     def _record_parameter_changes(
         self,
@@ -192,15 +133,6 @@ class ParameterAnalyzer:
                 "reason": f"Added parameter definitions: {len(new_params)} params",
             }
         )
-
-    def _get_parameter_patterns(self) -> list[str]:
-        """Get regex patterns for parameter detection."""
-        return [
-            r"\$\{([^}]+)\}",  # Robot Framework variables: ${var}
-            r"\{([^}]+)\}",  # Simple placeholders: {var}
-            r"<([^>]+)>",  # Angle bracket placeholders: <var>
-            r"\[([^\]]+)\]",  # Square bracket placeholders: [var]
-        ]
 
     def _collect_text_sources(
         self, test_case: dict[str, Any], steps: list[dict[str, Any]]
@@ -229,39 +161,6 @@ class ParameterAnalyzer:
         )
 
         return text_sources
-
-    def _extract_parameters_from_text(
-        self, text_sources: list[str], param_patterns: list[str]
-    ) -> set[str]:
-        """Extract parameter names from text using multiple patterns."""
-        detected_params = set()
-
-        for text in text_sources:
-            if not isinstance(text, str):
-                continue
-
-            for pattern in param_patterns:
-                matches = re.findall(pattern, text)
-                for match in matches:
-                    # Clean up parameter name
-                    clean_param = match.strip()
-                    if clean_param and len(clean_param) > 1:
-                        detected_params.add(clean_param)
-
-        return detected_params
-
-    def _extract_parameter_references_for_improvement(
-        self, text_sources: list[str]
-    ) -> set[str]:
-        """Extract parameter references that need Robot Framework conversion."""
-        references = set()
-        for text in text_sources:
-            # Look for various parameter formats that need improvement
-            patterns = [r"\{([^}]+)\}", r"<([^>]+)>", r"\[([^\]]+)\]"]
-            for pattern in patterns:
-                matches = re.findall(pattern, text)
-                references.update(matches)
-        return references
 
     def _extract_defined_parameters(self, test_case: dict[str, Any]) -> set[str]:
         """Extract defined parameter names from test case."""

@@ -3,12 +3,10 @@
 import re
 from typing import Any
 
-from importobot.core.constants import STEPS_FIELD_NAME
 from importobot.core.field_definitions import (
     STEP_ACTION_FIELDS,
     STEP_DATA_FIELDS,
     STEP_EXPECTED_FIELDS,
-    TEST_SCRIPT_FIELDS,
     get_field_value,
 )
 from importobot.utils.string_cache import data_to_lower_cached
@@ -96,29 +94,6 @@ class BuiltInKeywordAnalyzer:
                 step_index=i + 1,
                 suggestions=suggestions,
             )
-
-    def suggest_builtin_keyword_improvements(
-        self,
-        test_case: dict[str, Any],
-        test_case_index: int,
-        changes_made: list[dict[str, Any]],
-    ) -> None:
-        """Suggest specific BuiltIn keyword improvements for test case."""
-        script_field, script_data = TEST_SCRIPT_FIELDS.find_first(test_case)
-        if not script_field or not isinstance(script_data, dict):
-            return
-
-        steps = script_data.get(STEPS_FIELD_NAME, [])
-        if not isinstance(steps, list):
-            return
-
-        for i, step in enumerate(steps):
-            if not isinstance(step, dict):
-                continue
-
-            self._improve_conversion_keywords(step, test_case_index, i, changes_made)
-            self._improve_assertion_keywords(step, test_case_index, i, changes_made)
-            self._improve_logging_keywords(step, test_case_index, i, changes_made)
 
     def _build_ambiguous_patterns(self) -> dict[str, list[str]]:
         """Build patterns that could map to multiple BuiltIn keywords."""
@@ -376,161 +351,3 @@ class BuiltInKeywordAnalyzer:
                     f"Use appropriate scope (Global/Suite/Test/Local) for Set Variable."
                 )
                 break
-
-    def _improve_conversion_keywords(
-        self,
-        step: dict[str, Any],
-        test_case_index: int,
-        step_index: int,
-        changes_made: list[dict[str, Any]],
-    ) -> None:
-        """Improve conversion keyword usage in step."""
-        description = data_to_lower_cached(
-            step.get("step", step.get("description", ""))
-        )
-        test_data = str(step.get("test_data", step.get("testData", "")))
-
-        # Pattern for conversion operations
-        conversion_patterns = {
-            r"convert.*to.*integer": "Convert To Integer",
-            r"convert.*to.*string": "Convert To String",
-            r"convert.*to.*boolean": "Convert To Boolean",
-            r"convert.*to.*number": "Convert To Number",
-            r"convert.*to.*binary": "Convert To Binary",
-            r"convert.*to.*hex": "Convert To Hex",
-        }
-
-        for pattern, keyword in conversion_patterns.items():
-            if re.search(pattern, description):
-                # Extract value to convert
-                value_match = re.search(r"value[:\s=]+([^,\s]+)", test_data)
-                value = value_match.group(1) if value_match else "${value}"
-
-                improved_step = {
-                    "step": f"Convert value using {keyword}",
-                    "test_data": f"value: {value}",
-                    "robot_keyword": f"{keyword}    {value}",
-                }
-
-                step.update(improved_step)
-                changes_made.append(
-                    {
-                        "type": "builtin_conversion_improvement",
-                        "location": f"test_case_{test_case_index}_step_{step_index}",
-                        "change": f"Improved conversion to use {keyword}",
-                        "old_step": description,
-                        "new_step": improved_step["step"],
-                    }
-                )
-                break
-
-    def _improve_assertion_keywords(
-        self,
-        step: dict[str, Any],
-        test_case_index: int,
-        step_index: int,
-        changes_made: list[dict[str, Any]],
-    ) -> None:
-        """Improve assertion keyword usage in step."""
-        description = data_to_lower_cached(
-            step.get("step", step.get("description", ""))
-        )
-        test_data = str(step.get("test_data", step.get("testData", "")))
-        expected = str(step.get("expected", step.get("expectedResult", "")))
-
-        # Pattern for assertion improvements
-        assertion_patterns = {
-            r"(?:verify|check|assert).*equals?": "Should Be Equal",
-            r"(?:verify|check|assert).*contains?": "Should Contain",
-            r"(?:verify|check|assert).*empty": "Should Be Empty",
-            r"(?:verify|check|assert).*true": "Should Be True",
-            r"(?:verify|check|assert).*false": "Should Be False",
-        }
-
-        for pattern, keyword in assertion_patterns.items():
-            if re.search(pattern, description):
-                # Extract assertion parameters
-                if keyword == "Should Be Equal":
-                    arg1 = "${actual}"
-                    arg2 = expected or "${expected}"
-                elif keyword == "Should Contain":
-                    arg1 = "${container}"
-                    arg2 = expected or test_data or "${item}"
-                else:
-                    arg1 = expected or test_data or "${value}"
-                    arg2 = ""
-
-                robot_keyword = f"{keyword}    {arg1}"
-                if arg2:
-                    robot_keyword += f"    {arg2}"
-
-                improved_step = {
-                    "step": f"Assert using {keyword}",
-                    "test_data": test_data,
-                    "expected": expected,
-                    "robot_keyword": (robot_keyword),
-                }
-
-                step.update(improved_step)
-                changes_made.append(
-                    {
-                        "type": "builtin_assertion_improvement",
-                        "location": f"test_case_{test_case_index}_step_{step_index}",
-                        "change": f"Improved assertion to use {keyword}",
-                        "old_step": description,
-                        "new_step": improved_step["step"],
-                    }
-                )
-                break
-
-    def _improve_logging_keywords(
-        self,
-        step: dict[str, Any],
-        test_case_index: int,
-        step_index: int,
-        changes_made: list[dict[str, Any]],
-    ) -> None:
-        """Improve logging keyword usage in step."""
-        description = data_to_lower_cached(
-            step.get("step", step.get("description", ""))
-        )
-        test_data = str(step.get("test_data", step.get("testData", "")))
-
-        # Pattern for logging improvements
-        if re.search(r"^log\b", description) and not re.search(
-            r"(?:verify|check|assert)", description
-        ):
-            # Extract log message
-            message_match = re.search(r"message[:\s=]+([^,]+)", test_data)
-            message = (
-                message_match.group(1).strip()
-                if message_match
-                else test_data or "Test message"
-            )
-
-            # Extract log level if specified
-            level_match = re.search(r"level[:\s=]+([^,\s]+)", test_data)
-            level = level_match.group(1).upper() if level_match else "INFO"
-
-            if level in ["TRACE", "DEBUG", "INFO", "WARN", "ERROR"]:
-                robot_keyword = f"Log    {message}    {level}"
-            else:
-                robot_keyword = f"Log    {message}"
-
-            improved_step = {
-                "step": "Log message",
-                "test_data": f"message: {message}",
-                "robot_keyword": robot_keyword,
-            }
-
-            step.update(improved_step)
-            changes_made.append(
-                {
-                    "type": "builtin_logging_improvement",
-                    "location": (f"test_case_{test_case_index}_step_{step_index}"),
-                    "change": "Improved logging to use Log keyword "
-                    "with proper parameters",
-                    "old_step": description,
-                    "new_step": improved_step["step"],
-                }
-            )

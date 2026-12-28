@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from typing import Any
 
 from importobot.utils.validation import sanitize_robot_string, to_single_line
@@ -29,7 +30,9 @@ build_suite_documentation = _build_suite_documentation
 format_test_name = _format_test_name
 
 
-def render_test_settings(suite_doc: str, resource_imports: list[str]) -> list[str]:
+def render_test_settings(
+    suite_doc: str, resource_imports: list[str], libraries: Collection[str] = ()
+) -> list[str]:
     """Render the Settings section for command execution tests.
 
     Uses learned Suite Setup/Teardown from templates if available,
@@ -38,6 +41,7 @@ def render_test_settings(suite_doc: str, resource_imports: list[str]) -> list[st
     Args:
         suite_doc: Documentation string for the suite
         resource_imports: List of resource file paths to import
+        libraries: Libraries to import in addition to SSHLibrary
 
     Returns:
         List of lines for the Settings section
@@ -52,6 +56,10 @@ def render_test_settings(suite_doc: str, resource_imports: list[str]) -> list[st
     lines.append("# ``Read Until Regexp``")
     lines.append("# ``Write``")
     lines.append("Library             SSHLibrary")
+    lines.extend(
+        f"Library             {library}"
+        for library in sorted(set(libraries) - {"SSHLibrary"})
+    )
 
     if resource_imports:
         lines.append("# Resource imports discovered from templates:")

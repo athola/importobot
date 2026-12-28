@@ -53,13 +53,11 @@ class TestStepImprovement:
         changes_made: list[dict[str, Any]] = []
         analyzer.improve_steps(test_case, 0, changes_made)
 
-        # Verify an expected result was added
-        step = test_case["testScript"]["steps"][0]
-        has_expected = any(
-            field in step for field in ["expectedResult", "expected", "expected_result"]
-        )
-        assert has_expected
-        assert isinstance(changes_made, list)
+        # An invented result would become a check in the converted test
+        assert test_case["testScript"]["steps"] == [
+            {"step": "perform action", "test_data": "some data"}
+        ]
+        assert changes_made == []
 
     def test_add_default_action_when_missing(self, analyzer: StepAnalyzer) -> None:
         """Test adding default action when missing."""
@@ -73,21 +71,6 @@ class TestStepImprovement:
         added_field = step.get("step") or step.get("action")
         assert isinstance(added_field, str)
         assert len(added_field) > 0
-
-    def test_add_default_expected_result_when_missing(
-        self, analyzer: StepAnalyzer
-    ) -> None:
-        """Test adding default expected result when missing."""
-        step = {"step": "perform test action", "test_data": "input data"}
-        # pylint: disable=protected-access
-        result = analyzer._add_default_expected_result(step)
-
-        # Should return True indicating a change was made
-        assert result is True
-        # Should add an expected result field
-        assert "expectedResult" in step
-        assert isinstance(step["expectedResult"], str)
-        assert len(step["expectedResult"]) > 0
 
     def test_improve_single_step_private(self, analyzer: StepAnalyzer) -> None:
         """Test improving single step private method."""

@@ -302,27 +302,6 @@ class TestPrivateMethods:
         assert isinstance(result, str)
         assert "Invalid JSON structure" in result
 
-    def test_extract_test_cases_for_improvement_matches_extract_test_cases(
-        self,
-    ) -> None:
-        """Test that both extraction methods behave consistently."""
-        engine = GenericSuggestionEngine()
-
-        test_inputs = [
-            [{"name": "Test1"}],
-            {"tests": [{"name": "Test1"}]},
-            {"testCases": [{"name": "Test1"}]},
-            {"name": "Single Test"},
-            "invalid",
-        ]
-
-        for test_input in test_inputs:
-            # pylint: disable=protected-access
-            result1 = engine._extract_test_cases(test_input)
-            # pylint: disable=protected-access
-            result2 = engine._extract_test_cases_for_improvement(test_input)
-            assert result1 == result2
-
 
 class TestSuggestionEngineIntegration:
     """Test suggestion engine integration scenarios."""

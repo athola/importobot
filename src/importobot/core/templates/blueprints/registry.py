@@ -39,6 +39,7 @@ import json
 import os
 import re
 from collections.abc import Sequence
+from dataclasses import asdict, fields
 from pathlib import Path
 from typing import Any
 
@@ -74,7 +75,7 @@ ALLOWED_TEMPLATE_SUFFIXES = (
     TEMPLATE_EXTENSIONS | RESOURCE_EXTENSIONS | PYTHON_EXTENSIONS
 )
 
-TEMPLATE_CACHE_VERSION = 1
+TEMPLATE_CACHE_VERSION = 2
 
 
 def _prepare_template_entry(
@@ -175,7 +176,11 @@ def _ingest_directory_sources(
             continue
         if _has_reached_template_limit(ingested_files):
             return ingested_files, True
-        _ingest_source_file(child, key_override, base_dir=directory)
+        try:
+            _ingest_source_file(child, key_override, base_dir=directory)
+        except TemplateIngestionError as err:
+            logger.warning("Skipping template source %s: %s", child, err)
+            continue
         ingested_files += 1
         _log_ingestion_progress(ingested_files)
     return ingested_files, False
@@ -887,6 +892,9 @@ def _serialize_analysis(analysis: TemplateAnalysis) -> dict[str, Any]:
         "patterns": [_serialize_step_pattern(pattern) for pattern in analysis.patterns],
         "keywords": sorted(analysis.keywords),
         "resource_imports": analysis.resource_imports,
+        "suite_settings": (
+            asdict(analysis.suite_settings) if analysis.suite_settings else None
+        ),
     }
 
 
@@ -906,7 +914,23 @@ def _deserialize_analysis(data: dict[str, Any]) -> TemplateAnalysis:
     else:
         resource_imports = []
     return TemplateAnalysis(
-        patterns=patterns, keywords=keywords, resource_imports=resource_imports
+        patterns=patterns,
+        keywords=keywords,
+        resource_imports=resource_imports,
+        suite_settings=_deserialize_suite_settings(data.get("suite_settings")),
+    )
+
+
+def _deserialize_suite_settings(payload: Any) -> SuiteSettings | None:
+    """Reconstruct SuiteSettings from cached payload, skipping invalid entries."""
+    if not isinstance(payload, dict):
+        return None
+    return SuiteSettings(
+        **{
+            field.name: [str(line) for line in lines]
+            for field in fields(SuiteSettings)
+            if isinstance(lines := payload.get(field.name), list)
+        }
     )
 
 

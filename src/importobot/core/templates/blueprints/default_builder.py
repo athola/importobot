@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from importobot.core.keyword_imports import required_libraries
+from importobot.core.pattern_matcher import RobotFrameworkLibrary
 from importobot.utils.validation import escape_line_breaks, to_single_line
 
 from .default_render import (
@@ -134,12 +136,6 @@ def _render_default_suite(
 ) -> str:
     lines: list[str] = []
 
-    # Settings section
-    resource_imports = get_resource_imports()
-    lines.extend(render_test_settings(suite_doc, resource_imports))
-
-    lines.append("*** Test Cases ***")
-
     for index, (test_case, steps, command) in enumerate(
         zip(test_cases, step_groups, commands, strict=True)
     ):
@@ -166,7 +162,12 @@ def _render_default_suite(
                 lines.append("")
                 lines.extend(step_lines)
 
-    return "\n".join(lines) + "\n"
+    libraries = {
+        library.value
+        for library in required_libraries(lines, {RobotFrameworkLibrary.SSH_LIBRARY})
+    }
+    settings = render_test_settings(suite_doc, get_resource_imports(), libraries)
+    return "\n".join([*settings, "*** Test Cases ***", *lines]) + "\n"
 
 
 def _one_argument(text: str) -> str:
@@ -181,7 +182,7 @@ def _render_command_step(
     step_index: int,
 ) -> list[str]:
     """Render a command execution step using learned patterns or RF defaults."""
-    test_data = step.get("testData") or ""
+    test_data = str(step.get("testData") or "")
     description = (
         step.get("description")
         or step.get("action")
@@ -279,9 +280,7 @@ def _render_with_default_library(
         # Local execution using OperatingSystem library
         var_name = _command_to_identifier(command_text)
         result_var = _var_token(var_name or "result")
-        step_lines.append(
-            f"    {result_var}=    Run And Return Stdout    {command_text}"
-        )
+        step_lines.append(f"    {result_var}=    Run    {command_text}")
         state.outputs[step_index] = result_var
     else:
         # Remote execution using SSHLibrary (default)
@@ -327,7 +326,7 @@ def _parse_execution_context(test_data: str) -> tuple[str, str]:
         ('remote', 'uptime')
     """
     # Try explicit context pattern (e.g., "remote: ls", "local: echo")
-    match = re.match(r"(?i)\s*(?:on\s+)?([a-z_]+)\s*:\s*(.*)", test_data)
+    match = re.match(r"(?i)\s*(?:on\s+)?([a-z_]+)\s*:\s+(.*)", test_data)
     if match:
         context = match.group(1).lower()
         command_text = match.group(2).strip()
