@@ -10,6 +10,7 @@ Tests properties that should always hold true for format detection:
 """
 
 import math
+import statistics
 import time
 from typing import Any
 
@@ -253,12 +254,11 @@ class TestFormatDetectionInvariants:
 
             # Performance should be relatively consistent (no huge outliers)
             if len(times) > 1:
-                avg_time = sum(times) / len(times)
-                # Only check variance if average is meaningful (> 0.001 seconds)
-                if avg_time > 0.001:
-                    for time_taken in times:
-                        # No single detection should take more than 10x the average
-                        assert time_taken < avg_time * 10
+                typical = statistics.median(times)
+                # Only check variance if the time is meaningful (> 0.001 seconds)
+                if typical > 0.001:
+                    # One outlier can be the scheduler; a second one is the detector
+                    assert sorted(times)[-2] < typical * 10
 
         except Exception as e:
             pytest.fail(f"Exception in scalability test: {type(e).__name__}: {e}")

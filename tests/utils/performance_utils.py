@@ -8,6 +8,16 @@ import os
 import time
 from functools import lru_cache
 
+import coverage
+
+# Tracing makes call-heavy code about three times slower; the rest is headroom.
+COVERAGE_SLOWDOWN = 5.0
+
+
+def timing_slack() -> float:
+    """Return how far to stretch time limits: above 1 only while measuring coverage."""
+    return 1.0 if coverage.Coverage.current() is None else COVERAGE_SLOWDOWN
+
 
 class SystemResources:
     """Detect current system resource availability."""
@@ -130,7 +140,7 @@ class AdaptiveThresholds:
         # Clamp to reasonable bounds
         total_multiplier = max(min_multiplier, min(max_multiplier, total_multiplier))
 
-        return adjusted * total_multiplier
+        return adjusted * total_multiplier * timing_slack()
 
     def get_telemetry_threshold(self, enabled: bool = False) -> float:
         """Get appropriate threshold for telemetry overhead tests."""
@@ -156,7 +166,7 @@ class AdaptiveThresholds:
         """Get minimum throughput threshold (operations per second)."""
         # Reduce expectations based on system load and logging overhead
         reduction_factor = self.system.performance_factor * 0.05  # Be very conservative
-        return base_ops_per_sec * max(0.05, reduction_factor)
+        return base_ops_per_sec * max(0.05, reduction_factor) / timing_slack()
 
 
 @lru_cache(maxsize=1)

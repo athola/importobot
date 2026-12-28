@@ -14,6 +14,7 @@ import pytest
 
 from importobot.caching import CacheConfig, LRUCache, SecurityPolicy
 from importobot.telemetry import TelemetryClient, TelemetryPayload
+from tests.utils.performance_utils import timing_slack
 
 
 class TestLRUCacheBasicOperations:
@@ -755,7 +756,7 @@ class TestHeapBasedCleanupOptimizations:
         cleanup_time = time.perf_counter() - start_time
 
         # Cleanup should be very fast (< 5ms for 100 entries)
-        assert cleanup_time < 0.005, (
+        assert cleanup_time < 0.005 * timing_slack(), (
             f"Cleanup took {cleanup_time * 1000:.2f}ms, expected < 5ms"
         )
 
@@ -780,7 +781,7 @@ class TestHeapBasedCleanupOptimizations:
         cleanup_time = time.perf_counter() - start_time
 
         # Even with 5000 entries, cleanup should be fast (< 50ms)
-        assert cleanup_time < 0.05, (
+        assert cleanup_time < 0.05 * timing_slack(), (
             f"Cleanup took {cleanup_time * 1000:.2f}ms for 5000 entries"
         )
         assert len(cache) == 0

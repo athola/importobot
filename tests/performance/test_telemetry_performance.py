@@ -25,7 +25,7 @@ from importobot.telemetry import (
 )
 
 # pylint: disable=no-name-in-module
-from tests.utils.performance_utils import get_adaptive_thresholds
+from tests.utils.performance_utils import get_adaptive_thresholds, timing_slack
 
 
 class TestTelemetryOverhead:
@@ -78,7 +78,7 @@ class TestTelemetryOverhead:
                 client.record_cache_metrics("cache", hits=i, misses=i // 2)
 
         result = benchmark(record_many_metrics)
-        assert result["elapsed"] < 1e-3
+        assert result["elapsed"] < 1e-3 * timing_slack()
 
         # Rate limiting should have prevented most emissions
         assert call_count[0] < 10  # Much less than 100
@@ -95,7 +95,7 @@ class TestTelemetryOverhead:
 
         result = benchmark(cache_operations, iterations=10)
         # Should complete in <2ms on average even with telemetry
-        assert result["elapsed"] < 2e-3
+        assert result["elapsed"] < 2e-3 * timing_slack()
 
 
 class TestConcurrentPerformance:
@@ -343,7 +343,7 @@ class TestRealWorldScenarios:
         elapsed = time.time() - start_time
 
         # Should complete 10k operations quickly (<200ms)
-        assert elapsed < 0.2
+        assert elapsed < 0.2 * timing_slack()
 
         # Verify telemetry was collected
         stats = cache.get_stats()
@@ -373,7 +373,7 @@ class TestRealWorldScenarios:
         elapsed = time.time() - start_time
 
         # Should complete quickly even with telemetry (<300ms)
-        assert elapsed < 0.3
+        assert elapsed < 0.3 * timing_slack()
 
         # Should have throttled emissions
         assert len(emitted) < 50  # Much less than 1000
@@ -471,4 +471,4 @@ class TestTelemetryDisabledPerformance:
         elapsed = time.time() - start_time
 
         # Should handle production workload efficiently (< 2 seconds)
-        assert elapsed < 2.0
+        assert elapsed < 2.0 * timing_slack()

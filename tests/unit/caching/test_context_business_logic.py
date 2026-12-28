@@ -97,7 +97,8 @@ class TestConcurrentConversionWorkflows:
 
             # Each API request gets its own context
             context = get_context()
-            request_contexts.append((client_id, id(context)))
+            # Keep the context alive: the id of a freed object can be reused
+            request_contexts.append((client_id, context))
 
             # Simulate API processing
             time.sleep(0.01)
@@ -111,7 +112,7 @@ class TestConcurrentConversionWorkflows:
                 future.result()
 
         # Verify each request got a different context
-        context_ids = [ctx_id for _, ctx_id in request_contexts]
+        context_ids = [id(context) for _, context in request_contexts]
         assert len(set(context_ids)) == 5  # All unique
 
 
