@@ -146,6 +146,11 @@ def convert_file(input_file: str, output_file: str) -> None:
     validate_type(output_file, str, "Output file path")
     validate_not_empty(input_file, "Input file path")
     validate_not_empty(output_file, "Output file path")
+    if os.path.realpath(input_file) == os.path.realpath(output_file):
+        raise exceptions.ValidationError(
+            f"Input and output are the same file: {input_file}. "
+            "Choose a different output path so the source is not overwritten."
+        )
 
     json_data = load_json_file(input_file)
     converter = JsonToRobotConverter()
@@ -158,6 +163,7 @@ def convert_multiple_files(input_files: list[str], output_dir: str) -> None:
     validate_type(input_files, list, "Input files")
     validate_type(output_dir, str, "Output directory")
     validate_not_empty(input_files, "Input files list")
+    input_files = _reject_output_name_clashes(input_files)
 
     try:
         os.makedirs(output_dir, exist_ok=True)
@@ -169,6 +175,36 @@ def convert_multiple_files(input_files: list[str], output_dir: str) -> None:
 
     for input_file in input_files:
         _convert_file_with_error_handling(input_file, output_dir)
+
+
+def _output_filename(input_file: str) -> str:
+    """Return the suite filename generated for an input file."""
+    return Path(input_file).stem + ".robot"
+
+
+def _reject_output_name_clashes(input_files: list[str]) -> list[str]:
+    """Return the distinct inputs, refusing any that would share an output file.
+
+    Outputs are written flat into one directory, so ``a/login.json`` and
+    ``b/login.json`` would overwrite each other. This runs before anything is
+    written so a rejected batch leaves no partial results.
+    """
+    sources: dict[str, dict[str, str]] = {}
+    for input_file in input_files:
+        by_path = sources.setdefault(_output_filename(input_file), {})
+        by_path.setdefault(os.path.realpath(input_file), input_file)
+
+    clashes = [
+        f"{name}: {', '.join(sorted(by_path.values()))}"
+        for name, by_path in sorted(sources.items())
+        if len(by_path) > 1
+    ]
+    if clashes:
+        raise exceptions.ValidationError(
+            "Several inputs would be written to the same output file. Rename "
+            "them or convert them into separate directories. " + "; ".join(clashes)
+        )
+    return [path for by_path in sources.values() for path in by_path.values()]
 
 
 def _prime_string_cache(payload: Any) -> None:
@@ -214,8 +250,7 @@ def convert_directory(input_dir: str, output_dir: str) -> None:
 def _convert_file_with_error_handling(input_file: str, output_dir: str) -> None:
     """Convert a single file, incorporating consistent error handling."""
     try:
-        output_filename = Path(input_file).stem + ".robot"
-        output_path = Path(output_dir) / output_filename
+        output_path = Path(output_dir) / _output_filename(input_file)
         convert_file(input_file, str(output_path))
     except exceptions.ImportobotError:
         raise

@@ -65,6 +65,10 @@ WARNING_NORMAL_DIRECTORY_CONVERSION = (
 
 def detect_input_type(input_path: str) -> tuple[InputType, list[str]]:
     """Detect input type and return a tuple of (type, files_list)."""
+    # A real file wins over a pattern: brackets are legal in filenames
+    if os.path.isfile(input_path):
+        return InputType.FILE, [input_path]
+
     # Check if it contains wildcard characters
     if any(char in input_path for char in ["*", "?", "[", "]"]):
         # Handle wildcard pattern
@@ -80,10 +84,6 @@ def detect_input_type(input_path: str) -> tuple[InputType, list[str]]:
     # Check if it's a directory
     if os.path.isdir(input_path):
         return InputType.DIRECTORY, [input_path]
-
-    # Check if it's a file
-    if os.path.isfile(input_path):
-        return InputType.FILE, [input_path]
 
     # Path doesn't exist
     return InputType.ERROR, []
