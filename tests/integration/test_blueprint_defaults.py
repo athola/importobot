@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 from robot.run import run  # type: ignore[import-untyped]
@@ -90,3 +91,78 @@ def test_other_files_do_not_hide_the_templates(template_folder: Path) -> None:
     (template_folder / "0_README.md").write_text("# Templates", encoding="utf-8")
 
     assert _convert(template_folder, "uptime") == expected
+
+
+WEB_LOGIN: dict[str, Any] = {
+    "name": "Login",
+    "steps": [
+        {"step": "Enter username", "test_data": "username: testuser", "expected": ""},
+        {"step": "Click login button", "test_data": "id: login-button"},
+    ],
+}
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        WEB_LOGIN,
+        {"name": "Click", "steps": [{"step": "Click the login button"}]},
+        {
+            "name": "Rows",
+            "steps": [{"step": "Execute SQL query", "testData": "sql: SELECT 1"}],
+        },
+        {
+            "name": "Mixed",
+            "steps": [{"step": "Run it", "testData": "uptime"}, *WEB_LOGIN["steps"]],
+        },
+    ],
+    ids=lambda case: case["name"],
+)
+def test_templates_for_commands_leave_other_suites_alone(
+    template_folder: Path, case: dict[str, Any], caplog: pytest.LogCaptureFixture
+) -> None:
+    """Steps a command template cannot express must not turn into log lines."""
+    configure_template_sources([])
+    normal = JsonToRobotConverter().convert_json_data(case)
+
+    configure_template_sources([str(template_folder)])
+    assert JsonToRobotConverter().convert_json_data(case) == normal
+    assert "templates were not applied" in caplog.text
+
+
+def test_a_template_for_the_whole_suite_is_still_used(template_folder: Path) -> None:
+    """A template with this name replaces any suite, so using it is a choice."""
+    (template_folder / "command_execution.robot").write_text(
+        "*** Test Cases ***\nMine\n    Log    mine\n", encoding="utf-8"
+    )
+    configure_template_sources([str(template_folder)])
+
+    assert "Log    mine" in JsonToRobotConverter().convert_json_data(WEB_LOGIN)
+
+
+@pytest.mark.parametrize("data_field", ["testData", "test_data", "data"])
+@pytest.mark.parametrize("result_field", ["expectedResult", "expected"])
+def test_every_spelling_of_the_step_fields_is_read(
+    template_folder: Path, data_field: str, result_field: str
+) -> None:
+    """Commands and expectations survive whatever the export calls them."""
+    configure_template_sources([str(template_folder)])
+    suite = JsonToRobotConverter().convert_json_data(
+        {
+            "name": "Run a task",
+            "steps": [
+                {"step": "Run it", data_field: "uptime -p", result_field: "up 2 days"}
+            ],
+        }
+    )
+
+    assert "Execute Command    uptime -p" in suite
+    assert "up 2 days" in suite
+
+
+def test_a_command_label_is_not_a_connection(template_folder: Path) -> None:
+    """Exports often write "command: ..." before the command itself."""
+    suite = _convert(template_folder, "command: uptime")
+
+    assert "Switch Connection    Remote" in suite
+    assert "Execute Command    uptime" in suite

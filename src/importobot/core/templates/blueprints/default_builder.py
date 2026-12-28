@@ -5,8 +5,11 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from importobot.core.keyword_generator import GenericKeywordGenerator
 from importobot.core.keyword_imports import required_libraries
 from importobot.core.pattern_matcher import RobotFrameworkLibrary
+from importobot.utils.logging import get_logger
+from importobot.utils.step_processing import extract_step_information
 from importobot.utils.validation import escape_line_breaks, to_single_line
 
 from .default_render import (
@@ -22,6 +25,7 @@ from .pattern_application import apply_pattern_generic
 from .registry import (
     find_step_pattern,
     get_resource_imports,
+    get_template,
     template_name_candidates,
 )
 from .utils import resolve_cli_command as _resolve_cli_command
@@ -29,6 +33,18 @@ from .utils import resolve_cli_command as _resolve_cli_command
 # Constants for execution context
 CONTEXT_LOCAL = "local"
 CONTEXT_REMOTE = "remote"
+# Labels that introduce the command itself rather than where it runs
+COMMAND_LABELS = {"command", "cmd"}
+
+# Steps that need these are not shell commands, whatever their text looks like
+_NOT_COMMANDS = {
+    RobotFrameworkLibrary.APPIUM_LIBRARY,
+    RobotFrameworkLibrary.DATABASE_LIBRARY,
+    RobotFrameworkLibrary.REQUESTS_LIBRARY,
+    RobotFrameworkLibrary.SELENIUM_LIBRARY,
+}
+
+logger = get_logger()
 
 
 class RenderState:
@@ -50,6 +66,20 @@ def _build_command_suite(
         return None
 
     commands = _resolve_cli_commands(test_cases, contexts)
+    template_candidates = _suggest_template_candidates(
+        test_cases=test_cases,
+        contexts=contexts,
+        primary_command=commands[0],
+    )
+    has_own_template = any(map(get_template, template_candidates))
+    if not has_own_template and not _only_commands(step_groups):
+        logger.warning(
+            "The templates were not applied to %s: they only cover shell commands, "
+            "and it has other steps. It was converted without them.",
+            commands[0],
+        )
+        return None
+
     suite_doc = build_suite_documentation(commands)
     default_rendering = _render_default_suite(
         test_cases, step_groups, commands, suite_doc
@@ -60,11 +90,6 @@ def _build_command_suite(
         commands=commands,
         suite_doc=suite_doc,
     )
-    template_candidates = _suggest_template_candidates(
-        test_cases=test_cases,
-        contexts=contexts,
-        primary_command=substitutions["command"],
-    )
     prefer_template = bool(template_candidates)
 
     return BlueprintResult(
@@ -73,6 +98,30 @@ def _build_command_suite(
         default_rendering=default_rendering,
         prefer_template=prefer_template,
     )
+
+
+def _only_commands(step_groups: list[list[Step]]) -> bool:
+    """Tell whether running commands is all that the steps ask for."""
+    generator = GenericKeywordGenerator()
+    return all(_is_command(step, generator) for steps in step_groups for step in steps)
+
+
+def _is_command(step: Step, generator: GenericKeywordGenerator) -> bool:
+    description, test_data, _ = extract_step_information(step)
+    _, command = _parse_execution_context(test_data)
+    if command and find_step_pattern(command_token=command.split()[0]):
+        return True
+
+    # Left out: the expected result, which reads as a check on a web page.
+    keywords = generator.generate_step_keywords(
+        {"step": description, "test_data": test_data}
+    )
+    # Any "verify ..." reads as a page check, so that alone says nothing.
+    libraries = required_libraries(
+        [line for line in keywords if "Page Should Contain" not in line], set()
+    )
+    # Without a command, a step can only be logged, so any keyword is better.
+    return not (libraries & _NOT_COMMANDS if command else libraries)
 
 
 def _resolve_cli_commands(
@@ -182,18 +231,9 @@ def _render_command_step(
     step_index: int,
 ) -> list[str]:
     """Render a command execution step using learned patterns or RF defaults."""
-    test_data = str(step.get("testData") or "")
-    description = (
-        step.get("description")
-        or step.get("action")
-        or step.get("step")
-        or step.get("instruction")
-    )
-    if description:
-        description = _one_argument(to_single_line(str(description)))
-    expected = step.get("expectedResult")
-    if isinstance(expected, str):
-        expected = _one_argument(escape_line_breaks(expected.strip()))
+    description, test_data, expected = extract_step_information(step)
+    description = _one_argument(to_single_line(description))
+    expected = _one_argument(escape_line_breaks(expected.strip()))
     data_field = step.get("data")
 
     # Parse execution context and command
@@ -204,7 +244,7 @@ def _render_command_step(
     step_lines: list[str] = []
     if description:
         step_lines.append(f"    # {description}")
-    if data_field and isinstance(data_field, str) and data_field.strip():
+    if isinstance(data_field, str) and data_field.strip() and data_field != test_data:
         step_lines.append(f"    # Data: {to_single_line(data_field)}")
 
     if not command_text:
@@ -329,6 +369,8 @@ def _parse_execution_context(test_data: str) -> tuple[str, str]:
     if match:
         context = match.group(1).lower()
         command_text = match.group(2).strip()
+        if context in COMMAND_LABELS:
+            context = CONTEXT_REMOTE
         return context, command_text
 
     # No explicit context - return command as-is

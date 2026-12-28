@@ -5,6 +5,10 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any
 
+from importobot.core.constants import (
+    EXPECTED_RESULT_FIELD_NAMES,
+    TEST_DATA_FIELD_NAMES,
+)
 from importobot.utils.validation import sanitize_test_name
 
 Step = dict[str, Any]
@@ -40,8 +44,8 @@ def iter_step_text(step: Step) -> Iterable[str]:
         "action",
         "step",
         "instruction",
-        "testData",
-        "expectedResult",
+        *TEST_DATA_FIELD_NAMES,
+        *EXPECTED_RESULT_FIELD_NAMES,
     )
     for field in fields:
         value = step.get(field)
