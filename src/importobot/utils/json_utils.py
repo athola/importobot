@@ -2,6 +2,7 @@
 
 import json
 import os
+from pathlib import Path
 from typing import Any
 
 from importobot import exceptions
@@ -58,8 +59,8 @@ def _validate_file_path_input(json_file_path: str | None) -> str:
     if not json_file_path.strip():
         raise ValueError("File path cannot be empty or None")
 
-    # Validate path safety
-    return validate_safe_path(json_file_path)
+    # People name their own files here, so "../x.json" is resolved, not refused
+    return validate_safe_path(str(Path(json_file_path).resolve()))
 
 
 def _check_file_exists(file_path: str) -> None:

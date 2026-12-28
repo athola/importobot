@@ -30,8 +30,8 @@ def validate_safe_path(file_path: str, base_dir: str | None = None) -> str:
     if not file_path.strip():
         raise exceptions.ValidationError("File path cannot be empty or whitespace")
 
-    # Check for directory traversal in original path before resolving
-    if ".." in file_path:
+    # Compare whole components, so that "a..b.json" stays an ordinary name
+    if ".." in re.split(r"[\\/]", file_path):
         raise exceptions.ValidationError("Directory traversal detected in path")
 
     # Resolve the path to catch any directory traversal attempts
@@ -40,7 +40,7 @@ def validate_safe_path(file_path: str, base_dir: str | None = None) -> str:
     # Check if path is within allowed base directory
     if base_dir:
         base = Path(base_dir).resolve()
-        if not str(path).startswith(str(base)):
+        if not path.is_relative_to(base):
             raise exceptions.ValidationError("Path outside allowed directory")
 
     # Additional security checks

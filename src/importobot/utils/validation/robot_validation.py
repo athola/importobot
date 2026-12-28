@@ -210,10 +210,10 @@ def sanitize_error_message(message: str, file_path: str | None = None) -> str:
 
     # Remove system information patterns
     patterns_to_remove = [
-        r"[\\/]home[\\/][^\\s\\n]*",  # Home directories
-        r"[\\/]usr[\\/][^\\s\\n]*",  # System directories
-        r"[\\/]tmp[\\/][^\\s\\n]*",  # Temp directories
-        r"C:\\[^\\s\\n]*",  # Windows paths
+        r"[\\/]home[\\/][^\s]*",  # Home directories
+        r"[\\/]usr[\\/][^\s]*",  # System directories
+        r"[\\/]tmp[\\/][^\s]*",  # Temp directories
+        r"C:\\[^\s]*",  # Windows paths
     ]
 
     for pattern in patterns_to_remove:

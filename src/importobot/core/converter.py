@@ -131,7 +131,10 @@ def save_robot_file(content: str, file_path: str) -> None:
     """Save Robot Framework content to a specified file."""
     validate_string_content(content)
 
-    validated_path = validate_safe_path(file_path)
+    # People name their own files here, so "../x.robot" is resolved, not refused
+    validated_path = validate_safe_path(
+        str(Path(file_path).resolve()) if file_path else file_path
+    )
 
     with open(validated_path, "w", encoding="utf-8") as f:
         f.write(content)

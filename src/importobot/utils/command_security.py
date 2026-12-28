@@ -158,11 +158,15 @@ class CommandWhitelist:
         re.compile(r"\|\s*sh"),
         re.compile(r"\|\s*bash"),
         re.compile(r"&&\s*(rm|dd|mkfs|chmod\s+777)"),
-        # PR #90 review: the bare ``&&`` regex used to live here too,
-        # but it shadowed the specific rule above (and matched benign
-        # uses like ``make && make test``). Drop the broad version -
-        # the specific dangerous-tail rule remains.
+        re.compile(r"--checkpoint-action"),  # tar runs the program it names
+        # A bare ``&&`` is not listed, because ``make && make test`` is fine.
+        # The BLOCK policy checks each command of such a chain instead.
     ]
+    # Ends one command and starts the next. Quotes are ignored on purpose: a
+    # quoted separator can only cause a rejection, never an unchecked command.
+    COMMAND_SEPARATOR: ClassVar[re.Pattern[str]] = re.compile(r"[;&|\r\n]+")
+    # Writes a file or runs a command whose output is read as a file
+    REDIRECTION: ClassVar[re.Pattern[str]] = re.compile(r">|<\(")
 
     # Suspicious parameter keywords and ports
     SENSITIVE_PARAM_PREFIXES: ClassVar[tuple[str, ...]] = ("password", "pwd", "pass")
@@ -301,14 +305,10 @@ class CommandValidator:
         # Log validation start
         if self.enable_audit_logging:
             logger.info(
-                "Validating command with security_level=%s, policy=%s: %s",
+                "Validating command with security_level=%s, policy=%s, length=%d",
                 self.security_level.value,
                 self.policy.value,
-                (
-                    processed_command[:100] + "..."
-                    if len(processed_command) > 100
-                    else processed_command
-                ),
+                len(processed_command),
             )
 
         blocked_result = self._process_blocked_patterns(
@@ -324,6 +324,15 @@ class CommandValidator:
         if whitelist_result is not None:
             return whitelist_result
 
+        if self.policy == SecurityPolicy.BLOCK and self._blocks_chain(
+            processed_command, warnings
+        ):
+            self._log_security_event(
+                "COMMAND_BLOCKED",
+                {**self._describe(processed_command), "reason": "unchecked_part"},
+            )
+            return CommandValidationResult.REJECTED, "", warnings
+
         # Apply security policy
         if warnings:
             return self._apply_security_policy(processed_command, warnings)
@@ -336,6 +345,31 @@ class CommandValidator:
 
         # If we get here, command is considered safe
         return CommandValidationResult.ALLOWED, processed_command, warnings
+
+    def _blocks_chain(self, command: str, warnings: list[str]) -> bool:
+        """Return whether any part of the command must not run under BLOCK.
+
+        A development command that the security level allows only gets a
+        warning, so warnings alone do not block it.
+        """
+        blocked = bool(CommandWhitelist.has_suspicious_params(command))
+
+        if CommandWhitelist.REDIRECTION.search(command):
+            warnings.append("Command redirects its input or output")
+            blocked = True
+
+        for part in CommandWhitelist.COMMAND_SEPARATOR.split(command):
+            words = part.split()
+            if words and words[0] not in self.allowed_commands:
+                warnings.append(f"Command '{words[0]}' not in allowed commands list")
+                blocked = True
+        return blocked
+
+    @staticmethod
+    def _describe(command: str) -> dict[str, Any]:
+        """Describe a command for the log without its arguments."""
+        words = command.split()
+        return {"program": words[0] if words else "", "length": len(command)}
 
     def _handle_blocked_pattern(
         self,
@@ -351,10 +385,10 @@ class CommandValidator:
             self._log_security_event(
                 "COMMAND_BLOCKED",
                 {
-                    "command": processed_command[:200],
+                    **self._describe(processed_command),
                     "reason": "dangerous_pattern",
                     "pattern": blocked_pattern.pattern,
-                    "context": context or {},
+                    "context": sorted(context or {}),
                 },
             )
             return CommandValidationResult.REJECTED, "", warnings
@@ -377,10 +411,10 @@ class CommandValidator:
             self._log_security_event(
                 "COMMAND_BLOCKED",
                 {
-                    "command": processed_command[:200],
+                    **self._describe(processed_command),
                     "reason": "not_whitelisted",
                     "base_command": base_command,
-                    "context": context or {},
+                    "context": sorted(context or {}),
                 },
             )
             return CommandValidationResult.REJECTED, "", warnings
@@ -569,7 +603,7 @@ class CommandValidator:
             self._log_security_event(
                 "PROCESS_CREATED",
                 {
-                    "command": full_command[:200],
+                    **self._describe(full_command),
                     "pid": process.pid,
                     "security_level": self.security_level.value,
                 },
@@ -583,7 +617,7 @@ class CommandValidator:
             self._log_security_event(
                 "PROCESS_CREATION_FAILED",
                 {
-                    "command": full_command[:200],
+                    **self._describe(full_command),
                     "error": str(exc),
                     "security_level": self.security_level.value,
                 },
@@ -601,6 +635,9 @@ class CommandValidator:
             for pattern in injection_patterns
             if pattern in arg
         )
+
+        if "--checkpoint-action" in arg:
+            warnings.append(f"Argument {position} makes the program run another one")
 
         # Check for path traversal
         if "../" in arg or "..\\" in arg:

@@ -8,6 +8,7 @@ Implements centralized security hardening identified in the staff review:
 
 from __future__ import annotations
 
+import html
 import json
 import os
 import re
@@ -60,10 +61,32 @@ INLINE_EVENT_HANDLER_PATTERN = (
     r"touchstart|unload|wheel)\s*="
 )
 
+# Element names of HTML, SVG and MathML. Test steps use other bare names in angle
+# brackets, such as <username>, as placeholders for a value.
+_MARKUP_NAMES = """
+    a abbr acronym address animate animatemotion animatetransform annotation-xml
+    applet area article aside audio b base basefont bdi bdo bgsound big blink
+    blockquote body br button canvas caption center circle cite code col colgroup
+    data datalist dd defs del desc details dfn dialog dir div dl dt ellipse em embed
+    fieldset figcaption figure font footer foreignobject form frame frameset g h1 h2
+    h3 h4 h5 h6 head header hgroup hr html i iframe image img input ins isindex kbd
+    keygen label legend li line link listing main map mark marquee math menu menuitem
+    meta meter nav nobr noembed noframes noscript object ol optgroup option output p
+    param path picture plaintext polygon polyline portal pre progress q rb rect rp rt
+    rtc ruby s samp script search section select set slot small source spacer span
+    strike strong style sub summary sup svg switch symbol table tbody td template
+    text textarea tfoot th thead time title tr track tspan tt u ul use var video wbr
+    xmp
+"""
+_MARKUP_ELEMENTS = frozenset(_MARKUP_NAMES.split())
+_PLACEHOLDER = re.compile(r"<([^\W\d_][\w.-]*)((?: [\w.-]+)*)>")
+_TAG = re.compile(r"<(?:[/!?a-zA-Z]|\s*/?\s*script\b)[^>]*>", re.IGNORECASE)
+
 logger = get_logger()
 
 
-def _int_from_env(var_name: str, default: int) -> int:
+def int_from_env(var_name: str, default: int) -> int:
+    """Return an integer environment variable, or the default if unusable."""
     raw = os.getenv(var_name)
     if raw is None:
         return default
@@ -81,6 +104,20 @@ def _float_from_env(var_name: str, default: float) -> float:
         return float(raw)
     except ValueError:
         return default
+
+
+def _escape_placeholder(match: re.Match[str]) -> str:
+    """Escape ``<username>`` so that the sanitizer does not take it for a tag."""
+    if match[1].lower() in _MARKUP_ELEMENTS:
+        return match[0]
+    return html.escape(match[0], quote=False)
+
+
+def _same_text(sanitized: str, original: str) -> bool:
+    """Return whether sanitizing only rewrote characters and removed nothing."""
+    original = original.replace("\r\n", "\n").replace("\r", "\n")
+    sanitized = html.unescape(sanitized.replace("\r\n", "\n").replace("\r", "\n"))
+    return sanitized in (original, html.unescape(original))
 
 
 class _SecurityRateLimiter:
@@ -106,7 +143,8 @@ class _SecurityRateLimiter:
         """
         self._max_calls = max_calls
         self._interval = interval
-        self._max_queue_size = max_queue_size or max_calls
+        # A shorter queue would drop events before the limit is reached
+        self._max_queue_size = max(max_queue_size or max_calls, max_calls)
         self._backoff_base = backoff_base
         self._max_backoff_multiplier = max_backoff_multiplier
         self._events: dict[str, deque[float]] = {}
@@ -198,14 +236,14 @@ class SecurityGateway:
         max_calls = (
             rate_limit_max_calls
             if rate_limit_max_calls is not None
-            else _int_from_env("IMPORTOBOT_SECURITY_RATE_LIMIT", 120)
+            else int_from_env("IMPORTOBOT_SECURITY_RATE_LIMIT", 120)
         )
         interval = (
             rate_limit_interval_seconds
             if rate_limit_interval_seconds is not None
             else _float_from_env("IMPORTOBOT_SECURITY_RATE_INTERVAL_SECONDS", 60.0)
         )
-        max_queue_size = _int_from_env("IMPORTOBOT_SECURITY_RATE_MAX_QUEUE", max_calls)
+        max_queue_size = int_from_env("IMPORTOBOT_SECURITY_RATE_MAX_QUEUE", max_calls)
         backoff_base = _float_from_env("IMPORTOBOT_SECURITY_RATE_BACKOFF_BASE", 2.0)
         max_backoff_multiplier = _float_from_env(
             "IMPORTOBOT_SECURITY_RATE_BACKOFF_MAX", 8.0
@@ -520,12 +558,13 @@ class SecurityGateway:
         issues: list[str] = []
         seen: set[str] = set()
         original = data
+        markup = _PLACEHOLDER.sub(_escape_placeholder, data)
 
         # Apply HTML sanitization using optimized bleach when available,
         # otherwise use lightweight regex-based sanitization.
         if _BLEACH_AVAILABLE and bleach is not None:
             sanitized_string = bleach.clean(
-                data,
+                markup,
                 tags=[],
                 attributes={},
                 protocols=[],
@@ -539,7 +578,7 @@ class SecurityGateway:
                 )
                 _BleachState.warned = True
             # Lightweight regex-based sanitization for performance
-            sanitized_string = re.sub(r"<[^>]*>", "", data)
+            sanitized_string = _TAG.sub("", markup)
             sanitized_string = re.sub(
                 INLINE_EVENT_HANDLER_PATTERN,
                 "",
@@ -547,7 +586,9 @@ class SecurityGateway:
                 flags=re.IGNORECASE,
             )
 
-        if sanitized_string != original:
+        if _same_text(sanitized_string, original):
+            sanitized_string = original
+        else:
             issues.append("HTML content sanitized for security")
             seen.add("HTML content sanitized for security")
 
@@ -561,10 +602,14 @@ class SecurityGateway:
     def _sanitize_dict_values(
         self, data: dict[str, Any]
     ) -> tuple[dict[str, Any], list[str]]:
-        """Recursively sanitize dictionary values."""
+        """Recursively sanitize dictionary keys and values."""
         issues: list[str] = []
         sanitized: dict[str, Any] = {}
-        for key, value in data.items():
+        for raw_key, value in data.items():
+            key = raw_key
+            if isinstance(raw_key, str):
+                key, key_issues = self._sanitize_string_input(raw_key)
+                issues.extend(key_issues)
             if isinstance(value, str):
                 str_value, string_issues = self._sanitize_string_input(value)
                 sanitized[key] = str_value
