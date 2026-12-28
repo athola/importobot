@@ -114,9 +114,8 @@ def main() -> None:
     try:
         had_conversion_flags = _check_conversion_flags(args)
 
-        template_sources = getattr(args, "robot_templates", None)
-        if template_sources:
-            configure_template_sources(template_sources)
+        # Always configure, so templates from an earlier call are dropped.
+        configure_template_sources(getattr(args, "robot_templates", None) or [])
 
         # Load input schema documentation if provided
         schema_sources = getattr(args, "input_schemas", None)

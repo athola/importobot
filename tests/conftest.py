@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 
 from importobot import telemetry
+from importobot.core.templates import configure_template_sources
 
 # Import shared fixtures to make them available globally
 try:
@@ -183,6 +184,13 @@ def test_config() -> dict[str, int | float]:
         "retry_count": 3,  # Number of retries for flaky tests
         "performance_multiplier": 1.0,  # Multiplier for performance thresholds
     }
+
+
+@pytest.fixture(autouse=True)
+def reset_blueprint_templates() -> Generator[None, None, None]:
+    """Drop templates a test registered, since the registry is process-wide."""
+    yield
+    configure_template_sources([])
 
 
 @pytest.fixture(autouse=True)
