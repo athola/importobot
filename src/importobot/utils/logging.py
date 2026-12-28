@@ -5,7 +5,6 @@ from __future__ import annotations
 import inspect
 import logging
 import sys
-from functools import cache
 
 _LOGGER_CACHE: dict[str, logging.Logger] = {}
 
@@ -24,7 +23,6 @@ def _configure_logger(name: str, level: int) -> logging.Logger:
     return logger
 
 
-@cache
 def _detect_caller_module(depth: int = 2) -> str:
     """Detect the name of the calling module."""
     frame = inspect.currentframe()

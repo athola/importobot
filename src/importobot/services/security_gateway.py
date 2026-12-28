@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import html
 import json
-import os
 import re
 import threading
 import time
@@ -26,6 +25,7 @@ from typing import (
 from importobot.exceptions import SecurityError
 from importobot.services.security_types import SecurityLevel
 from importobot.services.validation_service import ValidationService
+from importobot.utils.env import float_from_env, int_from_env
 from importobot.utils.logging import get_logger
 from importobot.utils.security import SecurityValidator
 from importobot.utils.validation import (
@@ -83,27 +83,6 @@ _PLACEHOLDER = re.compile(r"<([^\W\d_][\w.-]*)((?: [\w.-]+)*)>")
 _TAG = re.compile(r"<(?:[/!?a-zA-Z]|\s*/?\s*script\b)[^>]*>", re.IGNORECASE)
 
 logger = get_logger()
-
-
-def int_from_env(var_name: str, default: int) -> int:
-    """Return an integer environment variable, or the default if unusable."""
-    raw = os.getenv(var_name)
-    if raw is None:
-        return default
-    try:
-        return int(raw)
-    except ValueError:
-        return default
-
-
-def _float_from_env(var_name: str, default: float) -> float:
-    raw = os.getenv(var_name)
-    if raw is None:
-        return default
-    try:
-        return float(raw)
-    except ValueError:
-        return default
 
 
 def _escape_placeholder(match: re.Match[str]) -> str:
@@ -241,11 +220,11 @@ class SecurityGateway:
         interval = (
             rate_limit_interval_seconds
             if rate_limit_interval_seconds is not None
-            else _float_from_env("IMPORTOBOT_SECURITY_RATE_INTERVAL_SECONDS", 60.0)
+            else float_from_env("IMPORTOBOT_SECURITY_RATE_INTERVAL_SECONDS", 60.0)
         )
         max_queue_size = int_from_env("IMPORTOBOT_SECURITY_RATE_MAX_QUEUE", max_calls)
-        backoff_base = _float_from_env("IMPORTOBOT_SECURITY_RATE_BACKOFF_BASE", 2.0)
-        max_backoff_multiplier = _float_from_env(
+        backoff_base = float_from_env("IMPORTOBOT_SECURITY_RATE_BACKOFF_BASE", 2.0)
+        max_backoff_multiplier = float_from_env(
             "IMPORTOBOT_SECURITY_RATE_BACKOFF_MAX", 8.0
         )
         if max_calls and max_calls > 0 and interval > 0:

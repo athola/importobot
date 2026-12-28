@@ -18,14 +18,12 @@ import pytest
 from importobot.telemetry import (
     TelemetryClient,
     TelemetryPayload,
-    _flag_from_env,
-    _float_from_env,
-    _int_from_env,
     clear_telemetry_exporters,
     get_telemetry_client,
     register_telemetry_exporter,
     reset_telemetry_client,
 )
+from importobot.utils.env import flag_from_env, float_from_env, int_from_env
 
 
 class TestEnvironmentParsing:
@@ -34,12 +32,12 @@ class TestEnvironmentParsing:
     def test_flag_from_env_default_false(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """By default, undefined flags return False."""
         monkeypatch.delenv("TEST_FLAG", raising=False)
-        assert _flag_from_env("TEST_FLAG") is False
+        assert flag_from_env("TEST_FLAG") is False
 
     def test_flag_from_env_default_true(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Flags can specify a custom default."""
         monkeypatch.delenv("TEST_FLAG", raising=False)
-        assert _flag_from_env("TEST_FLAG", default=True) is True
+        assert flag_from_env("TEST_FLAG", default=True) is True
 
     @pytest.mark.parametrize(
         "value",
@@ -50,7 +48,7 @@ class TestEnvironmentParsing:
     ) -> None:
         """Various truthy strings should parse as True."""
         monkeypatch.setenv("TEST_FLAG", value)
-        assert _flag_from_env("TEST_FLAG") is True
+        assert flag_from_env("TEST_FLAG") is True
 
     @pytest.mark.parametrize("value", ["0", "false", "no", "off", "random", "", "  "])
     def test_flag_from_env_falsy(
@@ -58,12 +56,12 @@ class TestEnvironmentParsing:
     ) -> None:
         """Non-truthy strings should parse as False."""
         monkeypatch.setenv("TEST_FLAG", value)
-        assert _flag_from_env("TEST_FLAG") is False
+        assert flag_from_env("TEST_FLAG") is False
 
     def test_float_from_env_default(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Undefined floats return the default."""
         monkeypatch.delenv("TEST_FLOAT", raising=False)
-        assert _float_from_env("TEST_FLOAT", default=3.14) == 3.14
+        assert float_from_env("TEST_FLOAT", default=3.14) == 3.14
 
     @pytest.mark.parametrize(
         ("value", "expected"),
@@ -74,7 +72,7 @@ class TestEnvironmentParsing:
     ) -> None:
         """Valid numeric strings should parse correctly."""
         monkeypatch.setenv("TEST_FLOAT", value)
-        assert _float_from_env("TEST_FLOAT", default=0.0) == expected
+        assert float_from_env("TEST_FLOAT", default=0.0) == expected
 
     @pytest.mark.parametrize("value", ["invalid", "", "3.14.15"])
     def test_float_from_env_invalid_returns_default(
@@ -82,12 +80,12 @@ class TestEnvironmentParsing:
     ) -> None:
         """Invalid numeric strings should fall back to default."""
         monkeypatch.setenv("TEST_FLOAT", value)
-        assert _float_from_env("TEST_FLOAT", default=42.0) == 42.0
+        assert float_from_env("TEST_FLOAT", default=42.0) == 42.0
 
     def test_int_from_env_default(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Undefined ints return the default."""
         monkeypatch.delenv("TEST_INT", raising=False)
-        assert _int_from_env("TEST_INT", default=10) == 10
+        assert int_from_env("TEST_INT", default=10) == 10
 
     @pytest.mark.parametrize(
         ("value", "expected"), [("42", 42), ("0", 0), ("-10", -10), ("1000", 1000)]
@@ -97,7 +95,7 @@ class TestEnvironmentParsing:
     ) -> None:
         """Valid integer strings should parse correctly."""
         monkeypatch.setenv("TEST_INT", value)
-        assert _int_from_env("TEST_INT", default=0) == expected
+        assert int_from_env("TEST_INT", default=0) == expected
 
     @pytest.mark.parametrize("value", ["invalid", "", "3.14", "10.5"])
     def test_int_from_env_invalid_returns_default(
@@ -105,7 +103,7 @@ class TestEnvironmentParsing:
     ) -> None:
         """Invalid integer strings should fall back to default."""
         monkeypatch.setenv("TEST_INT", value)
-        assert _int_from_env("TEST_INT", default=99) == 99
+        assert int_from_env("TEST_INT", default=99) == 99
 
 
 class TestTelemetryClientInitialization:

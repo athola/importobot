@@ -201,15 +201,6 @@ def save_improved_json_and_convert(
 
     print(f"Generated improved JSON file: {improved_filename}")
 
-    input_path = getattr(context.args, "input", None) if context.args else None
-    if isinstance(input_path, str) and os.path.exists(input_path):
-        backup_filename = f"{input_path}.bak"
-        try:
-            shutil.copy2(input_path, backup_filename)
-            print(f"Created backup file: {backup_filename}")
-        except OSError as exc:
-            print(f"Warning: Could not create backup file {backup_filename}: {exc}")
-
     robot_filename = (
         getattr(context.args, "output_file", None) if context.args is not None else None
     ) or f"{base_name}_improved.robot"

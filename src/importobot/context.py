@@ -12,7 +12,6 @@ potential memory leaks.
 from __future__ import annotations
 
 import atexit
-import os
 import threading
 import time
 from typing import Literal, TypedDict, cast
@@ -20,6 +19,7 @@ from weakref import WeakKeyDictionary
 
 from importobot.services.performance_cache import PerformanceCache
 from importobot.telemetry import TelemetryClient, get_telemetry_client
+from importobot.utils.env import float_from_env, int_from_env
 from importobot.utils.logging import get_logger
 
 logger = get_logger()
@@ -32,6 +32,7 @@ class ApplicationContext:
         """Initialize the application context."""
         self._performance_cache: PerformanceCache | None = None
         self._telemetry_client: TelemetryClient | None = None
+        self._replaced: list[ApplicationContext | None] = []
 
     @property
     def performance_cache(self) -> PerformanceCache:
@@ -74,7 +75,10 @@ class ApplicationContext:
         self._telemetry_client = None
 
     def __enter__(self) -> ApplicationContext:
-        """Enter a runtime context."""
+        """Make this the context of the current thread for the block."""
+        previous = getattr(_context_storage, "context", None)
+        self._replaced.append(None if previous is self else previous)
+        set_context(self)
         return self
 
     def __exit__(
@@ -83,9 +87,13 @@ class ApplicationContext:
         exc_val: BaseException | None,
         exc_tb: object,
     ) -> Literal[False]:
-        """Exit the runtime context and perform cleanup."""
+        """Clean up and return to the context that was active before."""
         self.reset()
-        clear_context()
+        previous = self._replaced.pop()
+        if previous is None:
+            clear_context()
+        else:
+            set_context(previous)
         return False
 
 
@@ -96,8 +104,8 @@ _context_registry: WeakKeyDictionary[threading.Thread, ApplicationContext] = (
 )
 
 # Configuration for monitoring and cleanup
-_CONTEXT_MAX_SIZE = int(os.getenv("IMPORTOBOT_CONTEXT_MAX_SIZE", "100"))
-_CLEANUP_INTERVAL = float(os.getenv("IMPORTOBOT_CONTEXT_CLEANUP_INTERVAL", "0"))
+_CONTEXT_MAX_SIZE = int_from_env("IMPORTOBOT_CONTEXT_MAX_SIZE", 100)
+_CLEANUP_INTERVAL = float_from_env("IMPORTOBOT_CONTEXT_CLEANUP_INTERVAL", 0.0)
 _cleanup_state = {"last_cleanup_time": time.time()}
 _cleanup_enabled = _CLEANUP_INTERVAL > 0
 

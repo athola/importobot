@@ -21,10 +21,8 @@ from hypothesis import strategies as st
 
 from importobot.telemetry import (
     TelemetryClient,
-    _flag_from_env,
-    _float_from_env,
-    _int_from_env,
 )
+from importobot.utils.env import flag_from_env, float_from_env, int_from_env
 
 
 class TestExtremParameterValues:
@@ -181,13 +179,13 @@ class TestMalformedInputs:
             os.environ["TEST_VAR_GEN"] = value
 
             # All parsing functions should handle any string
-            flag_result = _flag_from_env("TEST_VAR_GEN")
+            flag_result = flag_from_env("TEST_VAR_GEN")
             assert isinstance(flag_result, bool)
 
-            float_result = _float_from_env("TEST_VAR_GEN", default=1.0)
+            float_result = float_from_env("TEST_VAR_GEN", default=1.0)
             assert isinstance(float_result, float)
 
-            int_result = _int_from_env("TEST_VAR_GEN", default=1)
+            int_result = int_from_env("TEST_VAR_GEN", default=1)
             assert isinstance(int_result, int)
         finally:
             if old_value is None:

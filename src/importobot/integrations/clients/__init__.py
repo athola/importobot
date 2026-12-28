@@ -60,11 +60,11 @@ def get_api_client(
     *,
     api_url: str,
     tokens: list[str],
-    user: str | None,
-    project_name: str | None,
-    project_id: int | None,
-    max_concurrency: int | None,
-    verify_ssl: bool,
+    user: str | None = None,
+    project_name: str | None = None,
+    project_id: int | None = None,
+    max_concurrency: int | None = None,
+    verify_ssl: bool = True,
 ) -> APISource:
     """Create a platform-specific API client from format and configuration."""
     mapping = {
@@ -92,6 +92,7 @@ __all__ = [
     "APISource",
     "BaseAPIClient",
     "JiraXrayClient",
+    "SupportedFormat",
     "TestLinkClient",
     "TestRailClient",
     "ZephyrClient",

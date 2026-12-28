@@ -5,10 +5,11 @@ Optimizes performance for repeated string operations.
 
 from __future__ import annotations
 
-import os
 from functools import lru_cache
 from threading import Lock
 from typing import Any, ClassVar
+
+from importobot.utils.env import int_from_env
 
 
 @lru_cache(maxsize=1000)
@@ -71,8 +72,8 @@ class _CacheState:
 
     lock: ClassVar[Lock] = Lock()
     operation_count: ClassVar[int] = 0
-    clear_threshold: ClassVar[int] = int(
-        os.getenv("IMPORTOBOT_STRING_CACHE_CLEAR_THRESHOLD", "0")
+    clear_threshold: ClassVar[int] = int_from_env(
+        "IMPORTOBOT_STRING_CACHE_CLEAR_THRESHOLD", 0
     )
 
     @classmethod

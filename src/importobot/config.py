@@ -15,6 +15,7 @@ from importobot import exceptions
 from importobot.cli.constants import FETCHABLE_FORMATS, SUPPORTED_FETCH_FORMATS
 from importobot.medallion.interfaces.enums import SupportedFormat
 from importobot.security.secure_memory import SecureString, SecurityError
+from importobot.utils.env import flag_from_env, int_from_env
 from importobot.utils.logging import get_logger
 
 TokenLike = str | SecureString
@@ -103,58 +104,28 @@ CACHE_MAX_CLEANUP_INTERVAL = 300.0
 CACHE_SHORT_TTL_THRESHOLD = 5.0
 
 
-def _int_from_env(var_name: str, default: int, *, minimum: int | None = None) -> int:
-    """Parse an integer from an environment variable."""
-    raw_value = os.getenv(var_name)
-    if raw_value is None:
-        return default
-    try:
-        value = int(raw_value)
-    except ValueError:
-        logger.warning("Invalid %s=%s; using default %d", var_name, raw_value, default)
-        return default
-    if minimum is not None and value < minimum:
-        logger.warning(
-            "%s must be >= %d (received %d); using default %d",
-            var_name,
-            minimum,
-            value,
-            default,
-        )
-        return default
-    return value
-
-
-def _flag_from_env(var_name: str, default: bool = False) -> bool:
-    """Parse a boolean from an environment variable."""
-    raw_value = os.getenv(var_name)
-    if raw_value is None:
-        return default
-    return raw_value.strip().lower() in {"1", "true", "yes", "on"}
-
-
 # Configuration for maximum file sizes (in MB / bytes)
 DEFAULT_MAX_JSON_SIZE_MB = 10
 DEFAULT_MAX_SCHEMA_SECTIONS = 256
-MAX_JSON_SIZE_MB = int(
-    os.getenv("IMPORTOBOT_MAX_JSON_SIZE_MB", str(DEFAULT_MAX_JSON_SIZE_MB))
+MAX_JSON_SIZE_MB = int_from_env(
+    "IMPORTOBOT_MAX_JSON_SIZE_MB", DEFAULT_MAX_JSON_SIZE_MB, minimum=1
 )
-MAX_SCHEMA_FILE_SIZE_BYTES = _int_from_env(
+MAX_SCHEMA_FILE_SIZE_BYTES = int_from_env(
     "IMPORTOBOT_MAX_SCHEMA_BYTES",
     1 * 1024 * 1024,
     minimum=1024,
 )
-MAX_SCHEMA_SECTIONS = _int_from_env(
+MAX_SCHEMA_SECTIONS = int_from_env(
     "IMPORTOBOT_MAX_SCHEMA_SECTIONS",
     DEFAULT_MAX_SCHEMA_SECTIONS,
     minimum=1,
 )
-MAX_TEMPLATE_FILE_SIZE_BYTES = _int_from_env(
+MAX_TEMPLATE_FILE_SIZE_BYTES = int_from_env(
     "IMPORTOBOT_MAX_TEMPLATE_BYTES",
     2 * 1024 * 1024,
     minimum=1024,
 )
-MAX_CACHE_CONTENT_SIZE_BYTES = _int_from_env(
+MAX_CACHE_CONTENT_SIZE_BYTES = int_from_env(
     "IMPORTOBOT_MAX_CACHE_CONTENT_BYTES",
     50_000,
     minimum=1024,
@@ -186,58 +157,56 @@ def validate_global_limits() -> None:
         )
 
 
-DETECTION_CACHE_MAX_SIZE = _int_from_env(
+DETECTION_CACHE_MAX_SIZE = int_from_env(
     "IMPORTOBOT_DETECTION_CACHE_MAX_SIZE", 1000, minimum=1
 )
 # No longer read; kept because this module is public
-DETECTION_CACHE_COLLISION_LIMIT = _int_from_env(
+DETECTION_CACHE_COLLISION_LIMIT = int_from_env(
     "IMPORTOBOT_DETECTION_CACHE_COLLISION_LIMIT", 3, minimum=1
 )
-DETECTION_CACHE_TTL_SECONDS = _int_from_env(
+DETECTION_CACHE_TTL_SECONDS = int_from_env(
     "IMPORTOBOT_DETECTION_CACHE_TTL_SECONDS", 0, minimum=0
 )
-DETECTION_CACHE_MIN_DELAY_MS = _int_from_env(
+DETECTION_CACHE_MIN_DELAY_MS = int_from_env(
     "IMPORTOBOT_DETECTION_CACHE_MIN_DELAY_MS", 0, minimum=0
 )
-FILE_CONTENT_CACHE_MAX_MB = _int_from_env(
-    "IMPORTOBOT_FILE_CACHE_MAX_MB", 100, minimum=1
-)
-FILE_CONTENT_CACHE_TTL_SECONDS = _int_from_env(
+FILE_CONTENT_CACHE_MAX_MB = int_from_env("IMPORTOBOT_FILE_CACHE_MAX_MB", 100, minimum=1)
+FILE_CONTENT_CACHE_TTL_SECONDS = int_from_env(
     "IMPORTOBOT_FILE_CACHE_TTL_SECONDS", 0, minimum=0
 )
-FILE_CONTENT_CACHE_MAX_ENTRIES = _int_from_env(
+FILE_CONTENT_CACHE_MAX_ENTRIES = int_from_env(
     "IMPORTOBOT_FILE_CACHE_MAX_ENTRIES", 2048, minimum=1
 )
-PERFORMANCE_CACHE_MAX_SIZE = _int_from_env(
+PERFORMANCE_CACHE_MAX_SIZE = int_from_env(
     "IMPORTOBOT_PERFORMANCE_CACHE_MAX_SIZE", 1000, minimum=1
 )
-PERFORMANCE_CACHE_TTL_SECONDS = _int_from_env(
+PERFORMANCE_CACHE_TTL_SECONDS = int_from_env(
     "IMPORTOBOT_PERFORMANCE_CACHE_TTL_SECONDS", 0, minimum=0
 )
-OPTIMIZATION_CACHE_TTL_SECONDS = _int_from_env(
+OPTIMIZATION_CACHE_TTL_SECONDS = int_from_env(
     "IMPORTOBOT_OPTIMIZATION_CACHE_TTL_SECONDS", 0, minimum=0
 )
-FORMAT_DETECTION_FAILURE_THRESHOLD = _int_from_env(
+FORMAT_DETECTION_FAILURE_THRESHOLD = int_from_env(
     "IMPORTOBOT_DETECTION_FAILURE_THRESHOLD", 5, minimum=1
 )
-FORMAT_DETECTION_CIRCUIT_RESET_SECONDS = _int_from_env(
+FORMAT_DETECTION_CIRCUIT_RESET_SECONDS = int_from_env(
     "IMPORTOBOT_DETECTION_CIRCUIT_RESET_SECONDS", 30, minimum=1
 )
 
 # Security scanning configuration
-CREDENTIAL_CONTEXT_WINDOW = _int_from_env(
+CREDENTIAL_CONTEXT_WINDOW = int_from_env(
     "IMPORTOBOT_CREDENTIAL_CONTEXT_WINDOW", 100, minimum=10
 )
 
 # Bronze layer in-memory cache configuration.
 # Default is 1024 records, using about 1MB of memory.
-BRONZE_LAYER_MAX_IN_MEMORY_RECORDS = _int_from_env(
+BRONZE_LAYER_MAX_IN_MEMORY_RECORDS = int_from_env(
     "IMPORTOBOT_BRONZE_MAX_IN_MEMORY_RECORDS", 1024, minimum=1
 )
 
 # Default TTL is 0 (disabled) because most use cases are append-only.
 # Enable TTL only when external updates require cache invalidation.
-BRONZE_LAYER_IN_MEMORY_TTL_SECONDS = _int_from_env(
+BRONZE_LAYER_IN_MEMORY_TTL_SECONDS = int_from_env(
     "IMPORTOBOT_BRONZE_IN_MEMORY_TTL_SECONDS", 0, minimum=0
 )
 
@@ -543,7 +512,7 @@ def _resolve_max_concurrency(cli_value: int | None) -> int | None:
 def _resolve_insecure_flag(args: Any, prefix: str) -> bool:
     """Resolve the TLS verification flag from CLI arguments or environment variables."""
     cli_insecure = bool(getattr(args, "insecure", False))
-    env_insecure = _flag_from_env(f"{prefix}_INSECURE", False)
+    env_insecure = flag_from_env(f"{prefix}_INSECURE", False)
     return cli_insecure or env_insecure
 
 
@@ -830,6 +799,7 @@ __all__ = [
     "PERFORMANCE_CACHE_MAX_SIZE",
     "PERFORMANCE_CACHE_TTL_SECONDS",
     "TEST_SERVER_PORT",
+    "TEST_SERVER_URL",
     "ZEPHYR_MIN_TOKEN_COUNT",
     "APIIngestConfig",
     "resolve_api_ingest_config",

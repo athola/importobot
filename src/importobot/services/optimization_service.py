@@ -189,6 +189,15 @@ class OptimizationService:
             self._result_expiry.pop(evicted_name, None)
         return outcome
 
+    @staticmethod
+    def _as_cost(
+        scenario: OptimizationScenario,
+    ) -> Callable[[dict[str, float]], float]:
+        """Return the function to minimize for a scenario."""
+        if not scenario.maximize:
+            return scenario.objective_function
+        return lambda parameters: -scenario.objective_function(parameters)
+
     def _run_gradient_descent(
         self,
         name: str,
@@ -198,14 +207,14 @@ class OptimizationService:
         """Run gradient descent optimization for a scenario."""
         optimizer = GradientDescentOptimizer(gradient_config)
         parameters, value, metadata = optimizer.optimize(
-            scenario.objective_function,
+            self._as_cost(scenario),
             scenario.initial_parameters,
             scenario.parameter_bounds,
         )
         outcome = OptimizationOutcome(
             algorithm="gradient_descent",
             parameters=parameters,
-            score=value,
+            score=-value if scenario.maximize else value,
             details={"metadata": metadata, "maximize": scenario.maximize},
         )
         return self._cache_result(name, outcome)
@@ -218,7 +227,7 @@ class OptimizationService:
     ) -> OptimizationOutcome:
         """Run simulated annealing optimization for a scenario."""
         parameters, value, metadata = simulated_annealing(
-            scenario.objective_function,
+            self._as_cost(scenario),
             scenario.initial_parameters,
             scenario.parameter_bounds,
             config=annealing_config,
@@ -226,7 +235,7 @@ class OptimizationService:
         outcome = OptimizationOutcome(
             algorithm="simulated_annealing",
             parameters=parameters,
-            score=value,
+            score=-value if scenario.maximize else value,
             details={"metadata": metadata, "maximize": scenario.maximize},
         )
         return self._cache_result(name, outcome)

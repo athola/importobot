@@ -9,6 +9,9 @@ import psutil
 
 from importobot.utils.logging import get_logger
 
+# Size of one generated test case, on disk and in memory
+_TEST_FILE_KB = 5
+
 
 @dataclass
 class ResourceLimits:
@@ -120,7 +123,7 @@ class ResourceManager:
         try:
             disk_usage = psutil.disk_usage(output_dir)
             available_gb = disk_usage.free / (1024**3)
-            estimated_usage_gb = (total_tests * 5) / 1024  # 5KB per test
+            estimated_usage_gb = total_tests * _TEST_FILE_KB / 1024**2
 
             if estimated_usage_gb > available_gb:
                 validation_errors.append(
@@ -142,7 +145,7 @@ class ResourceManager:
         try:
             memory = psutil.virtual_memory()
             available_mb = memory.available / (1024**2)
-            estimated_memory_mb = total_tests * 0.1  # 100KB per test
+            estimated_memory_mb = total_tests * _TEST_FILE_KB / 1024
 
             if estimated_memory_mb > available_mb:
                 validation_errors.append(
@@ -218,15 +221,13 @@ class ResourceManager:
             pass
 
     def finish_operation(self, operation_id: str) -> None:
-        """Finish tracking an operation."""
+        """Finish tracking an operation; one that has finished is left alone."""
+        start_time = self._operation_start_times.pop(operation_id, None)
+        if start_time is None:
+            return
         if self._active_operations > 0:
             self._active_operations -= 1
-
-        elapsed_time: float = 0
-        start_time = self._operation_start_times.pop(operation_id, None)
-        if start_time is not None:
-            now = time.time()
-            elapsed_time = max(0.0, now - start_time)
+        elapsed_time = max(0.0, time.time() - start_time)
 
         self.logger.info(
             "Finished operation '%s' in %.2fs (%d active operations remaining)",

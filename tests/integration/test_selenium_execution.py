@@ -105,7 +105,7 @@ def _create_stub_module(library_name: str) -> types.ModuleType:
 
 
 # Robot Framework lacks type info for `run`, so cast the attribute explicitly.
-robot_run = cast(Callable[..., int], robot.run)  # type: ignore[attr-defined]
+robot_run = cast(Callable[..., int], robot.run)
 
 
 @pytest.fixture(scope="module", autouse=True)

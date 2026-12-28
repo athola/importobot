@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from importobot import exceptions
+from importobot.config import MAX_JSON_SIZE_MB
 from importobot.utils.validation import validate_safe_path
 
 _MULTI_TEST_CONTAINER_KEY = "testCases"
@@ -31,6 +32,13 @@ def load_json_file(json_file_path: str | None) -> dict[str, Any]:
 
     # Ensure file exists
     _check_file_exists(validated_path)
+
+    size_mb = os.path.getsize(validated_path) / 1024**2
+    if size_mb > MAX_JSON_SIZE_MB:
+        raise exceptions.ValidationError(
+            f"{validated_path} is {size_mb:.1f} MB, over the limit of "
+            f"{MAX_JSON_SIZE_MB} MB. Set IMPORTOBOT_MAX_JSON_SIZE_MB to raise it."
+        )
 
     # Load and process JSON data
     return _load_and_process_json_data(validated_path)
@@ -92,7 +100,7 @@ def _load_and_process_json_data(file_path: str) -> dict[str, Any]:
     """
     try:
         raw_data = _read_json_file(file_path)
-        return _process_json_structure(raw_data)
+        return process_json_structure(raw_data)
     except json.JSONDecodeError as e:
         raise json.JSONDecodeError(
             f"JSON file appears to be corrupted at line {e.lineno}, "
@@ -101,6 +109,8 @@ def _load_and_process_json_data(file_path: str) -> dict[str, Any]:
             e.doc,
             e.pos,
         ) from e
+    except UnicodeDecodeError as e:
+        raise exceptions.ParseError(f"{file_path} is not UTF-8 text: {e}") from e
     except PermissionError as e:
         raise exceptions.FileAccessError(
             f"Permission denied accessing file: {file_path}"
@@ -122,7 +132,7 @@ def _read_json_file(file_path: str) -> Any:
         return json.load(f)
 
 
-def _process_json_structure(data: dict[str, Any] | list[Any]) -> dict[str, Any]:
+def process_json_structure(data: dict[str, Any] | list[Any]) -> dict[str, Any]:
     """Process JSON data structure and validate format.
 
     Args:

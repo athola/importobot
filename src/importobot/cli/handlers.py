@@ -445,6 +445,9 @@ def handle_files_conversion(
         print(SUCCESS_FILE_MSG.format(src=args.files[0], dest=args.output))
         display_suggestions(args.files[0], args.no_suggestions)
     else:
+        if args.apply_suggestions:
+            print(WARNING_APPLY_SUGGESTIONS_SINGLE)
+            print(WARNING_NORMAL_CONVERSION)
         # Multiple files conversion - output should be a directory
         convert_multiple_files(args.files, args.output)
         print(SUCCESS_COUNT_MSG.format(count=len(args.files), dest=args.output))

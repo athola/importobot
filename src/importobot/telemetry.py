@@ -3,47 +3,17 @@
 from __future__ import annotations
 
 import json
-import os
 import threading
 import time
 from collections.abc import Callable
 
+from importobot.utils.env import flag_from_env, float_from_env, int_from_env
 from importobot.utils.logging import get_logger
 
 logger = get_logger()
 
 TelemetryPayload = dict[str, object]
 TelemetryExporter = Callable[[str, TelemetryPayload], None]
-
-
-def _flag_from_env(var_name: str, default: bool = False) -> bool:
-    """Get a boolean flag from an environment variable."""
-    raw = os.getenv(var_name)
-    if raw is None:
-        return default
-    return raw.strip().lower() in {"1", "true", "yes", "on"}
-
-
-def _float_from_env(var_name: str, default: float) -> float:
-    """Get a float value from an environment variable."""
-    raw = os.getenv(var_name)
-    if raw is None:
-        return default
-    try:
-        return float(raw)
-    except ValueError:
-        return default
-
-
-def _int_from_env(var_name: str, default: int) -> int:
-    """Get an integer value from an environment variable."""
-    raw = os.getenv(var_name)
-    if raw is None:
-        return default
-    try:
-        return int(raw)
-    except ValueError:
-        return default
 
 
 class TelemetryClient:
@@ -161,12 +131,12 @@ class _TelemetryClientHolder:
         if not self._initialized:
             with self._lock:
                 if not self._initialized:
-                    enabled = _flag_from_env("IMPORTOBOT_ENABLE_TELEMETRY", False)
+                    enabled = flag_from_env("IMPORTOBOT_ENABLE_TELEMETRY", False)
                     if enabled:
-                        min_interval = _float_from_env(
+                        min_interval = float_from_env(
                             "IMPORTOBOT_TELEMETRY_MIN_INTERVAL_SECONDS", 60.0
                         )
-                        min_delta = _int_from_env(
+                        min_delta = int_from_env(
                             "IMPORTOBOT_TELEMETRY_MIN_SAMPLE_DELTA", 100
                         )
                         self._client = TelemetryClient(

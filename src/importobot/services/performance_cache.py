@@ -15,7 +15,10 @@ from collections.abc import Hashable
 from dataclasses import dataclass
 from typing import Any, Protocol, cast
 
-from importobot.config import _int_from_env
+from importobot.config import (
+    PERFORMANCE_CACHE_MAX_SIZE,
+    PERFORMANCE_CACHE_TTL_SECONDS,
+)
 from importobot.telemetry import TelemetryClient, get_telemetry_client
 from importobot.utils.logging import get_logger
 
@@ -37,12 +40,8 @@ class _NullTelemetry:
 logger = get_logger(__name__)
 
 
-DEFAULT_MAX_SIZE = _int_from_env(
-    "IMPORTOBOT_PERFORMANCE_CACHE_MAX_SIZE", 1000, minimum=1
-)
-DEFAULT_TTL_SECONDS = _int_from_env(
-    "IMPORTOBOT_PERFORMANCE_CACHE_TTL_SECONDS", 0, minimum=0
-)
+DEFAULT_MAX_SIZE = PERFORMANCE_CACHE_MAX_SIZE
+DEFAULT_TTL_SECONDS = PERFORMANCE_CACHE_TTL_SECONDS
 
 
 @dataclass(frozen=True)

@@ -36,10 +36,10 @@ from importobot.services.security_gateway import (
     FileOperationResult,
     SanitizationResult,
     SecurityGateway,
-    int_from_env,
 )
 from importobot.services.security_types import SecurityLevel
 from importobot.telemetry import TelemetryClient, get_telemetry_client
+from importobot.utils.env import int_from_env
 from importobot.utils.logging import get_logger
 from importobot.utils.validation import (
     ValidationError,

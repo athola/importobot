@@ -13,8 +13,7 @@ from importobot import exceptions
 from importobot.core.engine import GenericConversionEngine
 from importobot.core.source_formats import normalize_export
 from importobot.core.suggestions import GenericSuggestionEngine
-from importobot.services.performance_cache import cached_string_lower
-from importobot.utils.json_utils import load_json_file
+from importobot.utils.json_utils import load_json_file, process_json_structure
 from importobot.utils.logging import get_logger
 from importobot.utils.validation import (
     validate_json_dict,
@@ -57,6 +56,7 @@ class JsonToRobotConverter:
                 f"Invalid JSON at line {e.lineno}: {e.msg}"
             ) from e
 
+        json_data = process_json_structure(json_data)
         validate_json_dict(json_data)
 
         try:
@@ -70,7 +70,6 @@ class JsonToRobotConverter:
     def convert_json_data(self, json_data: dict[str, Any]) -> str:
         """Convert a JSON dictionary to Robot Framework format."""
         validate_json_dict(json_data)
-        _prime_string_cache(json_data)
 
         try:
             return self.conversion_engine.convert(json_data)
@@ -165,7 +164,13 @@ def convert_file(input_file: str, output_file: str) -> None:
 
 
 def convert_multiple_files(input_files: list[str], output_dir: str) -> None:
-    """Convert multiple JSON files to Robot Framework files."""
+    """Convert multiple JSON files to Robot Framework files.
+
+    A file that cannot be converted does not stop the others.
+
+    Raises:
+        `ConversionError`: After the last file, naming every file that failed.
+    """
     validate_type(input_files, list, "Input files")
     validate_type(output_dir, str, "Output directory")
     validate_not_empty(input_files, "Input files list")
@@ -179,8 +184,15 @@ def convert_multiple_files(input_files: list[str], output_dir: str) -> None:
             f"Could not create output directory: {e!s}"
         ) from e
 
-    for input_file in input_files:
-        _convert_file_with_error_handling(input_file, output_dir)
+    outcomes = [(path, _conversion_error(path, output_dir)) for path in input_files]
+    failures = [(path, error) for path, error in outcomes if error is not None]
+    if failures and len(input_files) == 1:
+        raise failures[0][1]
+    if failures:
+        details = "\n".join(f"  {path}: {error}" for path, error in failures)
+        raise exceptions.ConversionError(
+            f"Could not convert {len(failures)} of {len(input_files)} files:\n{details}"
+        ) from failures[0][1]
 
 
 def _output_filename(input_file: str) -> str:
@@ -213,19 +225,6 @@ def _reject_output_name_clashes(input_files: list[str]) -> list[str]:
     return [path for by_path in sources.values() for path in by_path.values()]
 
 
-def _prime_string_cache(payload: Any) -> None:
-    """Recursively primes the string cache with all string values in the payload."""
-    if isinstance(payload, dict):
-        for value in payload.values():
-            if isinstance(value, str):
-                cached_string_lower(value)
-            else:
-                _prime_string_cache(value)
-    elif isinstance(payload, list):
-        for item in payload:
-            _prime_string_cache(item)
-
-
 def convert_directory(input_dir: str, output_dir: str) -> None:
     """Convert all JSON files within a directory to Robot Framework files."""
     try:
@@ -253,18 +252,23 @@ def convert_directory(input_dir: str, output_dir: str) -> None:
         raise exceptions.ConversionError(f"Failed to convert directory: {e!s}") from e
 
 
-def _convert_file_with_error_handling(input_file: str, output_dir: str) -> None:
-    """Convert a single file, incorporating consistent error handling."""
+def _conversion_error(
+    input_file: str, output_dir: str
+) -> exceptions.ImportobotError | None:
+    """Convert one file of a batch and return what went wrong, if anything."""
     try:
         output_path = Path(output_dir) / _output_filename(input_file)
         convert_file(input_file, str(output_path))
-    except exceptions.ImportobotError:
-        raise
+    except exceptions.ImportobotError as e:
+        return e
     except Exception as e:
-        logger.exception("Error converting file %s", input_file)
-        raise exceptions.ConversionError(
+        logger.debug("Error converting file %s", input_file, exc_info=True)
+        error = exceptions.ConversionError(
             f"Failed to convert file {input_file}: {e!s}"
-        ) from e
+        )
+        error.__cause__ = e
+        return error
+    return None
 
 
 def _validate_directory_args(input_dir: str, output_dir: str) -> None:

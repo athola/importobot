@@ -16,6 +16,7 @@ Internal:
 
 from __future__ import annotations
 
+from importlib.util import find_spec as _find_spec
 from typing import Any
 
 # Core public functionality - import without exposing modules
@@ -42,9 +43,8 @@ def _check_dependencies() -> None:
         missing_deps.append("json (standard library)")
 
     # Check robotframework
-    try:
-        __import__("robot")
-    except ImportError:
+    # Only look for it: importing all of Robot Framework takes a while
+    if _find_spec("robot") is None:
         missing_deps.append("robotframework")
 
     if missing_deps:

@@ -22,15 +22,13 @@ from hypothesis import strategies as st
 
 from importobot.telemetry import (
     TelemetryClient,
-    _flag_from_env,
-    _float_from_env,
-    _int_from_env,
     clear_telemetry_exporters,
     get_telemetry_client,
     register_telemetry_exporter,
     reset_telemetry_client,
     restore_default_telemetry_exporter,
 )
+from importobot.utils.env import flag_from_env, float_from_env, int_from_env
 
 
 class TestEnvironmentParsingInvariants:
@@ -42,7 +40,7 @@ class TestEnvironmentParsingInvariants:
         old_value = os.environ.get("TEST_VAR_HYPOTHESIS")
         try:
             os.environ["TEST_VAR_HYPOTHESIS"] = value
-            result = _flag_from_env("TEST_VAR_HYPOTHESIS")
+            result = flag_from_env("TEST_VAR_HYPOTHESIS")
             assert isinstance(result, bool)
         finally:
             if old_value is None:
@@ -56,7 +54,7 @@ class TestEnvironmentParsingInvariants:
         old_value = os.environ.get("TEST_VAR_HYPOTHESIS")
         try:
             os.environ["TEST_VAR_HYPOTHESIS"] = value
-            result = _float_from_env("TEST_VAR_HYPOTHESIS", default=1.0)
+            result = float_from_env("TEST_VAR_HYPOTHESIS", default=1.0)
             assert isinstance(result, float)
         finally:
             if old_value is None:
@@ -70,7 +68,7 @@ class TestEnvironmentParsingInvariants:
         old_value = os.environ.get("TEST_VAR_HYPOTHESIS")
         try:
             os.environ["TEST_VAR_HYPOTHESIS"] = value
-            result = _int_from_env("TEST_VAR_HYPOTHESIS", default=1)
+            result = int_from_env("TEST_VAR_HYPOTHESIS", default=1)
             assert isinstance(result, int)
         finally:
             if old_value is None:
@@ -84,7 +82,7 @@ class TestEnvironmentParsingInvariants:
         old_value = os.environ.get("TEST_VAR_HYPOTHESIS")
         try:
             os.environ["TEST_VAR_HYPOTHESIS"] = str(value)
-            result = _float_from_env("TEST_VAR_HYPOTHESIS", default=0.0)
+            result = float_from_env("TEST_VAR_HYPOTHESIS", default=0.0)
             assert result == pytest.approx(value, rel=1e-9)
         finally:
             if old_value is None:
@@ -98,7 +96,7 @@ class TestEnvironmentParsingInvariants:
         old_value = os.environ.get("TEST_VAR_HYPOTHESIS")
         try:
             os.environ["TEST_VAR_HYPOTHESIS"] = str(value)
-            result = _int_from_env("TEST_VAR_HYPOTHESIS", default=0)
+            result = int_from_env("TEST_VAR_HYPOTHESIS", default=0)
             assert result == value
         finally:
             if old_value is None:
