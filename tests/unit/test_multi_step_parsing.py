@@ -85,16 +85,14 @@ class TestBasicMultiStepParsing:
         )
 
         assert (
-            commands[0]
-            == "Run Process    blake2bsum    source.txt    stdout=${hash_source}"
+            commands[0] == "${hash_source}=    Run Process    blake2bsum    source.txt"
         )
         assert (
-            commands[1]
-            == "Run Process    blake2bsum    target.txt    stdout=${hash_target}"
+            commands[1] == "${hash_target}=    Run Process    blake2bsum    target.txt"
         )
         assert (
-            commands[-1]
-            == "Should Be Equal As Strings    ${hash_source}    ${hash_target}"
+            commands[-1] == "Should Be Equal As Strings    "
+            "${hash_source.stdout}    ${hash_target.stdout}"
         )
 
 

@@ -284,9 +284,7 @@ def test_variable_steps_do_not_run_python(
     suite = tmp_path / "suite.robot"
     suite.write_text(text, encoding="utf-8")
 
-    robot.run(  # type: ignore[attr-defined]
-        str(suite), output=None, log=None, report=None
-    )
+    robot.run(str(suite), output=None, log=None, report=None)
 
     assert pwned == []
 
@@ -309,7 +307,7 @@ def test_dictionary_keys_are_not_evaluated(field: str) -> None:
 
 @pytest.mark.parametrize("name", ["${x}", "{x}", "@{x}", "&{x}", "\\${x}", "$x", "x"])
 @pytest.mark.parametrize(
-    "read", ["Get variable|name: {}", "Set variable|name: {} scope: suite"]
+    "read", ["Get variable|name: {}", "Set variable|name: {} scope: suite, value: 1"]
 )
 def test_stored_text_is_not_run_when_read_back(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, read: str
@@ -328,9 +326,7 @@ def test_stored_text_is_not_run_when_read_back(
     suite = tmp_path / "suite.robot"
     suite.write_text(text, encoding="utf-8")
 
-    failures = robot.run(  # type: ignore[attr-defined]
-        str(suite), output=None, log=None, report=None
-    )
+    failures = robot.run(str(suite), output=None, log=None, report=None)
 
     assert pwned == []
     assert failures == 0 or name[0] in "@&"

@@ -4,11 +4,18 @@ This module facilitates the conversion of single JSON test steps into multiple
 Robot Framework commands, enabling more sophisticated test automation scenarios.
 """
 
+import json
 import re
 import shlex
 
+from importobot.core.keywords.generators.api_keywords import APIKeywordGenerator
 from importobot.core.keywords.generators.builtin_keywords import BuiltInKeywordGenerator
+from importobot.core.keywords.generators.database_keywords import find_sql
 from importobot.core.pattern_matcher import LibraryDetector, RobotFrameworkLibrary
+
+_FORM = re.compile(
+    r"\b(?:fill|enter|input|forms?|details|credentials)\b", re.IGNORECASE
+)
 
 
 class MultiCommandParser:
@@ -23,38 +30,30 @@ class MultiCommandParser:
         if not test_data:
             return {}
 
-        parsed = {}
+        text = test_data.strip()
+        if text.startswith("{"):
+            try:
+                data = json.loads(text)
+            except ValueError:
+                data = None
+            if isinstance(data, dict):
+                return {str(key): str(value) for key, value in data.items()}
 
-        # Handle comma-separated key:value pairs
-        if ":" in test_data and "," in test_data:
-            pairs = test_data.split(",")
-            for pair in pairs:
-                if ":" in pair:
-                    key, value = pair.split(":", 1)
-                    parsed[key.strip()] = value.strip()
-        # Handle single key:value pair or space-separated pairs (no commas)
-        elif ":" in test_data:
-            # First try to parse as single key:value pair
-            if test_data.count(":") == 1:
-                key, value = test_data.split(":", 1)
-                parsed[key.strip()] = value.strip()
-            else:
-                # Multiple colons, try space-separated parsing
-                parts = test_data.split()
-                for part in parts:
-                    if ":" in part:
-                        key, value = part.split(":", 1)
-                        parsed[key.strip()] = value.strip()
-
-        return parsed
+        # A comma only separates fields when another label follows it
+        parts = [text]
+        if "," in text or "\n" in text:
+            parts = re.split(r"\s*[,\n]\s*(?=[^,:\n]*:(?!//))", text)
+        elif text.count(":") > 1:
+            parts = re.split(r"\s+(?=[\w.-]+:(?!//))", text)
+        pairs = (part.split(":", 1) for part in parts if ":" in part)
+        return {key.strip(): value.strip() for key, value in pairs}
 
     def should_generate_multiple_commands(
         self, description: str, parsed_data: dict[str, str]
     ) -> bool:
         """Determine if multiple commands should be generated from the parsed data."""
         # Check for form filling scenarios
-        form_indicators = ["fill", "enter", "input", "form", "details", "credentials"]
-        if any(indicator in description.lower() for indicator in form_indicators):
+        if _FORM.search(description):
             # Check for multiple input fields with flexible matching
             input_fields = ["email", "password", "username", "name", "phone", "address"]
             field_count = 0
@@ -86,9 +85,7 @@ class MultiCommandParser:
             return True
 
         # Check for API scenarios with request and validation
-        if "api" in description.lower() or (
-            "request" in description.lower() and "validate" in description.lower()
-        ):
+        if self._is_api_operation(description):
             return True
 
         # Check for file operations with verification
@@ -140,8 +137,7 @@ class MultiCommandParser:
         # parsed_data parameter is kept for interface consistency
         # but not used in this implementation
         _ = parsed_data  # Mark as intentionally unused
-        form_indicators = ["fill", "enter", "input", "form", "details", "credentials"]
-        return any(indicator in description.lower() for indicator in form_indicators)
+        return bool(_FORM.search(description))
 
     def _is_database_operation(self, description: str) -> bool:
         """Check if the operation is a database interaction."""
@@ -149,7 +145,7 @@ class MultiCommandParser:
 
     def _is_api_operation(self, description: str) -> bool:
         """Check if the operation is an API call."""
-        return "api" in description.lower() or (
+        return bool(re.search(r"\bapis?\b", description, re.IGNORECASE)) or (
             "request" in description.lower() and "validate" in description.lower()
         )
 
@@ -199,7 +195,8 @@ class MultiCommandParser:
         commands.append(self._format_run_process_command(source_tokens, "hash_source"))
         commands.append(self._format_run_process_command(target_tokens, "hash_target"))
         commands.append(
-            "Should Be Equal As Strings    ${hash_source}    ${hash_target}"
+            "Should Be Equal As Strings    "
+            "${hash_source.stdout}    ${hash_target.stdout}"
         )
         return commands
 
@@ -212,15 +209,10 @@ class MultiCommandParser:
         return [token for token in tokens if token]
 
     def _format_run_process_command(self, tokens: list[str], var_name: str) -> str:
-        """Format a `Run Process` command to capture stdout into a variable."""
-        if not tokens:
-            return "Run Process"
-        command = tokens[0]
-        arguments = "    ".join(tokens[1:])
-        stdout_capture = f"stdout=${{{var_name}}}"
-        if arguments:
-            return f"Run Process    {command}    {arguments}    {stdout_capture}"
-        return f"Run Process    {command}    {stdout_capture}"
+        """Format a `Run Process` command that keeps its result in a variable."""
+        # An equals sign would make an argument a setting of Run Process
+        arguments = [token.replace("=", "\\=") for token in tokens]
+        return "    ".join([f"${{{var_name}}}=", "Run Process", *arguments])
 
     def _generate_form_filling_keywords(
         self, parsed_data: dict[str, str], full_context: str = ""
@@ -249,9 +241,7 @@ class MultiCommandParser:
         for field, value in parsed_data.items():
             field_lower = field.lower()
             if "password" in field_lower or "pass" in field_lower:
-                keyword_name = (
-                    f"{prefix}.Input Password" if prefix else "Input Password"
-                )
+                keyword_name = f"{prefix}.Input Password"
                 keywords.append(f"{keyword_name}    id={field}    {value}")
             elif any(
                 field_type in field_lower
@@ -267,7 +257,7 @@ class MultiCommandParser:
                     "addr",
                 ]
             ):
-                keyword_name = f"{prefix}.Input Text" if prefix else "Input Text"
+                keyword_name = f"{prefix}.Input Text"
                 keywords.append(f"{keyword_name}    id={field}    {value}")
             elif field_lower in ["remember", "active", "agree"]:
                 if value.lower() in ["true", "yes", "1"]:
@@ -276,7 +266,7 @@ class MultiCommandParser:
                     keywords.append(f"Unselect Checkbox    id={field}")
             else:
                 # Default to text input
-                keywords.append(f"SeleniumLibrary.Input Text    id={field}    {value}")
+                keywords.append(f"{prefix}.Input Text    id={field}    {value}")
 
         return keywords
 
@@ -284,70 +274,35 @@ class MultiCommandParser:
         self, description: str, parsed_data: dict[str, str], expected: str
     ) -> list[str]:
         """Generate database operation keywords."""
-        # description parameter is kept for interface consistency
-        # but not used in this implementation
-        _ = description  # Mark as intentionally unused
-        keywords = []
-
-        # Extract SQL query if present
-        sql_query = None
-        for value in parsed_data.values():
-            if any(
-                keyword in value.upper()
-                for keyword in ["SELECT", "INSERT", "UPDATE", "DELETE"]
-            ):
-                sql_query = value
-                break
-
-        if sql_query:
-            keywords.append(f"Query    {sql_query}")
-
-            # Add verification based on expected result
-            if expected and "returns" in expected.lower():
-                # Extract row count if mentioned
-                count_match = re.search(r"(\d+)", expected)
-                if count_match:
-                    count = count_match.group(1)
-                    keywords.append(f"Row Count Should Be Equal To    {count}")
-
-        return keywords
+        _ = description  # kept for a consistent interface
+        sql = next((sql for sql in map(find_sql, parsed_data.values()) if sql), "")
+        if not sql:
+            return []
+        count = re.search(r"\d+", expected) if "return" in expected.lower() else None
+        if count:
+            return [f"Check Row Count    {sql}    ==    {count.group()}"]
+        return [f"Query    {sql}"]
 
     def _generate_api_keywords(
         self, description: str, parsed_data: dict[str, str], expected: str
     ) -> list[str]:
         """Generate API operation keywords."""
-        # description parameter is kept for interface consistency
-        # but not used in this implementation
-        _ = description  # Mark as intentionally unused
-        keywords = []
+        data = ", ".join(f"{key}: {value}" for key, value in parsed_data.items())
+        if not re.search(r"\b(?:url|endpoint|path):|:\s*(?:[A-Z]+\s+)?/", data, re.I):
+            return []
+        generator = APIKeywordGenerator()
+        request = generator.generate_request_keyword(data, description)
+        if request.startswith("Fail"):
+            return [request]
 
-        # Look for HTTP method and endpoint
-        endpoint = None
-        method = "GET"  # default
-
-        for value in parsed_data.values():
-            if value.startswith(("GET ", "POST ", "PUT ", "DELETE ")):
-                parts = value.split(" ", 1)
-                method = parts[0]
-                if len(parts) > 1:
-                    endpoint = parts[1]
-            elif value.startswith("/"):
-                endpoint = value
-
-        if endpoint:
-            keywords.append(f"{method}    {endpoint}")
-
-            # Add validations based on expected result
-            if expected:
-                if "status 200" in expected.lower():
-                    keywords.append("Status Should Be    200")
-                if "contains" in expected.lower():
-                    # Extract what it should contain
-                    contains_match = re.search(r"contains (.+)", expected.lower())
-                    if contains_match:
-                        content = contains_match.group(1)
-                        keywords.append(f"Response Should Contain    {content}")
-
+        keywords = [f"${{response}}=    {request}"]
+        if re.search(r"\b[1-5]\d\d\b", expected):
+            keywords.append(generator.generate_response_keyword("", expected))
+        content = re.search(r"\bcontains\s+(.+)", expected, re.IGNORECASE)
+        if content:
+            keywords.append(
+                f"Should Contain    ${{response.text}}    {content.group(1)}"
+            )
         return keywords
 
     def _generate_file_upload_keywords(

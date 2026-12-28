@@ -74,7 +74,7 @@ Login    ${USERNAME}    ${PASSWORD}
 # Test Data: Remote File Path: ${REMOTE_FILE_PATH},
 # Test Data (cont.): Local Destination Path: ${LOCAL_DEST_PATH}
 # Expected Result: File successfully downloaded to the local destination.
-Get File    ${REMOTE_FILE_PATH}    ${LOCAL_DEST_PATH}
+SSHLibrary.Get File    ${REMOTE_FILE_PATH}    ${LOCAL_DEST_PATH}
 # Step: Close the SSH connection.
 # Test Data: N/A
 # Expected Result: SSH connection closed.

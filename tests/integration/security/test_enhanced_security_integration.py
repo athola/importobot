@@ -299,9 +299,10 @@ class TestEnhancedSecurityIntegration:
             * 100
         )  # Repeat pattern multiple times
 
-        start_time = time.time()
+        # CPU time, so that other work on the machine does not count
+        start_time = time.thread_time()
         matches = registry.search_text(large_text, 0.7)
-        scan_duration = time.time() - start_time
+        scan_duration = time.thread_time() - start_time
 
         # Should complete quickly (under 100ms for 200 patterns)
         assert scan_duration < 0.1
@@ -317,9 +318,9 @@ class TestEnhancedSecurityIntegration:
             temp_file = Path(f.name)
 
         try:
-            start_time = time.time()
+            start_time = time.thread_time()
             report = scanner.scan_template_file(temp_file)
-            scan_duration = time.time() - start_time
+            scan_duration = time.thread_time() - start_time
 
             # Should complete quickly (under 500ms for large template)
             assert scan_duration < 0.5

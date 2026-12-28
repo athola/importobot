@@ -68,8 +68,8 @@ class TestChromeOptions:
         assert "--disable-dev-shm-usage" in result
         assert "--disable-gpu" in result
         assert "--headless" in result
-        assert "--disable-web-security" in result
-        assert "--allow-running-insecure-content" in result
+        assert "--disable-web-security" not in result
+        assert "--allow-running-insecure-content" not in result
 
     def test_chrome_options_with_default_url(self) -> None:
         """Test that Chrome options work with default URL."""
@@ -124,5 +124,3 @@ class TestChromeOptions:
         assert "add_argument('--disable-dev-shm-usage')" in result
         assert "add_argument('--disable-gpu')" in result
         assert "add_argument('--headless')" in result
-        assert "add_argument('--disable-web-security')" in result
-        assert "add_argument('--allow-running-insecure-content')" in result

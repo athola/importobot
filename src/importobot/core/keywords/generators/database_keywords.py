@@ -2,31 +2,83 @@
 
 import re
 from typing import Any
+from urllib.parse import unquote
 
 from importobot import exceptions
 from importobot.core.keywords.base_generator import BaseKeywordGenerator
+from importobot.core.keywords.step_values import labelled_value
 from importobot.utils.step_comments import generate_step_comments
 from importobot.utils.step_processing import extract_step_information
 
-# Compiled regex patterns for performance optimization
-_SQL_QUERY_PATTERN = re.compile(
-    r"(?:sql|query|statement):\s*(.+?)(?:\s*(?:\n|$))", re.IGNORECASE | re.DOTALL
+# A statement ends at a semicolon, at the next label on its own line or at the end
+_SQL_END = r"(?=;?\s*(?:\n\s*[A-Za-z_][\w ]*:|$))"
+_LABELLED_SQL = re.compile(
+    rf"\b(?:sql|query|statement):\s*(.+?){_SQL_END}", re.IGNORECASE | re.DOTALL
 )
-_MODULE_PATTERN = re.compile(r"(?:module|driver):\s*([^,\s]+)", re.IGNORECASE)
-_DATABASE_PATTERN = re.compile(r"(?:database|db|dbname):\s*([^,\s]+)", re.IGNORECASE)
-_USERNAME_PATTERN = re.compile(r"(?:username|user):\s*([^,\s]+)", re.IGNORECASE)
-_PASSWORD_PATTERN = re.compile(r"(?:password|pass):\s*([^,\s]+)", re.IGNORECASE)
-_HOST_PATTERN = re.compile(r"(?:host|server):\s*([^,\s]+)", re.IGNORECASE)
-_TABLE_PATTERN = re.compile(r"(?:table|from):\s*([^\s,]+)", re.IGNORECASE)
-_SELECT_PATTERN = re.compile(r"(SELECT\s+.+?);?", re.IGNORECASE | re.DOTALL)
-_INSERT_PATTERN = re.compile(r"(INSERT\s+.+?);?", re.IGNORECASE | re.DOTALL)
-_UPDATE_PATTERN = re.compile(r"(UPDATE\s+.+?);?", re.IGNORECASE | re.DOTALL)
-_DELETE_PATTERN = re.compile(r"(DELETE\s+.+?);?", re.IGNORECASE | re.DOTALL)
+_SQL_STATEMENT = re.compile(
+    rf"\b((?:SELECT|INSERT|UPDATE|DELETE)\s.+?){_SQL_END}", re.IGNORECASE | re.DOTALL
+)
+# Strict enough not to match English such as "select an item"
+_CLEARLY_SQL = re.compile(
+    r"\b(?:sql|query):|^\s*(?:SELECT\s.+\sFROM|INSERT\s+INTO|UPDATE\s.+\sSET"
+    r"|DELETE\s+FROM)\s",
+    re.IGNORECASE | re.DOTALL,
+)
+_CONNECTION_FIELDS = (
+    ("db_module", ("module", "driver")),
+    ("db_name", ("database", "db ?name", "db")),
+    ("db_user", ("user ?name", "user")),
+    ("db_password", ("password", "pass")),
+    ("db_host", ("host", "server")),
+    ("db_port", ("port",)),
+)
+_CONNECTION_URL = re.compile(
+    r"\b(?!https?:)(?P<scheme>[a-z][a-z0-9]*)(?:\+\w+)?://"
+    r"(?:(?P<db_user>[^\s:/@]+)(?::(?P<db_password>[^\s/@]*))?@)?"
+    r"(?P<db_host>[\w.-]+)?(?::(?P<db_port>\d+))?/(?P<db_name>[^\s?,;]+)",
+    re.IGNORECASE,
+)
+_URL_MODULES = {
+    "mssql": "pymssql",
+    "mysql": "pymysql",
+    "oracle": "oracledb",
+    "postgres": "psycopg2",
+    "postgresql": "psycopg2",
+    "sqlite": "sqlite3",
+}
+# Only the URL's own separators: decoding a line break or "$" would let the value
+# change the generated suite
+_ENCODED_SEPARATOR = re.compile(r"%(?:2F|3A|3F|40)", re.IGNORECASE)
+
+
+def _url_values(text: str) -> dict[str, str]:
+    """Return the connection arguments held in a database URL."""
+    match = _CONNECTION_URL.search(text)
+    if not match:
+        return {}
+    values = {
+        name: _ENCODED_SEPARATOR.sub(lambda part: unquote(part.group()), value)
+        for name, value in match.groupdict().items()
+        if value
+    }
+    module = _URL_MODULES.get(values.pop("scheme").lower())
+    return {**values, "db_module": module} if module else values
+
+
+def find_sql(text: str) -> str:
+    """Return the SQL statement in the text after checking it."""
+    match = _LABELLED_SQL.search(text) or _SQL_STATEMENT.search(text)
+    return _validate_sql_query(match.group(1).strip()) if match else ""
+
+
+def contains_sql(text: str) -> bool:
+    """Tell SQL from text that only uses the same words."""
+    return bool(_CLEARLY_SQL.search(text))
 
 
 def _sanitize_identifier(name: str, default_value: str) -> str:
     """Allow only safe characters in SQL identifiers to avoid injection."""
-    cleaned = re.sub(r"[^A-Za-z0-9_]+", "", name)
+    cleaned = re.sub(r"[^A-Za-z0-9_.]+", "", name)
     return cleaned or default_value
 
 
@@ -56,9 +108,9 @@ def _validate_sql_query(sql: str) -> str:
         (r"--", "SQL line comments"),
         (r"/\*.*\*/", "SQL block comments"),
         (r"UNION\s+SELECT", "UNION-based injection"),
-        (r"exec\s*\(", "Stored procedure execution"),
-        (r"xp_", "Extended stored procedures"),
-        (r"sp_", "System stored procedures"),
+        (r"\bexec\s*\(", "Stored procedure execution"),
+        (r"\bxp_", "Extended stored procedures"),
+        (r"\bsp_", "System stored procedures"),
         (r";.*shutdown", "Shutdown commands"),
     ]
 
@@ -78,83 +130,35 @@ class DatabaseKeywordGenerator(BaseKeywordGenerator):
 
     def generate_connect_keyword(self, test_data: str) -> str:
         """Generate database connection keyword."""
-        # Extract database connection parameters
-        module = self._extract_with_pattern(_MODULE_PATTERN, test_data)
-        database = self._extract_with_pattern(_DATABASE_PATTERN, test_data)
-        username = self._extract_with_pattern(_USERNAME_PATTERN, test_data)
-        password = self._extract_with_pattern(_PASSWORD_PATTERN, test_data)
-        host = self._extract_with_pattern(_HOST_PATTERN, test_data)
-
-        args = []
-        if module:
-            args.append(module)
-        if database:
-            args.append(database)
-        if username:
-            args.append(username)
-        if password:
-            args.append(password)
-        if host:
-            args.append(host)
-
-        return (
-            f"Connect To Database    {'    '.join(args)}"
-            if args
-            else "Connect To Database    sqlite3    test.db"
-        )
+        # Named, because a missing value would shift the ones after it
+        from_url = _url_values(test_data)
+        args = [
+            f"{argument}={value}"
+            for argument, labels in _CONNECTION_FIELDS
+            if (value := from_url.get(argument) or labelled_value(test_data, *labels))
+        ]
+        return "    ".join(["Connect To Database", *(args or ["db_name=${DB_NAME}"])])
 
     def generate_query_keyword(self, test_data: str) -> str:
         """Generate database query keyword."""
-        # Extract SQL query
-        sql_match = _SQL_QUERY_PATTERN.search(test_data)
-        if sql_match:
-            sql = sql_match.group(1).strip()
-            sql = _validate_sql_query(sql)  # Security validation
-            return f"Execute Sql String    {sql}"
-
-        # Try to extract just the SQL part using compiled patterns
-        for pattern in [
-            _SELECT_PATTERN,
-            _INSERT_PATTERN,
-            _UPDATE_PATTERN,
-            _DELETE_PATTERN,
-        ]:
-            sql_match = pattern.search(test_data)
-            if sql_match:
-                sql = sql_match.group(1).strip()
-                sql = _validate_sql_query(sql)  # Security validation
-                return f"Execute Sql String    {sql}"
-
-        # Execute Sql String requires at least one argument
-        return "Execute Sql String    SELECT 1"
+        return f"Execute Sql String    {find_sql(test_data) or '${SQL}'}"
 
     def generate_modify_keyword(self, test_data: str) -> str:
         """Generate database modification keyword."""
-        # Extract SQL modification statement
-        sql_match = _SQL_QUERY_PATTERN.search(test_data)
-        if sql_match:
-            sql = sql_match.group(1).strip()
-            sql = _validate_sql_query(sql)  # Security validation
-            return f"Execute Sql String    {sql}"
-        # Execute Sql String requires at least one argument
-        return "Execute Sql String    SELECT 1"
+        return self.generate_query_keyword(test_data)
 
-    def generate_row_count_keyword(self, test_data: str) -> str:
+    def generate_row_count_keyword(self, test_data: str, expected: str = "") -> str:
         """Generate database row count verification keyword."""
-        # Extract table name if present
-        table_name = self._extract_with_pattern(_TABLE_PATTERN, test_data)
-
-        # Use Query keyword for row count verification since Row Count Should Be
-        # is not a standard DatabaseLibrary keyword
-        if not table_name:
-            table_name = "users"  # Default table name
-
-        safe_table = _sanitize_identifier(table_name, "users")
-
-        # Query returns results, so we use SELECT COUNT(*) for row count
-        select_statement = f"SELECT COUNT(*) FROM {safe_table}"  # nosec B608
-
-        return f"Query    {select_statement}"
+        sql = find_sql(test_data)
+        table = labelled_value(test_data, "table", "from")
+        source = _sanitize_identifier(table.split()[0], "${TABLE}") if table else ""
+        source = source or "${TABLE}"
+        stated = labelled_value(test_data, "count", "rows?", "records?")
+        count = re.search(r"\d+", expected) or re.search(r"\d+", stated)
+        if count:
+            statement = sql or f"SELECT * FROM {source}"  # nosec B608
+            return f"Check Row Count    {statement}    ==    {count.group()}"
+        return f"Query    {sql or f'SELECT COUNT(*) FROM {source}'}"  # nosec B608
 
     def generate_step_keywords(self, step: dict[str, Any]) -> list[str]:
         """Generate Robot Framework keywords for a database-related step."""
@@ -184,8 +188,3 @@ class DatabaseKeywordGenerator(BaseKeywordGenerator):
 
         lines.append(keyword)
         return lines
-
-    def _extract_with_pattern(self, pattern: re.Pattern[str], text: str) -> str:
-        """Extract using compiled pattern from text."""
-        match = pattern.search(text)
-        return match.group(1) if match else ""

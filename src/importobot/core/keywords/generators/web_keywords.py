@@ -5,14 +5,48 @@ from typing import Any
 
 from importobot import config
 from importobot.core.keywords.base_generator import BaseKeywordGenerator
+from importobot.core.keywords.step_values import (
+    labelled_value,
+    plain_value,
+    quoted_value,
+    step_value,
+)
 from importobot.core.keywords_registry import RobotFrameworkKeywordRegistry
 from importobot.core.pattern_matcher import LibraryDetector, RobotFrameworkLibrary
 from importobot.utils.step_processing import extract_step_information
 
 # Compiled regex patterns for performance optimization
 _URL_PATTERN = re.compile(r"https?://[^\s,]+")
-_VALUE_PATTERN = re.compile(r"value:\s*([^,\s]+)")
-_QUOTED_PATTERN = re.compile(r'"([^"]*)"')
+_DOMAIN = re.compile(
+    r"(?:localhost|(?:[\w-]+\.)+[a-z]{2,}|\d+(?:\.\d+){3})(?::\d+)?(?:[/?#]\S*)?",
+    re.IGNORECASE,
+)
+_CLICK_TARGET = re.compile(
+    r"\b(?:click|press|tap)\s+(?:on\s+)?(?:the\s+|an?\s+)?(?P<name>.*?)\s*"
+    r"\b(?P<kind>button|link)\b",
+    re.IGNORECASE,
+)
+_LOCATOR = re.compile(
+    r"\b(?:(?P<strategy>xpath|css):\s*(?P<path>.+)"
+    r"|(?:locator|id):\s*(?P<name>[^,\s]+))",
+    re.IGNORECASE,
+)
+# Labels of the text a step expects on the page
+_TEXT_LABELS = ("text", "message", "content", "title", "expected", "verify")
+
+
+def _find_url(text: str) -> str:
+    """Return the address in the text, or an empty string."""
+    match = _URL_PATTERN.search(text)
+    if match:
+        return match.group()
+    address = step_value(text, "url", "address", "link", "site", "page")
+    if address.startswith("/"):
+        return f"{config.TEST_SERVER_URL}{address.split()[0]}"
+    if _DOMAIN.fullmatch(address):
+        scheme = "http" if address.startswith("localhost") else "https"
+        return f"{scheme}://{address}"
+    return ""
 
 
 class WebKeywordGenerator(BaseKeywordGenerator):
@@ -43,8 +77,7 @@ class WebKeywordGenerator(BaseKeywordGenerator):
             _, keyword_name = RobotFrameworkKeywordRegistry.get_intent_keyword(
                 "web_open"
             )
-            url_match = _URL_PATTERN.search(test_data)
-            url = url_match.group(0) if url_match else config.TEST_LOGIN_URL
+            url = _find_url(test_data) or config.TEST_LOGIN_URL
             # Add Chrome options to prevent session conflicts in CI/testing environments
             chrome_options = "; ".join(
                 f"add_argument('{option}')" for option in config.CHROME_OPTIONS
@@ -53,11 +86,7 @@ class WebKeywordGenerator(BaseKeywordGenerator):
 
     def generate_url_keyword(self, test_data: str) -> str:
         """Generate URL navigation keyword."""
-        url_match = _URL_PATTERN.search(test_data)
-        if url_match:
-            return f"Go To    {url_match.group(0)}"
-        # Go To requires a URL
-        return "Go To    ${URL}"
+        return f"Go To    {_find_url(test_data) or '${URL}'}"
 
     def generate_navigation_keyword(self, test_data: str) -> str:
         """Generate URL navigation keyword (alias for generate_url_keyword)."""
@@ -89,13 +118,10 @@ class WebKeywordGenerator(BaseKeywordGenerator):
             # Default to no prefix (let Robot Framework resolve)
             prefix = ""
 
-        value = self._extract_value_from_data(test_data)
+        labels = (field_type, r"e-?mail", r"user ?name", "user", "login", "value")
+        value = step_value(test_data, *labels) or f"${{{field_type.upper()}}}"
         keyword_name = f"{prefix}.Input Text" if prefix else "Input Text"
-        return (
-            f"{keyword_name}    id={field_type}    {value}"
-            if value
-            else f"{keyword_name}    id={field_type}    test_value"
-        )
+        return f"{keyword_name}    id={field_type}    {value}"
 
     def generate_password_keyword(self, test_data: str) -> str:
         """Generate password input keyword with intelligent library selection."""
@@ -121,58 +147,49 @@ class WebKeywordGenerator(BaseKeywordGenerator):
             # Default to no prefix (let Robot Framework resolve)
             prefix = ""
 
-        value = self._extract_value_from_data(test_data)
+        value = step_value(test_data, "password", "pass", "value") or "${PASSWORD}"
         keyword_name = f"{prefix}.Input Password" if prefix else "Input Password"
-        return (
-            f"{keyword_name}    id=password    {value}"
-            if value
-            else f"{keyword_name}    id=password    test_password"
-        )
+        return f"{keyword_name}    id=password    {value}"
 
     def generate_click_keyword(self, description: str, test_data: str = "") -> str:
         """Generate click keyword."""
-        desc_lower = description.lower()
-        f"{description} {test_data}".lower()
-
-        # Extract locator from test_data if available
-        locator_match = re.search(r"(?:locator|id|xpath|css):\s*([^,\s]+)", test_data)
+        locator_match = _LOCATOR.search(test_data)
         if locator_match:
-            locator = locator_match.group(1)
-            # When we have a specific locator, prefer Click Element for flexibility
+            strategy, path, name = locator_match.group("strategy", "path", "name")
+            locator = f"{strategy.lower()}:{path.strip()}" if strategy else name
             return f"Click Element    {locator}"
 
+        desc_lower = description.lower()
         if "submit" in desc_lower:
             if any(term in desc_lower for term in ["button", "form", "login"]):
                 return "Click Button    id=submit_button"
             return "Click Element    id=submit_button"
-
-        # If no locator is found, use original logic
         if "login" in desc_lower and "button" in desc_lower:
             return "Click Button    id=login_button"
-        if "button" in desc_lower:
-            return "Click Button    id=submit_button"
-        return "Click Element    id=clickable_element"
+
+        # Selenium finds buttons and links by the text a user sees
+        target = _CLICK_TARGET.search(description)
+        name = (
+            quoted_value(description)
+            or (target.group("name") if target else "")
+            or plain_value(test_data)
+        )
+        if target:
+            kind = target.group("kind").title()
+            return f"Click {kind}    {name or '${LOCATOR}'}"
+        return "Click Element    ${LOCATOR}"
 
     def _extract_verification_text(self, test_data: str, expected: str) -> str:
-        """Extract text to verify from test_data or expected result.
+        """Return the text a step expects to see.
 
-        This is a helper method used by verification keyword generators to extract
-        the actual text that needs to be verified from various input formats.
-
-        Args:
-            test_data: Test data string which may contain the text to verify
-            expected: Expected result string as fallback
-
-        Returns:
-            The extracted text to verify, or "expected content" as default
+        The expected result comes first: the data is usually input for the step.
         """
-        if ":" in test_data:
-            return test_data.split(":", 1)[1].strip()
-        if expected:
-            return expected
-        # Try to extract from common patterns
-        value_match = re.search(r"(?:text|message)[:\s=]+([^,\s]+)", test_data)
-        return value_match.group(1) if value_match else "expected content"
+        return (
+            labelled_value(test_data, *_TEXT_LABELS)
+            or expected.strip()
+            or step_value(test_data)
+            or "${EXPECTED_TEXT}"
+        )
 
     def generate_library_aware_page_verification_keyword(
         self, test_data: str, expected: str, library_context: set[Any]
@@ -195,6 +212,20 @@ class WebKeywordGenerator(BaseKeywordGenerator):
             - Default to SeleniumLibrary if no proper match can be determined
         """
         text_to_verify = self._extract_verification_text(test_data, expected)
+        container = labelled_value(test_data, "container")
+        if container:
+            return f"Should Contain    {container}    {text_to_verify}"
+
+        element = labelled_value(test_data, "element", "locator")
+        if element:
+            named_text = labelled_value(test_data, *_TEXT_LABELS[:-1]) or expected
+            if RobotFrameworkLibrary.APPIUM_LIBRARY in library_context:
+                library, contains = "AppiumLibrary", "Element Should Contain Text"
+            else:
+                library, contains = "SeleniumLibrary", "Element Should Contain"
+            if named_text:
+                return f"{library}.{contains}    {element}    {named_text.strip()}"
+            return f"{library}.Element Should Be Visible    {element}"
 
         # Use library context to determine verification method
         if RobotFrameworkLibrary.APPIUM_LIBRARY in library_context:
@@ -232,17 +263,3 @@ class WebKeywordGenerator(BaseKeywordGenerator):
 
         lines.append(keyword)
         return lines
-
-    def _extract_value_from_data(self, test_data: str) -> str:
-        """Extract value from test data string."""
-        # Look for common value patterns
-        value_match = _VALUE_PATTERN.search(test_data)
-        if value_match:
-            return value_match.group(1)
-
-        # Look for quoted strings
-        quote_match = _QUOTED_PATTERN.search(test_data)
-        if quote_match:
-            return quote_match.group(1)
-
-        return ""

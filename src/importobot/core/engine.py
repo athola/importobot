@@ -9,6 +9,10 @@ from importobot.core.field_definitions import (
 )
 from importobot.core.interfaces import ConversionEngine
 from importobot.core.keyword_generator import GenericKeywordGenerator
+from importobot.core.keyword_imports import (
+    qualify_shared_keywords,
+    required_libraries,
+)
 from importobot.core.parsers import GenericTestFileParser
 from importobot.core.pattern_matcher import LibraryDetector
 from importobot.core.source_formats import normalize_export
@@ -17,7 +21,7 @@ from importobot.utils.logging import get_logger
 from importobot.utils.validation import (
     convert_parameters_to_robot_variables,
     escape_evaluated_variables,
-    sanitize_robot_string,
+    to_robot_argument,
 )
 
 logger = get_logger()
@@ -78,7 +82,7 @@ class GenericConversionEngine(ConversionEngine):
         # Tags section
         tags = self._extract_all_tags(json_data)
         if tags:
-            sanitized_tags = [sanitize_robot_string(tag) for tag in tags]
+            sanitized_tags = [to_robot_argument(tag) for tag in tags]
             output_lines.append(f"Force Tags    {'    '.join(sanitized_tags)}")
 
         # Generate test cases
@@ -121,7 +125,11 @@ class GenericConversionEngine(ConversionEngine):
         )
 
         # Combine all detected libraries
-        all_libraries = detected_libraries.union(additional_libraries)
+        all_libraries = detected_libraries.union(
+            additional_libraries,
+            required_libraries(test_cases_content, detected_libraries),
+        )
+        test_cases_content = qualify_shared_keywords(test_cases_content, all_libraries)
 
         # Libraries - convert enum values to strings for Robot Framework
         output_lines.extend(
@@ -145,11 +153,11 @@ class GenericConversionEngine(ConversionEngine):
         """Extract documentation from common fields."""
         field_name, value = TEST_DESCRIPTION_FIELDS.find_first(data)
         if field_name and value:
-            return f"Documentation    {sanitize_robot_string(value)}"
+            return f"Documentation    {to_robot_argument(value)}"
 
         # Check summary field as well
         if data.get("summary"):
-            return f"Documentation    {sanitize_robot_string(data['summary'])}"
+            return f"Documentation    {to_robot_argument(data['summary'])}"
 
         # Default to first test case when working with synthetic wrappers
         test_cases = data.get("testCases")
@@ -158,10 +166,10 @@ class GenericConversionEngine(ConversionEngine):
             if isinstance(first_case, dict):
                 field_name, value = TEST_DESCRIPTION_FIELDS.find_first(first_case)
                 if field_name and value:
-                    return f"Documentation    {sanitize_robot_string(value)}"
+                    return f"Documentation    {to_robot_argument(value)}"
                 if first_case.get("summary"):
                     summary = first_case["summary"]
-                    return f"Documentation    {sanitize_robot_string(summary)}"
+                    return f"Documentation    {to_robot_argument(summary)}"
 
         # Default documentation when none found
         return "Documentation    Converted test case"

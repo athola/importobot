@@ -10,6 +10,7 @@ from importobot.core.keywords.generators.api_keywords import APIKeywordGenerator
 from importobot.core.keywords.generators.builtin_keywords import BuiltInKeywordGenerator
 from importobot.core.keywords.generators.database_keywords import (
     DatabaseKeywordGenerator,
+    contains_sql,
 )
 from importobot.core.keywords.generators.file_keywords import FileKeywordGenerator
 from importobot.core.keywords.generators.operating_system_keywords import (
@@ -17,6 +18,7 @@ from importobot.core.keywords.generators.operating_system_keywords import (
 )
 from importobot.core.keywords.generators.ssh_keywords import SSHKeywordGenerator
 from importobot.core.keywords.generators.web_keywords import WebKeywordGenerator
+from importobot.core.keywords.step_values import labelled_value, plain_value
 from importobot.core.keywords_registry import IntentRecognitionEngine
 from importobot.core.multi_command_parser import MultiCommandParser
 from importobot.core.parsers import GenericTestFileParser
@@ -35,10 +37,46 @@ from importobot.utils.step_processing import (
     extract_step_information,
 )
 from importobot.utils.validation import (
-    mark_line_breaks,
+    mark_imported_text,
     split_keywords,
     to_single_line,
 )
+
+_PAGE_CHECKS = frozenset(
+    {
+        IntentType.VERIFY_CONTENT,
+        IntentType.CONTENT_VERIFICATION,
+        IntentType.ELEMENT_VERIFICATION,
+    }
+)
+_SSH_INTENTS = frozenset(
+    intent for intent in IntentType if intent.name.startswith("SSH_")
+)
+_FILE_INTENTS = frozenset(
+    intent for intent in IntentType if intent.name.startswith("FILE_")
+)
+# Keywords OperatingSystem has as well, for local files
+_LOCAL_AND_REMOTE = re.compile(
+    r"^(?=(?:(?:File|Directory) Should (?:Not )?Exist|Get File|List Directory)\b)",
+    re.MULTILINE,
+)
+
+_VERIFY_FIRST = re.compile(r"\bverify.*\b(?:log|record)\b")
+_LOG_AND_VERIFY = re.compile(
+    r"\b(?:log|record)\b.*(?:\band\b|\bthen\b|&).*\b(?:verify|check|assert)"
+    r"|\bverify.*(?:\band\b|\bthen\b|&).*\b(?:log|record)\b"
+)
+_CONVERT_AND_VERIFY = re.compile(
+    r"\b(?:convert|transform).*(?:\band\b|\bthen\b|&).*\b(?:validate|verify|check)"
+    r"|\bvalidate.*(?:\band\b|\bthen\b|&).*\b(?:convert|transform)"
+)
+_LENGTH = re.compile(r"\b(?:check|verify|get)\b.*\blength\b")
+_COUNT = re.compile(r"\bcount\b.*\b(?:items|elements)\b")
+
+
+def _name_ssh_library(keywords: str) -> str:
+    """Name SSHLibrary where the keyword could also mean a local file."""
+    return _LOCAL_AND_REMOTE.sub("SSHLibrary.", keywords)
 
 
 class GenericKeywordGenerator(BaseKeywordGenerator):
@@ -108,12 +146,13 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
             lines.append(f"{indent}# Expected Result: {to_single_line(expected)}")
 
         description, test_data, expected = (
-            mark_line_breaks(text) for text in (description, test_data, expected)
+            mark_imported_text(text) for text in (description, test_data, expected)
         )
 
         # Check if test_data contains multiple fields that should generate multiple
         # commands (prioritize MultiCommandParser for structured data)
         parsed_data = self.multi_command_parser.parse_test_data(test_data)
+        keyword_lines: list[str] = []
         if len(
             parsed_data
         ) > 1 and self.multi_command_parser.should_generate_multiple_commands(
@@ -123,6 +162,8 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
             keyword_lines = self.multi_command_parser.generate_multiple_robot_keywords(
                 description, parsed_data, expected
             )
+        # The data may lack what those commands need; treat it as any other step then
+        if keyword_lines:
             lines.extend(
                 f"    {line}"
                 for keyword_line in keyword_lines
@@ -135,8 +176,13 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
 
             if intent == IntentType.CREDENTIAL_INPUT:
                 # Generate multiple keywords for credential composite intent
-                keyword_lines = self._generate_credential_input_keywords()
-                lines.extend([f"    {line}" for line in keyword_lines])
+                lines.extend(
+                    f"    {line}"
+                    for keyword_line in self._generate_credential_input_keywords(
+                        test_data
+                    )
+                    for line in split_keywords(keyword_line)
+                )
             else:
                 keyword_line = self._determine_robot_keyword(
                     description, test_data, expected
@@ -167,12 +213,15 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
         combined = f"{description} {test_data}".lower()
         intent = IntentRecognitionEngine.recognize_intent(combined)
 
-        # Check for ambiguous cases and provide suggestions
-        ambiguous_keywords = self._detect_ambiguous_cases(
+        combined_keywords = self._generate_combined_keywords(
             description, test_data, expected
         )
-        if ambiguous_keywords:
-            return self._format_suggestions(ambiguous_keywords)
+        if combined_keywords:
+            return combined_keywords
+
+        # Data with SQL in it is a query, however the step describes the check
+        if intent in _PAGE_CHECKS and contains_sql(test_data):
+            return self.database_generator.generate_query_keyword(test_data)
 
         # Delegate to specialized generators (using IntentType enums)
         web = self.web_generator
@@ -225,17 +274,17 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
                 lambda: database.generate_modify_keyword(test_data)
             ),
             IntentType.DATABASE_ROW_COUNT: (
-                lambda: database.generate_row_count_keyword(test_data)
+                lambda: database.generate_row_count_keyword(test_data, expected)
             ),
             # API operations
             IntentType.API_REQUEST: (
-                lambda: api_generator.generate_request_keyword(test_data)
+                lambda: api_generator.generate_request_keyword(test_data, description)
             ),
             IntentType.API_SESSION: (
                 lambda: api_generator.generate_session_keyword(test_data)
             ),
             IntentType.API_RESPONSE: (
-                lambda: api_generator.generate_response_keyword(test_data)
+                lambda: api_generator.generate_response_keyword(test_data, expected)
             ),
             # File operations (check for SSH context first)
             IntentType.FILE_EXISTS: lambda: self._handle_file_verification(
@@ -395,7 +444,12 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
 
         # Execute handler if intent is recognized
         if intent in intent_handlers:
-            return intent_handlers[intent]()
+            keywords = intent_handlers[intent]()
+            if intent in _SSH_INTENTS or (
+                intent in _FILE_INTENTS and self._is_ssh_context(description, test_data)
+            ):
+                return _name_ssh_library(keywords)
+            return keywords
 
         # Check if this is SSH context but unrecognized operation
         if self._is_ssh_context(description, test_data):
@@ -451,7 +505,7 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
             return self.ssh_generator.generate_file_transfer_keyword(
                 test_data, "upload"
             )
-        return self.file_generator.generate_transfer_keyword(test_data)
+        return self.file_generator.generate_transfer_keyword(test_data, description)
 
     def _handle_file_verification(self, description: str, test_data: str) -> str:
         """Handle file verification operations."""
@@ -545,106 +599,69 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
             )
         return self.ssh_generator.generate_configuration_keyword(test_data, "client")
 
-    def _generate_credential_input_keywords(self) -> list[str]:
-        """Generate multiple keywords for credential composite intent.
+    def _generate_credential_input_keywords(self, test_data: str = "") -> list[str]:
+        """Generate the keywords that enter a user name and a password.
 
-        When user says 'Enter credentials' without explicit testData,
-        intelligently decompose into username and password input steps
-        using Robot Framework variables for better test maintainability.
-
-        Returns:
-            List of Robot Framework keywords for credential input
+        Values the step does not give become variables for the author to define.
         """
-        # For credentials, default to SeleniumLibrary unless mobile context is detected
+        username = labelled_value(test_data, r"user ?name", "user", r"e-?mail")
+        password = labelled_value(test_data, "password", "pass")
+        pair = re.split(r"\s*[/,|]\s*|\s+", plain_value(test_data))
+        if len(pair) == 2:
+            username, password = pair
+
         prefix = LibraryDetector.get_keyword_prefix_for_library(
             RobotFrameworkLibrary.SELENIUM_LIBRARY
         )
-
+        prefix = f"{prefix}." if prefix else ""
         return [
-            (
-                f"{prefix}.Input Text    id=username    ${{USERNAME}}"
-                if prefix
-                else "Input Text    id=username    ${{USERNAME}}"
-            ),
-            (
-                f"{prefix}.Input Password    id=password    ${{PASSWORD}}"
-                if prefix
-                else "Input Password    id=password    ${{PASSWORD}}"
-            ),
+            f"{prefix}Input Text    id=username    {username or '${USERNAME}'}",
+            f"{prefix}Input Password    id=password    {password or '${PASSWORD}'}",
         ]
 
-    def _detect_ambiguous_cases(
+    def _generate_combined_keywords(
         self, description: str, test_data: str, expected: str
-    ) -> list[str]:
-        """Detect cases where multiple keywords could be appropriate.
+    ) -> str:
+        """Generate keywords for steps that do something and check it.
 
-        Analyze the provided description and test data to identify cases where
-        multiple Robot Framework keywords could be appropriate and return suggestions.
+        Returns an empty string for any other step.
         """
-        # expected parameter is kept for interface consistency
-        # but not used in this implementation
-        _ = expected  # Mark as intentionally unused
-        ambiguous_suggestions = []
-        combined = f"{description} {test_data}".lower()
-
-        # Define ambiguous patterns and their potential keywords
-        ambiguous_patterns = {
-            # Cases where both logging and verification could apply
-            r"\b(?:log|record).*(?:and|then|&).*(?:verify|check|assert)": [
-                "Log    ${message}",
-                self._get_library_aware_verification("${container}    ${item}"),
-            ],
-            r"\bverify.*(?:and|then|&).*(?:log|record)": [
-                self._get_library_aware_verification("${container}    ${item}"),
-                "Log    ${message}",
-            ],
-            # Cases where conversion and validation could apply
-            r"\b(?:convert|transform).*(?:and|then|&).*(?:validate|verify|check)": [
-                "Convert To Integer    ${value}",
-                "Should Be Equal    ${actual}    ${expected}",
-            ],
-            r"\bvalidate.*(?:and|then|&).*(?:convert|transform)": [
-                "Should Be Equal    ${actual}    ${expected}",
-                "Convert To Integer    ${value}",
-            ],
-            # Cases where length operations could be either get or assert
-            r"\b(?:check|verify|get).*length": [
-                "Get Length    ${container}",
-                "Length Should Be    ${container}    ${expected_length}",
-            ],
-            # Cases involving counts that could be get or assert operations
-            r"\b(?:count|get.*count).*(?:items|elements)": [
-                "Get Count    ${container}    ${item}",
-                "Should Contain X Times    ${container}    ${item}    ${count}",
-            ],
-        }
-
-        for pattern, suggestions in ambiguous_patterns.items():
-            if re.search(pattern, combined):
-                ambiguous_suggestions.extend(suggestions)
-
-        # Remove duplicates while preserving order
-        seen = set()
-        unique_suggestions = []
-        for suggestion in ambiguous_suggestions:
-            if suggestion not in seen:
-                seen.add(suggestion)
-                unique_suggestions.append(suggestion)
-
-        return unique_suggestions
-
-    def _format_suggestions(self, suggestions: list[str]) -> str:
-        """Format multiple keyword suggestions with comments."""
-        if not suggestions:
-            return "No Operation"
-
-        if len(suggestions) == 1:
-            return suggestions[0]
-
-        # Return the first suggestion with a comment about alternatives
-        primary = suggestions[0]
-        alternatives = ", ".join(suggestions[1:])
-        return f"{primary}    # Alternative keywords: {alternatives}"
+        text = f"{description} {test_data}".lower()
+        builtin = self.builtin_generator
+        if _LOG_AND_VERIFY.search(text):
+            check = self.web_generator.generate_library_aware_page_verification_keyword(
+                test_data, expected, self.library_context
+            )
+            keywords = [builtin.generate_log_keyword(test_data), check]
+            if _VERIFY_FIRST.search(text):
+                keywords.reverse()
+            return "\n".join(keywords)
+        if _CONVERT_AND_VERIFY.search(text):
+            converted = builtin.generate_convert_to_integer_keyword(test_data)
+            return (
+                f"${{converted}}=    {converted}\n"
+                "Should Be Equal As Strings    ${converted}    "
+                f"{expected.strip() or '${EXPECTED}'}"
+            )
+        if _LENGTH.search(text):
+            if re.search(r"\d", expected):
+                return builtin.generate_length_should_be_keyword(test_data, expected)
+            return builtin.generate_get_length_keyword(test_data)
+        if _COUNT.search(text):
+            container = (
+                labelled_value(test_data, "container", "list", "string")
+                or plain_value(test_data)
+                or "${CONTAINER}"
+            )
+            item = labelled_value(test_data, "item", "element") or "${ITEM}"
+            number = re.search(r"\d+", expected)
+            if number:
+                return (
+                    f"Should Contain X Times    {container}    {item}    "
+                    f"{number.group()}"
+                )
+            return f"Get Count    {container}    {item}"
+        return ""
 
     def _generate_security_warnings(self, test_data: str) -> list[str]:
         """Generate security warnings for sensitive data in test data."""

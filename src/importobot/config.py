@@ -93,8 +93,6 @@ CHROME_OPTIONS = [
     "--disable-dev-shm-usage",
     "--disable-gpu",
     "--headless",
-    "--disable-web-security",
-    "--allow-running-insecure-content",
 ]
 
 # Cache cleanup defaults (seconds). These can be overridden by importing them

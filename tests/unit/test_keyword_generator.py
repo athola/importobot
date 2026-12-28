@@ -473,7 +473,7 @@ class TestFileOperationHandling:
 
         assert result == "Copy File"
         mock_file_generator.generate_transfer_keyword.assert_called_once_with(
-            "local file data"
+            "local file data", "copy local file"
         )
 
     @patch("importobot.core.keyword_generator.SSHKeywordGenerator")

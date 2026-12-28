@@ -15,8 +15,8 @@ from importobot.utils.step_processing import (
     format_step_comments,
 )
 from importobot.utils.validation import (
-    sanitize_robot_string,
     sanitize_test_name,
+    to_robot_argument,
     to_single_line,
 )
 
@@ -169,7 +169,7 @@ class BaseKeywordGenerator(KeywordGenerator, ABC):
         # Generate Robot Framework documentation line
         if doc_parts:
             full_doc = " | ".join(doc_parts)
-            lines.append(f"    [Documentation]    {sanitize_robot_string(full_doc)}")
+            lines.append(f"    [Documentation]    {to_robot_argument(full_doc)}")
 
         return lines
 

@@ -13,8 +13,9 @@ from importobot.utils.step_processing import (
 )
 from importobot.utils.validation import (
     format_robot_framework_arguments,
-    mark_line_breaks,
+    mark_imported_text,
     split_keywords,
+    unmark_imported_text,
 )
 
 # An opening brace with its sigil, and the name when it is a plain {NAME}.
@@ -53,7 +54,7 @@ def _escape_for_robot(value: str) -> str:
 
     Plain ``${NAME}`` references to the author's own variables still work.
     """
-    value = value.replace("\\", "\\\\")
+    value = unmark_imported_text(value).replace("\\", "\\\\")
     value = _BRACE.sub(_escape_brace, value)
     # Two or more spaces, or any other whitespace, could start a new argument.
     value = re.sub(r"[^\S ]", lambda m: f"\\u{ord(m.group()):04x}", value)
@@ -381,7 +382,7 @@ class SSHKeywordGenerator(BaseKeywordGenerator):
 
         # Extract step information for keyword generation
         description, test_data, _ = extract_step_information(step)
-        test_data = mark_line_breaks(test_data)
+        test_data = mark_imported_text(test_data)
 
         # Generate Robot keyword based on step content
         combined = f"{description} {test_data}".lower()

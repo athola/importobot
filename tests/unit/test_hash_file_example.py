@@ -375,12 +375,11 @@ class TestHashFileExample:
 
         robot_output = JsonToRobotConverter().convert_json_data(improved_case)
         assert (
-            "Run Process    sha256sum    /tmp/source.txt    stdout=${hash_source}"
+            "${hash_source}=    Run Process    sha256sum    /tmp/source.txt"
             in robot_output
         )
         expected_cmd = (
-            "Run Process    sha256sum    /tmp/deploy/target.txt    "
-            "stdout=${hash_target}"
+            "${hash_target}=    Run Process    sha256sum    /tmp/deploy/target.txt"
         )
         assert expected_cmd in robot_output
 

@@ -8,9 +8,12 @@ from importobot.core.constants import ROBOT_FRAMEWORK_ARGUMENT_SEPARATOR
 
 # Robot Framework reads a suite with str.splitlines(), so each of these ends a line.
 _LINE_BREAK = re.compile(r"\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]")
-# Follows every line break that came from imported text. Regexes and strip() treat
-# it as whitespace, so parsing is unaffected.
+# Marks whitespace that came from imported text and would otherwise read as Robot
+# Framework syntax. Regexes and strip() treat it as whitespace, so parsing is
+# unaffected.
 _IMPORTED = "\x1f"
+# Stands for a hash in imported text, which starts a comment after a separator.
+IMPORTED_HASH = "\ue000"
 
 
 # Robot Framework evaluates ${{...}} and ${NAME.method()} as Python. Names, numbers
@@ -39,19 +42,39 @@ def escape_line_breaks(text: str) -> str:
     return _LINE_BREAK.sub(escape, text)
 
 
-def mark_line_breaks(text: str) -> str:
-    """Mark line breaks in imported text so split_keywords can recognise them."""
-    return re.sub(r"\r\n?|\n", f"\n{_IMPORTED}", text.strip())
+def mark_imported_text(text: str) -> str:
+    """Mark the parts of imported text that split_keywords must escape.
+
+    These are line breaks, tabs, repeated spaces and hashes. Generators can then
+    copy the text into a keyword without knowing about Robot Framework syntax.
+    """
+    text = re.sub(r"\r\n?|\n", f"\n{_IMPORTED}", text.strip())
+    text = re.sub(r"(?<=[^\S\n]) |\t", lambda match: _IMPORTED + match.group(), text)
+    return text.replace("#", IMPORTED_HASH)
+
+
+def unmark_imported_text(text: str) -> str:
+    """Undo mark_imported_text."""
+    return text.replace(_IMPORTED, "").replace(IMPORTED_HASH, "#")
 
 
 def split_keywords(keywords: str) -> list[str]:
     """Split generated keywords into lines, one per keyword.
 
-    Only line breaks written by a generator separate keywords. Those marked by
-    mark_line_breaks belong to a value and are escaped instead.
+    Only syntax written by a generator has an effect. What mark_imported_text
+    marked belongs to a value and is escaped instead.
     """
-    text = keywords.replace(f"\n{_IMPORTED}", "\\n").replace(_IMPORTED, " ")
+    text = keywords.replace(f"\n{_IMPORTED}", "\\n")
+    text = text.replace(f"{_IMPORTED} ", "\\ ").replace(f"{_IMPORTED}\t", "\\t")
+    text = text.replace(_IMPORTED, " ")
+    text = re.sub(rf"(^|\s\s){IMPORTED_HASH}", r"\1\\#", text)
+    text = text.replace(IMPORTED_HASH, "#")
     return [escape_line_breaks(line) for line in text.split("\n")]
+
+
+def to_robot_argument(text: Any) -> str:
+    """Return text as one argument, whatever spaces or hashes it contains."""
+    return split_keywords(mark_imported_text(sanitize_robot_string(text)))[0]
 
 
 def sanitize_test_name(text: Any) -> str:

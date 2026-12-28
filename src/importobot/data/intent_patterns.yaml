@@ -54,7 +54,7 @@ patterns:
     priority: 8
 
   - intent: DATABASE_EXECUTE
-    pattern: '\b(?:execute|run).*(?:sql|query)\b'
+    pattern: '\b(?:execute|run).*\b(?:sql|query)\b'
     priority: 7
 
   - intent: DATABASE_DISCONNECT
@@ -264,7 +264,7 @@ patterns:
 
   # API operations
   - intent: API_REQUEST
-    pattern: '\b(?:make|send|perform).*(?:get|post|put|delete).*(?:request|api)\b'
+    pattern: '\b(?:make|send|perform).*(?:get|post|put|patch|delete|head|options).*(?:request|api)\b'
     priority: 5
 
   - intent: API_SESSION

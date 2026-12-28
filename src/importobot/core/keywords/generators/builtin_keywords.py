@@ -4,6 +4,7 @@ import re
 from typing import Any
 
 from importobot.core.keywords.base_generator import BaseKeywordGenerator
+from importobot.core.keywords.step_values import labelled_value
 from importobot.core.pattern_matcher import LibraryDetector, RobotFrameworkLibrary
 from importobot.utils.step_comments import generate_step_comments
 from importobot.utils.step_processing import extract_step_information
@@ -43,7 +44,7 @@ class ConversionKeywordsMixin:
     def generate_convert_to_number_keyword(self, test_data: str) -> str:
         """Generate Convert To Number keyword."""
         # Check if test_data is malformed
-        if test_data.startswith("test_data_for_") and "# builtin" in test_data:
+        if test_data.startswith("test_data_for_"):
             return (
                 "# Convert To Number requires structured test data. "
                 "Example: value: 123 or item: ${variable}"
@@ -83,11 +84,13 @@ class VariableKeywordsMixin:
 
     def generate_log_keyword(self, test_data: str) -> str:
         """Generate Log keyword."""
-        message = self._extract_pattern(test_data, r"(?:message|text)[:\s=]+(.+)")
-        level = self._extract_pattern(test_data, r"(?:level)[:\s=]+([^,\s]+)")
-
-        if not message:
-            message = "Test message"
+        message = (
+            labelled_value(test_data, "message", "text")
+            or labelled_value(test_data, "value")
+            or test_data.strip()
+            or "${MESSAGE}"
+        )
+        level = self._extract_pattern(test_data, r"\blevel\s*[:=]\s*([^,\s]+)")
 
         if level and level.upper() in ["TRACE", "DEBUG", "INFO", "WARN", "ERROR"]:
             return f"Log    {message}    {level.upper()}"
@@ -101,18 +104,12 @@ class VariableKeywordsMixin:
         value = self._extract_pattern(test_data, r"(?:value|val)[:\s=]+(.+)")
         scope = self._extract_pattern(test_data, r"(?:scope)[:\s=]+([^,\s]+)")
 
-        if not name:
-            name = "${variable_name}"
-        if not value:
-            value = "default_value"
-
+        name = _unresolved_name(name or "variable_name")
+        value = value or "${VALUE}"
         if scope and scope.lower() in ["global", "suite", "test", "local"]:
-            keyword_name = f"Set {scope.title()} Variable"
-            name = _unresolved_name(name)
-        else:
-            keyword_name = "Set Variable"
-
-        return f"{keyword_name}    {name}    {value}"
+            return f"Set {scope.title()} Variable    {name}    {value}"
+        # Set Variable only returns the value; the assignment is what stores it
+        return f"{name[0]}{{{name[1:]}}}=    Set Variable    {value}"
 
     def generate_get_variable_keyword(self, test_data: str) -> str:
         """Generate Get Variable Value keyword."""
@@ -152,7 +149,8 @@ class AssertionKeywordsMixin:
             or test_data.strip()
             or "${ITEM}"
         )
-        length = expected.strip() or "${LENGTH}"
+        number = re.search(r"\d+", expected)
+        length = number.group() if number else expected.strip() or "${LENGTH}"
         return f"Length Should Be    {item}    {length}"
 
     def generate_should_start_with_keyword(self, test_data: str, expected: str) -> str:
@@ -403,7 +401,7 @@ class BuiltInKeywordGenerator(
 
         # Check if test_data looks like placeholder text
         # (e.g., "test_data_for_convert_to_number # builtin")
-        if test_data.startswith("test_data_for_") and "# builtin" in test_data:
+        if test_data.startswith("test_data_for_"):
             return False
 
         # Check for basic structure based on description

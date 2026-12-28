@@ -1,88 +1,51 @@
 """File operation keyword generation for Robot Framework."""
 
 import json
-import os
 import re
 from typing import Any
 
 from importobot.core.keywords.base_generator import BaseKeywordGenerator
+from importobot.core.keywords.step_values import find_path
 from importobot.utils.pattern_extraction import extract_pattern
 from importobot.utils.step_processing import extract_step_information
-from importobot.utils.validation import format_robot_framework_arguments
 
-_SAFE_FILE_ROOT = os.path.join(os.path.expanduser("~"), "importobot", "files")
-
-
-def _safe_file_path(name: str) -> str:
-    """Return a predictable default path outside world-writable temp locations."""
-    cleaned = name.lstrip("/\\")
-    return os.path.join(_SAFE_FILE_ROOT, cleaned) if cleaned else _SAFE_FILE_ROOT
+_RM_COMMAND = re.compile(r"(?:^|(?<=[\s:]))rm\s+(.+)", re.DOTALL)
 
 
 class FileKeywordGenerator(BaseKeywordGenerator):
     """Generate file operation-related Robot Framework keywords."""
 
-    def generate_transfer_keyword(self, test_data: str) -> str:
+    def generate_transfer_keyword(self, test_data: str, description: str = "") -> str:
         """Generate file transfer keyword."""
         # First try to parse scp command format: scp user@host:/remote/path local_path
         scp_match = re.search(r"scp\s+\w+@[^:]+:([^\s]+)\s+([^\s]+)", test_data)
         if scp_match:
-            remote_path = scp_match.group(1)
-            local_path = scp_match.group(2)
-            return format_robot_framework_arguments("Get File", remote_path, local_path)
+            return "    ".join(["SSHLibrary.Get File", *scp_match.groups()])
 
-        # Default to structured format
+        for verb in ("copy", "move"):
+            if re.search(rf"\b{verb}", description, re.IGNORECASE):
+                return self._extract_copy_move_arguments(
+                    f"{verb.title()} File", description, test_data
+                )
+
         remote = extract_pattern(test_data, r"Remote File Path:\s*([^,\s]+)")
         local = extract_pattern(test_data, r"Local Destination Path:\s*([^,\s]+)")
-
-        args = []
-        if remote:
-            args.append(remote)
-        if local:
-            args.append(local)
-
-        # Get File requires at least a remote path
-        if args:
-            return format_robot_framework_arguments("Get File", *args)
-        return (
-            "Get File    "
-            f"{_safe_file_path('remote.txt')}    {_safe_file_path('local.txt')}"
-        )
+        if remote or local:
+            paths = (remote or "${REMOTE_FILE}", local or "${LOCAL_FILE}")
+            return "    ".join(["SSHLibrary.Get File", *paths])
+        return f"Get File    {find_path(test_data) or '${FILE_PATH}'}"
 
     def generate_exists_keyword(self, test_data: str) -> str:
         """Generate file exists verification keyword."""
-        # Look for explicit file paths
-        path = extract_pattern(test_data, r"/[^\s,]+|[a-zA-Z]:\\[^\s,]+")
-        if not path:
-            # Try alternative patterns for file paths in test data
-            path = extract_pattern(test_data, r"at\s+([^\s,]+)")
-        if not path:
-            # Look for file names with extensions
-            path_match = re.search(
-                r"([a-zA-Z0-9_.-]+\.txt|[a-zA-Z0-9_.-]+\.json|"
-                r"[a-zA-Z0-9_.-]+\.[a-zA-Z]+)",
-                test_data,
-            )
-            if path_match:
-                path = path_match.group(1)
-        # File Should Exist requires a path argument
-        if path:
-            return f"File Should Exist    {path}"
-        return f"File Should Exist    {_safe_file_path('test.txt')}"
+        return f"File Should Exist    {find_path(test_data) or '${FILE_PATH}'}"
 
     def generate_remove_keyword(self, test_data: str) -> str:
         """Generate file removal keyword."""
-        # First try to extract from "rm path" or "Command: rm path" patterns
-        path = extract_pattern(test_data, r"rm\s+([^\s]+)")
-        if not path:
-            # Try generic file path extraction
-            path = extract_pattern(test_data, r"/[^\s,]+|[a-zA-Z]:\\[^\s,]+")
-        # Remove File requires a path argument
-        return (
-            f"Remove File    {path}"
-            if path
-            else f"Remove File    {_safe_file_path('test.txt')}"
-        )
+        command = _RM_COMMAND.search(test_data)
+        if command and len(command.group(1).split()) > 1:
+            return f"Run    {command.group().strip()}"
+        path = command.group(1).strip() if command else find_path(test_data)
+        return f"Remove File    {path or '${FILE_PATH}'}"
 
     def generate_create_keyword(self, description: str, test_data: str) -> str:
         """Generate file creation keyword."""
@@ -96,13 +59,13 @@ class FileKeywordGenerator(BaseKeywordGenerator):
             return f"Create File    ${{{file_param}}}    ${{{content_param}}}"
         if file_var:
             file_param = file_var.group(1)
-            return f"Create File    ${{{file_param}}}    Default content"
+            return f"Create File    ${{{file_param}}}    ${{FILE_CONTENT}}"
         # Try to extract from test data
-        path = extract_pattern(test_data, r"fileName:\s*([^,\s]+)")
-        content = extract_pattern(test_data, r"fileContent:\s*(.+)")
-        if path and content:
-            return f"Create File    {path}    {content}"
-        return "Create File    test_file.txt    Test content"
+        path = find_path(test_data) or "${FILE_PATH}"
+        content = extract_pattern(
+            test_data, r"\b(?:file ?content|content|text|data):\s*(.+)"
+        )
+        return f"Create File    {path}    {content or '${FILE_CONTENT}'}"
 
     def generate_operation_keyword(self, description: str, test_data: str) -> str:
         """Generate general file operation keyword."""
@@ -111,8 +74,7 @@ class FileKeywordGenerator(BaseKeywordGenerator):
             file_var = re.search(r"\$\{(\w+)\}", description)
             if file_var:
                 return f"Get File    ${{{file_var.group(1)}}}"
-            path = extract_pattern(test_data, r"fileName:\s*([^,\s]+)")
-            return f"Get File    {path}" if path else "Get File    test_file.txt"
+            return f"Get File    {find_path(test_data) or '${FILE_PATH}'}"
         if "copy" in desc_lower:
             return self._extract_copy_move_arguments(
                 "Copy File", description, test_data
@@ -145,15 +107,20 @@ class FileKeywordGenerator(BaseKeywordGenerator):
             pass
 
         # Try to extract from test data with regex
-        source = extract_pattern(test_data, r"(?:source|sourceFile)=([^,\s]+)")
+        source = extract_pattern(
+            test_data, r"\b(?:source(?:File)?|from)\s*[:=]\s*([^,\s]+)"
+        )
         dest = extract_pattern(
-            test_data, r"(?:dest|destination|destinationFile)=([^,\s]+)"
+            test_data, r"\b(?:dest|destination(?:File)?|to)\s*[:=]\s*([^,\s]+)"
         )
 
         if source and dest:
             return f"{operation}    {source}    {dest}"
 
-        return f"{operation}    ${{source_file}}    ${{destination_file}}"
+        return (
+            f"{operation}    {source or '${source_file}'}    "
+            f"{dest or '${destination_file}'}"
+        )
 
     def generate_step_keywords(self, step: dict[str, Any]) -> list[str]:
         """Generate Robot Framework keywords for a file operation step."""

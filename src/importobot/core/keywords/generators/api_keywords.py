@@ -4,60 +4,42 @@ import re
 from typing import Any
 
 from importobot.core.keywords.base_generator import BaseKeywordGenerator
+from importobot.core.keywords.step_values import labelled_value, plain_value
 from importobot.utils.step_processing import extract_step_information
 
-# Compiled regex patterns for performance optimization
-_METHOD_PATTERN = re.compile(r"(?:method|type):\s*([^,\s]+)", re.IGNORECASE)
-_SESSION_PATTERN = re.compile(r"(?:session|alias):\s*([^,\s]+)", re.IGNORECASE)
-_URL_PATTERN = re.compile(r"(?:url|endpoint):\s*([^,\s]+)", re.IGNORECASE)
-_DATA_PATTERN = re.compile(r"(?:data|payload):\s*(.+?)(?:\s*$)", re.IGNORECASE)
-_ALIAS_PATTERN = re.compile(r"(?:alias|name):\s*([^,\s]+)", re.IGNORECASE)
-_BASE_URL_PATTERN = re.compile(r"(?:url|base.*url):\s*([^,\s]+)", re.IGNORECASE)
-_STATUS_PATTERN = re.compile(r"(?:status|code):\s*(\d+)", re.IGNORECASE)
+_METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS")
+_METHOD = re.compile(rf"\b({'|'.join(_METHODS)})\b", re.IGNORECASE)
+_REQUEST_LINE = re.compile(rf"\b({'|'.join(_METHODS)})\s+((?:/|https?://)\S*)")
+_STATUS = re.compile(r"\b(?:status|code)\b\D{0,20}?(\d{3})\b|\b([1-5]\d\d)\b", re.I)
 
 
 class APIKeywordGenerator(BaseKeywordGenerator):
     """Generate API/HTTP-related Robot Framework keywords."""
 
-    def generate_request_keyword(self, test_data: str) -> str:
+    def generate_request_keyword(self, test_data: str, description: str = "") -> str:
         """Generate API request keyword."""
-        # Extract API request parameters
+        line = _REQUEST_LINE.search(test_data)
+        named = labelled_value(test_data, "method", "type")
+        spoken = _METHOD.search(description)
         method = (
-            self._extract_pattern(test_data, r"(?:method|type):\s*([^,\s]+)") or "GET"
-        )
-        session = (
-            self._extract_pattern(test_data, r"(?:session|alias):\s*([^,\s]+)")
-            or "default_session"
-        )
-        url = self._extract_pattern(test_data, r"(?:url|endpoint):\s*([^,\s]+)")
-        data = self._extract_pattern(test_data, r"(?:data|payload):\s*(.+?)(?:\s*$)")
+            (line.group(1) if line else "")
+            or (named.split()[0] if named else "")
+            or (spoken.group(1) if spoken else "GET")
+        ).upper()
+        if method not in _METHODS:
+            return f"Fail    Unsupported HTTP method: {method}"
 
-        method = method.upper()
-
-        if method == "POST":
-            if url and data:
-                return f"POST On Session    {session}    {url}    {data}"
-            if url:
-                return f"POST On Session    {session}    {url}"
-            # POST On Session requires at least session and URL
-            return f"POST On Session    {session}    /api/test"
-        if method == "PUT":
-            if url and data:
-                return f"PUT On Session    {session}    {url}    {data}"
-            if url:
-                return f"PUT On Session    {session}    {url}"
-            # PUT On Session requires at least session and URL
-            return f"PUT On Session    {session}    /api/test"
-        if method == "DELETE":
-            if url:
-                return f"DELETE On Session    {session}    {url}"
-            # DELETE On Session requires at least session and URL
-            return f"DELETE On Session    {session}    /api/test"
-        # GET
-        if url:
-            return f"GET On Session    {session}    {url}"
-        # GET On Session requires at least session and URL
-        return f"GET On Session    {session}    /api/test"
+        url = line.group(2).rstrip(",") if line else ""
+        if not url:
+            url = labelled_value(test_data, "url", "endpoint", "path")
+        if not url and plain_value(test_data).startswith(("/", "http")):
+            url = plain_value(test_data)
+        session = labelled_value(test_data, "session", "alias") or "default_session"
+        data = self._extract_pattern(
+            test_data, r"\b(?:data|payload|body):\s*(.+?)(?:\s*$)"
+        )
+        arguments = [session, url or "${URL}", *([f"data={data}"] if data else [])]
+        return "    ".join([f"{method} On Session", *arguments])
 
     def generate_session_keyword(self, test_data: str) -> str:
         """Generate API session keyword."""
@@ -72,12 +54,12 @@ class APIKeywordGenerator(BaseKeywordGenerator):
         # Create Session requires both alias and URL
         return f"Create Session    {alias}    ${{API_BASE_URL}}"
 
-    def generate_response_keyword(self, test_data: str) -> str:
+    def generate_response_keyword(self, test_data: str, expected: str = "") -> str:
         """Generate API response verification keyword."""
-        expected_status = self._extract_pattern(test_data, r"(?:status|code):\s*(\d+)")
-        if expected_status:
-            return f"Status Should Be    {expected_status}"
-        return "Status Should Be    200"
+        status = _STATUS.search(test_data) or _STATUS.search(expected)
+        if status:
+            return f"Status Should Be    {status.group(1) or status.group(2)}"
+        return "Request Should Be Successful"
 
     def generate_step_keywords(self, step: dict[str, Any]) -> list[str]:
         """Generate Robot Framework keywords for an API-related step."""

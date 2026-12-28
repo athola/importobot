@@ -1,0 +1,375 @@
+"""Generated suites run as written: keywords exist and use the step's own data."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Any
+
+import pytest
+from robot.api import ExecutionResult
+from robot.errors import DataError  # type: ignore[import-untyped]
+from robot.libdocpkg import LibraryDocumentation  # type: ignore[import-untyped]
+from robot.run import run  # type: ignore[import-untyped]
+
+from importobot import JsonToRobotConverter
+from importobot.core.keywords.generators.database_keywords import (
+    DatabaseKeywordGenerator,
+)
+from importobot.core.keywords.generators.operating_system_keywords import (
+    OperatingSystemKeywordGenerator,
+)
+from importobot.core.keywords_registry import RobotFrameworkKeywordRegistry
+
+Step = tuple[str, str, str]
+
+
+def _convert(*steps: Step, **fields: Any) -> str:
+    return JsonToRobotConverter().convert_json_data(
+        {
+            "testCases": [
+                {
+                    "name": "Example",
+                    "steps": [
+                        {"step": text, "testData": data, "expectedResult": expected}
+                        for text, data, expected in steps
+                    ],
+                    **fields,
+                }
+            ]
+        }
+    )
+
+
+def _keywords(*steps: Step) -> list[str]:
+    """Return the keyword lines generated for the steps, without comments."""
+    body = _convert(*steps).split("*** Test Cases ***", 1)[1]
+    lines = (line.strip() for line in body.splitlines()[1:] if line.startswith(" "))
+    return [line for line in lines if not line.startswith(("#", "["))]
+
+
+def _normalized(keyword: str) -> str:
+    return keyword.replace(" ", "").lower()
+
+
+def _dry_run(content: str, folder: Path) -> str:
+    """Return the message of Robot Framework's check of the suite, if it fails."""
+    suite, output = folder / "suite.robot", folder / "output.xml"
+    suite.write_text(content, encoding="utf-8")
+    with (folder / "console.txt").open("w", encoding="utf-8") as console:
+        run(
+            str(suite),
+            dryrun=True,
+            output=str(output),
+            log=None,
+            report=None,
+            stdout=console,
+            stderr=console,
+        )
+    result = ExecutionResult(str(output))
+    messages = [test.message for test in result.suite.all_tests if not test.passed]
+    return "\n".join(messages + [error.message for error in result.errors])
+
+
+# Every kind of step the generators handle, including ones that lack data.
+CORPUS: list[Step] = [
+    ("Run command", "command: echo hi", ""),
+    ("Run command", "command: rm -rf /srv/build", ""),
+    ("Run command", "command: touch a.txt b.txt", ""),
+    ("Run command", "command: FOO=1 python app.py", ""),
+    ("Run command", "command: psql -c 'select 1'", ""),
+    ("Run curl", "command: curl -H 'Authorization: Bearer abc' http://x.io/?a=1", ""),
+    ("List the folder", "command: ls", ""),
+    ("Show the file", "command: cat notes.txt", ""),
+    ("Read the value until done", "", ""),
+    ("Connect to server", "host: h1, username: bob, password: pw", ""),
+    ("Upload file", "source: /srv/a, destination: /srv/b", ""),
+    ("Download file over ssh", "source: /srv/a, destination: /srv/b", ""),
+    ("Verify file exists", "path: /etc/hosts", ""),
+    ("Verify file exists", "report.txt", ""),
+    ("Create directory", "directory: /srv/new", ""),
+    ("List directory", "directory: /srv", ""),
+    ("Delete the file", "confirm deletion of report.txt", ""),
+    ("Copy the file", "from: a.txt, to: b.txt", ""),
+    ("Transfer file", "", ""),
+    ("Create file", "fileName: a.txt, fileContent: hello", ""),
+    ("Create file", "", ""),
+    ("Execute SQL query", "SELECT * FROM users WHERE id = 1", ""),
+    ("Execute SQL query", "", ""),
+    ("Connect to database", "database: mydb, user: u, password: p", ""),
+    ("Connect to database", "", ""),
+    ("Verify row count", "table: users", "3 rows"),
+    ("Query and verify", "sql: SELECT 1, table: users", "returns 3 rows"),
+    ("Send GET request", "url: /users", ""),
+    ("Send PATCH request", "method: PATCH, url: /u/1, data: a=1", ""),
+    ("Call the API", "endpoint: GET /users, session: main", "status 200"),
+    ("Call the API", "method: POST, url: /users", "contains Bob"),
+    ("Call the API", "tenant: a, region: b", ""),
+    ("Create session", "alias: main, url: http://x.io", ""),
+    ("Check response status", "", "201 Created"),
+    ("Check response status", "", "Accepted"),
+    ("Open browser", "example.com/login", ""),
+    ("Navigate to URL", "/dashboard", ""),
+    ("Enter username", "alice", ""),
+    ("Enter password", "", ""),
+    ("Enter credentials", "alice / s3cret", ""),
+    ("Fill the form", "username: bob, password: p,w, city: X", ""),
+    ("Click the Cancel button", "", ""),
+    ("Click the logo", "", ""),
+    ("Verify the welcome page", "username: bob", "Welcome back"),
+    ("Verify the field", "element: id=name, text: Bob", ""),
+    ("Verify the field", "element: id=name", ""),
+    ("Verify output contains text", "container: abc, text: b", ""),
+    ("Upload and verify", "name: a, size: 1", "successfully uploaded"),
+    ("Check rapid deployment", "host: a, port: 1", ""),
+    ("Compare checksum", "left: a, right: b", ""),
+    ("Compare hash", "command_1: md5sum a, command_2: md5sum b", ""),
+    ("Set variable", "name: ${x}, value: 5", ""),
+    ("Set variable", "name: x, value: 5, scope: suite", ""),
+    ("Get variable", "name: x", ""),
+    ("Log message", "Deployment finished OK", ""),
+    ("Log the result and verify it", "all good", "good"),
+    ("Convert the value and verify it", "value: 5", "5"),
+    ("Check the length", "item: abc", "3"),
+    ("Count the items", "list: abc", "2"),
+    ("Convert to integer", "value: 5", ""),
+    ("Create a list", "items: a", ""),
+    ("Evaluate the sum", "1 + 1", ""),
+    ("Fail the test", "reason: broken", ""),
+    ("Do something nobody has heard of", "", ""),
+]
+
+
+@pytest.mark.parametrize("step", CORPUS, ids=lambda step: f"{step[0]}: {step[1]}")
+def test_robot_framework_accepts_the_suite(step: Step, tmp_path: Path) -> None:
+    """Each keyword exists, its library is imported and its arguments fit."""
+    assert _dry_run(_convert(step), tmp_path) == ""
+
+
+def test_local_and_remote_file_steps_share_a_suite(tmp_path: Path) -> None:
+    """Keywords that two imported libraries have name the one that is meant."""
+    content = _convert(
+        ("Run command", "command: cat notes.txt", ""),
+        ("Connect to server", "host: h1", ""),
+        ("Download file over ssh", "source: /srv/a, destination: /srv/b", ""),
+        ("Verify file exists", "report.txt", ""),
+    )
+
+    assert "    OperatingSystem.Get File    notes.txt" in content
+    assert "    SSHLibrary.Get File    /srv/a    /srv/b" in content
+    assert "    OperatingSystem.File Should Exist    report.txt" in content
+    assert _dry_run(content, tmp_path) == ""
+
+
+@pytest.mark.parametrize(
+    ("step", "expected"),
+    [
+        (("Enter username", "alice", ""), "id=username    alice"),
+        (("Enter username", "username: testuser", ""), "id=username    testuser"),
+        (("Enter username", "", ""), "id=username    ${USERNAME}"),
+        (("Enter password", "hunter2", ""), "id=password    hunter2"),
+        (("Enter password", "password: a,b", ""), "id=password    a,b"),
+        (
+            ("Log message", "Deployment finished OK", ""),
+            "Log    Deployment finished OK",
+        ),
+        (("Open browser", "example.com/login", ""), "    https://example.com/login   "),
+        (("Navigate to URL", "http://x.io/a", ""), "http://x.io/a"),
+        (("Click the Cancel button", "", ""), "Click Button    Cancel"),
+        (("Click the logo", "", ""), "Click Element    ${LOCATOR}"),
+        (
+            ("Verify the welcome page", "username: bob", "Welcome back"),
+            "Page Should Contain    Welcome back",
+        ),
+        (
+            ("Verify the page", "https://example.com/x", ""),
+            "Page Should Contain    https://example.com/x",
+        ),
+        (
+            ("Verify the field", "element: id=name, text: Bob", ""),
+            "SeleniumLibrary.Element Should Contain    id=name    Bob",
+        ),
+        (
+            ("Verify the user", "admin with update rights", "Select an item"),
+            "Page Should Contain    Select an item",
+        ),
+        (
+            ("Execute SQL query", "SELECT * FROM users", ""),
+            "Execute Sql String    SELECT * FROM users",
+        ),
+        (
+            ("Execute SQL query", "sql: SELECT *\nFROM users", ""),
+            "Execute Sql String    SELECT *\\nFROM users",
+        ),
+        (
+            ("Execute SQL query", "query: SELECT resp_time FROM t", ""),
+            "Execute Sql String    SELECT resp_time FROM t",
+        ),
+        (
+            ("Connect to database", "database: mydb, user: u, password: p", ""),
+            "Connect To Database    db_name=mydb    db_user=u    db_password=p",
+        ),
+        (
+            ("Verify row count", "table: app.users", ""),
+            "SELECT COUNT(*) FROM app.users",
+        ),
+        (("Send PATCH request", "method: PATCH, url: /u/1", ""), "PATCH On Session"),
+        (("Send a POST request", "url: /u", ""), "POST On Session"),
+        (("Check response status", "", "201 Created"), "Status Should Be    201"),
+        (("Run command", "command: ls -la /srv", ""), "Run    ls -la /srv"),
+        (("Run command", "command: rm -rf /srv/a", ""), "Run    rm -rf /srv/a"),
+        (("Run command", "command: mkdir -p x", ""), "Run    mkdir -p x"),
+        (("Run command", "command: cp -r src dst", ""), "Run    cp -r src dst"),
+        (("Run command", "command: touch a.txt b.txt", ""), "Run    touch a.txt b.txt"),
+        (
+            (
+                "Run curl",
+                "command: curl -H 'Authorization: Bearer abc' http://x.io",
+                "",
+            ),
+            "Run Process    curl    -H    Authorization: Bearer abc    http://x.io",
+        ),
+        (
+            ("Delete the file", "confirm deletion of report.txt", ""),
+            "Remove File    report.txt",
+        ),
+        (("Delete the file", "rm -f /srv/a.txt", ""), "Run    rm -f /srv/a.txt"),
+        (("Delete the file", "out/report.txt", ""), "Remove File    out/report.txt"),
+        (("Delete the file", "", ""), "Remove File    ${FILE_PATH}"),
+        (("Create file", "", ""), "Create File    ${FILE_PATH}    ${FILE_CONTENT}"),
+        (
+            ("Copy the file", "from: a.txt, to: b.txt", ""),
+            "Copy File    a.txt    b.txt",
+        ),
+        (("Set variable", "name: ${x}, value: 5", ""), "${x}=    Set Variable    5"),
+        (("Log the result and verify it", "all good", "good"), "Log    all good"),
+    ],
+    ids=lambda value: value if isinstance(value, str) else f"{value[0]}: {value[1]}",
+)
+def test_steps_keep_their_own_values(step: Step, expected: str) -> None:
+    """The data of a step is used, and data it lacks is an undefined variable."""
+    assert expected in "\n".join(line + "   " for line in _keywords(step))
+
+
+@pytest.mark.parametrize("command", ["psql -c 'x'", "logrotate -f A", "datefmt now"])
+def test_commands_match_whole_names(command: str) -> None:
+    """A command that starts like a known one is still a different command."""
+    generator = OperatingSystemKeywordGenerator()
+
+    assert generator.generate_command_keyword(command) == f"Run    {command}"
+
+
+@pytest.mark.parametrize(
+    "library", sorted(RobotFrameworkKeywordRegistry.KEYWORD_LIBRARIES)
+)
+def test_registry_lists_real_keywords(library: str) -> None:
+    """The registry decides what is imported, so its names must exist."""
+    try:
+        documentation = LibraryDocumentation(
+            "BuiltIn" if library == "builtin" else library
+        )
+    except DataError:
+        pytest.skip(f"{library} is not installed")
+    if not documentation.keywords:
+        pytest.skip(f"{library} offers plain functions, not keywords (issue #82)")
+    existing = {_normalized(keyword.name) for keyword in documentation.keywords}
+    listed = RobotFrameworkKeywordRegistry.KEYWORD_LIBRARIES[library]
+
+    assert [name for name in listed if _normalized(name) not in existing] == []
+
+
+def test_credentials_use_the_given_values() -> None:
+    """Both parts of a credential pair are entered."""
+    assert _keywords(("Enter credentials", "alice / s3cret", "")) == [
+        "SeleniumLibrary.Input Text    id=username    alice",
+        "SeleniumLibrary.Input Password    id=password    s3cret",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("data", "expected"),
+    [
+        (
+            "postgresql://qa:s3cret@db.local:5432/orders",
+            "db_module=psycopg2    db_name=orders    db_user=qa"
+            "    db_password=s3cret    db_host=db.local    db_port=5432",
+        ),
+        (
+            "Connection string: mysql://db.local/shop",
+            "db_module=pymysql    db_name=shop    db_host=db.local",
+        ),
+        (
+            "postgresql://qa:p%40ss%0A%24x@db.local/orders",
+            "db_module=psycopg2    db_name=orders    db_user=qa"
+            "    db_password=p@ss%0A%24x    db_host=db.local",
+        ),
+        ("sqlite:///users.db", "db_module=sqlite3    db_name=users.db"),
+        (
+            "db://localhost:5432/test",
+            "db_name=test    db_host=localhost    db_port=5432",
+        ),
+    ],
+)
+def test_connection_urls_are_used(data: str, expected: str) -> None:
+    """A connection URL holds the same values as separate labels."""
+    keyword = DatabaseKeywordGenerator().generate_connect_keyword(data)
+
+    assert keyword == f"Connect To Database    {expected}"
+
+
+def test_form_values_stay_whole() -> None:
+    """Commas and repeated spaces belong to the value they are in."""
+    step = ("Fill the form", "username: a  b, password: p,w", "")
+
+    assert _keywords(step) == [
+        r"SeleniumLibrary.Input Text    id=username    a \ b",
+        "SeleniumLibrary.Input Password    id=password    p,w",
+    ]
+
+
+def test_values_that_start_with_a_hash_are_not_comments() -> None:
+    """Robot Framework ignores the rest of a line after an unescaped hash."""
+    assert _keywords(("Log message", "#42 is fixed", "")) == [r"Log    \#42 is fixed"]
+
+
+def test_api_steps_check_the_response() -> None:
+    """The request goes through a session and its body is what is compared."""
+    step = ("Call the API", "method: PATCH, url: /u/1", "status 204, contains Bob")
+
+    assert _keywords(step) == [
+        "${response}=    PATCH On Session    default_session    /u/1",
+        "Status Should Be    204",
+        "Should Contain    ${response.text}    Bob",
+    ]
+
+
+def test_compared_commands_are_read_from_their_results() -> None:
+    """Comparing two commands compares their output."""
+    step = ("Compare hash", "command_1: md5sum a, command_2: md5sum b", "")
+
+    assert _keywords(step) == [
+        "${hash_source}=    Run Process    md5sum    a",
+        "${hash_target}=    Run Process    md5sum    b",
+        "Should Be Equal As Strings    ${hash_source.stdout}    ${hash_target.stdout}",
+    ]
+
+
+def test_tags_and_documentation_keep_their_text(tmp_path: Path) -> None:
+    """A leading hash or two spaces are part of a tag, not Robot Framework syntax."""
+    content = _convert(
+        ("Log message", "hi", ""), labels=["#smoke", "two  words"], description="#42 x"
+    )
+
+    tags = next(line for line in content.splitlines() if line.startswith("Force Tags"))
+    assert re.split(r" {4}", tags) == ["Force Tags", r"\#smoke", r"two \ words"]
+    assert r"Documentation    \#42 x" in content
+    assert _dry_run(content, tmp_path) == ""
+
+
+def test_browser_keeps_its_security_checks() -> None:
+    """Generated suites test the site under the rules real visitors get."""
+    content = _convert(("Open browser", "https://example.com", ""))
+
+    assert "--headless" in content
+    assert "web-security" not in content
+    assert "insecure-content" not in content

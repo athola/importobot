@@ -23,7 +23,18 @@ class RobotFrameworkKeywordRegistry:
         "builtin": {
             "Log": {"args": ["message", "level=INFO"], "description": "Log a message"},
             "Set Variable": {"args": ["value"], "description": "Set a variable"},
-            "Get Variable": {"args": ["name"], "description": "Get variable value"},
+            "Get Variable Value": {
+                "args": ["name", "default=None"],
+                "description": "Get variable value",
+            },
+            "Create List": {
+                "args": ["*items"],
+                "description": "Create a list",
+            },
+            "Create Dictionary": {
+                "args": ["*items"],
+                "description": "Create a dictionary",
+            },
             "Should Be Equal": {
                 "args": ["first", "second"],
                 "description": "Assert equality",
@@ -83,6 +94,26 @@ class RobotFrameworkKeywordRegistry:
         },
         # OperatingSystem Library
         "OperatingSystem": {
+            "Run": {
+                "args": ["command"],
+                "description": "Run a command in a shell and return its output",
+            },
+            "Touch": {
+                "args": ["path"],
+                "description": "Create an empty file or update its time",
+            },
+            "Copy Files": {
+                "args": ["*sources_and_destination"],
+                "description": "Copy several files",
+            },
+            "Move Files": {
+                "args": ["*sources_and_destination"],
+                "description": "Move several files",
+            },
+            "Get Binary File": {
+                "args": ["path"],
+                "description": "Get the content of a binary file",
+            },
             "Create File": {
                 "args": ["path", "content"],
                 "description": "Create file with content",
@@ -300,6 +331,22 @@ class RobotFrameworkKeywordRegistry:
         },
         # SeleniumLibrary (Web automation)
         "SeleniumLibrary": {
+            "Element Should Contain": {
+                "args": ["locator", "expected"],
+                "description": "Check the text of an element",
+            },
+            "Unselect Checkbox": {
+                "args": ["locator"],
+                "description": "Clear a checkbox",
+            },
+            "Select Checkbox": {
+                "args": ["locator"],
+                "description": "Select a checkbox",
+            },
+            "Choose File": {
+                "args": ["locator", "file_path"],
+                "description": "Select a file to upload",
+            },
             "Open Browser": {
                 "args": ["url", "browser"],
                 "description": "Open web browser",
@@ -381,6 +428,22 @@ class RobotFrameworkKeywordRegistry:
         },
         # RequestsLibrary - API operations
         "RequestsLibrary": {
+            "PATCH On Session": {
+                "args": ["alias", "url"],
+                "description": "Make PATCH request",
+            },
+            "HEAD On Session": {
+                "args": ["alias", "url"],
+                "description": "Make HEAD request",
+            },
+            "OPTIONS On Session": {
+                "args": ["alias", "url"],
+                "description": "Make OPTIONS request",
+            },
+            "Request Should Be Successful": {
+                "args": ["response=None"],
+                "description": "Check that the last request succeeded",
+            },
             "GET On Session": {
                 "args": ["alias", "url"],
                 "description": "Make GET request",
@@ -408,8 +471,12 @@ class RobotFrameworkKeywordRegistry:
         },
         # DatabaseLibrary - Database operations
         "DatabaseLibrary": {
+            "Check Row Count": {
+                "args": ["select_statement", "assertion_operator", "expected_value"],
+                "description": "Check the number of rows a query returns",
+            },
             "Connect To Database": {
-                "args": ["dbapiModuleName", "database", "username", "password"],
+                "args": ["db_module", "db_name", "db_user", "db_password", "db_host"],
                 "description": "Connect to database",
             },
             "Disconnect From Database": {
@@ -435,14 +502,6 @@ class RobotFrameworkKeywordRegistry:
         },
         # Collections Library
         "Collections": {
-            "Create List": {
-                "args": ["*items"],
-                "description": "Create a list",
-            },
-            "Create Dictionary": {
-                "args": ["*items"],
-                "description": "Create a dictionary",
-            },
             "Get From List": {
                 "args": ["list", "index"],
                 "description": "Get item from list",
@@ -702,7 +761,7 @@ class RobotFrameworkKeywordRegistry:
         # Built-in operations
         "log_message": ("builtin", "Log"),
         "set_variable": ("builtin", "Set Variable"),
-        "get_variable": ("builtin", "Get Variable"),
+        "get_variable": ("builtin", "Get Variable Value"),
         "assert_equal": ("builtin", "Should Be Equal"),
         "assert_contains": ("builtin", "Should Contain"),
         "assertion_contains": ("builtin", "Should Contain"),
@@ -713,8 +772,8 @@ class RobotFrameworkKeywordRegistry:
         "convert_to_boolean": ("builtin", "Convert To Boolean"),
         "convert_to_number": ("builtin", "Convert To Number"),
         # Built-in collection operations
-        "create_list": ("Collections", "Create List"),
-        "create_dictionary": ("Collections", "Create Dictionary"),
+        "create_list": ("builtin", "Create List"),
+        "create_dictionary": ("builtin", "Create Dictionary"),
         "get_length": ("builtin", "Get Length"),
         "length_should_be": ("builtin", "Length Should Be"),
         "should_start_with": ("builtin", "Should Start With"),

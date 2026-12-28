@@ -60,7 +60,7 @@ class TestLoggingAndVariableKeywords:
         """Test set variable keyword generation."""
         test_data = "name: test_var value: test_value"
         result = generator.generate_set_variable_keyword(test_data)
-        assert result == "Set Variable    test_var    test_value"
+        assert result == "${test_var}=    Set Variable    test_value"
 
     def test_get_variable_keyword(self, generator: BuiltInKeywordGenerator) -> None:
         """Test get variable keyword generation."""
@@ -195,7 +195,7 @@ class TestIntegrationAndEdgeCases:
     def test_empty_input_handling(self, generator: BuiltInKeywordGenerator) -> None:
         """Test handling of empty inputs."""
         result = generator.generate_log_keyword("")
-        assert result == "Log    Test message"
+        assert result == "Log    ${MESSAGE}"
 
     def test_missing_value_handling(self, generator: BuiltInKeywordGenerator) -> None:
         """Test handling when values are missing."""
