@@ -241,23 +241,21 @@ class TemplateSecurityScanner:
 
         Returns:
             List of TemplateSecurityReport objects
+
+        Raises:
+            NotADirectoryError: If ``directory_path`` is not a directory
         """
         directory_path = Path(directory_path)
+        if not directory_path.is_dir():
+            raise NotADirectoryError(f"Not a directory: {directory_path}")
         if file_extensions is None:
-            file_extensions = [".robot", ".txt", ".template"]
+            file_extensions = [".robot", ".resource", ".txt", ".template"]
 
-        reports = []
-
-        try:
-            for file_path in directory_path.rglob("*"):
-                if file_path.is_file() and file_path.suffix.lower() in file_extensions:
-                    report = self.scan_template_file(file_path, min_confidence)
-                    reports.append(report)
-
-        except Exception as exc:
-            logger.error("Failed to scan directory %s: %s", directory_path, exc)
-
-        return reports
+        return [
+            self.scan_template_file(file_path, min_confidence)
+            for file_path in sorted(directory_path.rglob("*"))
+            if file_path.is_file() and file_path.suffix.lower() in file_extensions
+        ]
 
     def _scan_content(
         self, content: str, file_path: str, min_confidence: float = 0.7

@@ -32,6 +32,9 @@ from importobot.services.security_types import SecurityLevel
 DEFAULT_DANGEROUS_PATTERNS: list[str] = [
     # Shell deletion commands
     r"rm\s+-rf",  # Recursive force delete
+    # The same with the options in another order or form
+    r"\brm\b(?!\s+-rf)(?=[^;&|\n]{0,200}\s-(?:[a-z]*r|-recursive))"
+    r"(?=[^;&|\n]{0,200}\s-(?:[a-z]*f|-force))",
     r"&&\s*rm",  # Chained rm command
     r";\s*rm",  # Sequential rm command
     # Privilege escalation

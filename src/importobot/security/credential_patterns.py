@@ -21,6 +21,18 @@ from importobot.utils.logging import get_logger
 
 logger = get_logger()
 
+_WORDS = re.compile(r"[A-Za-z]?[a-z]+|[A-Z]+|[0-9]+")
+
+
+def reads_as_words(text: str) -> bool:
+    """Return True if ``text`` is made of plain words and numbers.
+
+    ``example-password`` is; ``Xk9#mQ-demo-7Lp`` mixes digits and cases inside
+    its parts, as generated secrets do, whatever words it also contains.
+    """
+    parts = [part for part in re.split(r"[^A-Za-z0-9]+", text) if part]
+    return all(_WORDS.fullmatch(part) for part in parts)
+
 
 class CredentialStatistics(TypedDict):
     """TypedDict for credential pattern statistics."""
@@ -228,7 +240,7 @@ class CredentialPatternRegistry:
                     credential_type=CredentialType.AWS,
                     regex_pattern=re.compile(
                         r"(?i)(?:aws[_-]?session[_-]?token|aws_session_token)"
-                        r"[\s\'\":=]*(?:\(|\s)*([a-zA-Z0-9/+]{16,})",
+                        r"[\s\'\":=(]{0,20}([a-zA-Z0-9/+]{16,})",
                         re.IGNORECASE,
                     ),
                     confidence=0.90,
@@ -245,7 +257,8 @@ class CredentialPatternRegistry:
                 CredentialPattern(
                     credential_type=CredentialType.JWT,
                     regex_pattern=re.compile(
-                        r"eyJ[a-zA-Z0-9_-]*\.eyJ[a-zA-Z0-9_-]*\.[a-zA-Z0-9_-]*",
+                        r"(?<![a-zA-Z0-9_-])eyJ[a-zA-Z0-9_-]*"
+                        r"\.eyJ[a-zA-Z0-9_-]*\.[a-zA-Z0-9_-]*",
                         re.IGNORECASE,
                     ),
                     confidence=0.90,
@@ -263,7 +276,8 @@ class CredentialPatternRegistry:
                 CredentialPattern(
                     credential_type=CredentialType.PRIVATE_KEY,
                     regex_pattern=re.compile(
-                        r"-----BEGIN\s+(?:RSA\s+)?PRIVATE\s+KEY-----", re.IGNORECASE
+                        r"-----BEGIN\s+(?:[A-Z0-9]+\s+){0,4}PRIVATE\s+KEY-----",
+                        re.IGNORECASE,
                     ),
                     confidence=1.0,
                     context_keywords=["private_key", "rsa_private", "key"],
@@ -330,7 +344,8 @@ class CredentialPatternRegistry:
                 CredentialPattern(
                     credential_type=CredentialType.DATABASE,
                     regex_pattern=re.compile(
-                        r"(?i)(?:mongodb|redis|postgres).*://[^\s:]+:([^\s@]+)@",
+                        r"(?i)(?:mongodb|redis|postgres)[a-z+]{0,20}://"
+                        r"[^\s:/@]{0,128}:([^\s@]{1,256})@",
                         re.IGNORECASE,
                     ),
                     confidence=0.95,
@@ -548,18 +563,28 @@ class CredentialPatternRegistry:
 
                 # Enhanced false positive reduction with context awareness
                 context_window = importobot_config.CREDENTIAL_CONTEXT_WINDOW
-                start = max(0, match.start() - context_window)
-                end = min(len(text), match.end() + context_window)
-                context = text[start:end].lower()
+                line_start = text.rfind("\n", 0, match.start()) + 1
+                line_end = text.find("\n", match.end())
+                if line_end < 0:
+                    line_end = len(text)
+                before = text[
+                    max(line_start, match.start() - context_window) : match.start()
+                ]
+                after = text[match.end() : min(line_end, match.end() + context_window)]
+                context = f"{before}\n{after}"
 
-                # Check both match text and broader context for placeholder indicators
-                if self._looks_like_placeholder(
-                    match_text
+                # Placeholder values, and values marked as placeholders on
+                # the same line, are reported with low confidence.
+                if (
+                    self._looks_like_placeholder(match_text)
+                    and any(map(reads_as_words, match_text.split()))
                 ) or self._looks_like_placeholder(context):
-                    confidence = min(confidence, 0.3)  # Lower confidence for context
+                    confidence = min(confidence, 0.3)
 
                 # Additional context-specific reductions
-                if self._is_robot_framework_variable(match_text, text[: match.start()]):
+                if self._is_robot_framework_variable(
+                    match_text, text[line_start : match.start()]
+                ):
                     confidence = min(
                         confidence, 0.2
                     )  # Very low confidence for variable names
@@ -682,30 +707,15 @@ class CredentialPatternRegistry:
 
     @staticmethod
     def _is_robot_framework_variable(match_text: str, preceding_text: str) -> bool:
-        """Return True if the match appears to be a Robot Framework variable name."""
-        # Check if this looks like a Robot Framework variable assignment
-        # Pattern: ${VARIABLE_NAME}    value
-        preceding_lower = preceding_text.strip().lower()
+        """Return True if the match is a variable's name and not a value.
 
-        # Look for variable assignment patterns
+        Args:
+            match_text: The matched text
+            preceding_text: The text before the match on the same line
+        """
         if "${" in match_text and "}" in match_text:
-            # This is likely a variable name, not a credential value
             return True
-
-        # Check if the preceding text looks like a variable declaration
-        if "*** variables ***" in preceding_lower:
-            return True
-
-        # Check for variable assignment patterns
-        lines_before = preceding_lower.split("\n")
-        if lines_before:
-            last_line = lines_before[-1].strip()
-            # If the last line contains variable indicators, this is likely a var name
-            indicators = ["${", "variables", "*** variables ***"]
-            if any(indicator in last_line for indicator in indicators):
-                return True
-
-        return False
+        return preceding_text.rfind("${") > preceding_text.rfind("}")
 
 
 class _ThreadLocalRegistryStorage:

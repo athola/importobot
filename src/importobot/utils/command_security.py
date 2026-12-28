@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 import shlex
 import subprocess
+from collections.abc import Iterable
 from enum import Enum
 from typing import Any, ClassVar
 
@@ -20,6 +21,19 @@ from importobot.services.security_types import SecurityLevel, SecurityPolicy
 from importobot.utils.logging import get_logger
 
 logger = get_logger(__name__)
+
+
+def escape_shell_characters(command: str, characters: Iterable[str]) -> str:
+    """Put a backslash before each of ``characters``.
+
+    Backslashes already in the text are doubled first, because one in front of
+    a dangerous character would cancel the one added here. A line break starts
+    a new command and cannot be escaped, so it becomes a space.
+    """
+    escaped = " ".join(command.splitlines()).replace("\\", "\\\\")
+    for character in characters:
+        escaped = escaped.replace(character, f"\\{character}")
+    return escaped
 
 
 class CommandValidationResult(Enum):
@@ -636,13 +650,7 @@ class CommandValidator:
     def _escape_dangerous_chars(self, command: str) -> str:
         """Escape dangerous characters (legacy behavior)."""
         dangerous_chars = ["|", "&", ";", "$(", "`", ">", "<", "*", "?", "[", "]"]
-        escaped = command
-
-        for char in dangerous_chars:
-            if char in escaped:
-                escaped = escaped.replace(char, f"\\{char}")
-
-        return escaped
+        return escape_shell_characters(command, dangerous_chars)
 
     def _log_security_event(self, event_type: str, details: dict[str, Any]) -> None:
         """Log security event for audit purposes."""
@@ -705,6 +713,7 @@ __all__ = [
     "CommandWhitelist",
     "SecurityPolicy",
     "create_command_validator",
+    "escape_shell_characters",
     "get_safe_execution_allowed_commands",
     "validate_command_safely",
 ]

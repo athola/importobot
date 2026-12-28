@@ -46,22 +46,29 @@ def validate_test_security(test_case: dict[str, Any]) -> dict[str, list[str]]:
     return validator.validate_test_security(test_case)
 
 
-def _extract_ssh_parameters(test_data: str) -> dict[str, Any]:
-    """Extract SSH parameters from test data string.
+def _extract_ssh_parameters(test_data: Any) -> dict[str, Any]:
+    """Extract SSH parameters from a step's test data.
 
     Args:
-        test_data: Test data string containing SSH parameters
+        test_data: Text such as ``host: a, command: ls``, or a mapping or list
+            of such texts
 
     Returns:
         Dictionary of extracted SSH parameters
     """
+    if isinstance(test_data, dict):
+        test_data = [f"{name}: {value}" for name, value in test_data.items()]
+    if isinstance(test_data, (list, tuple)):
+        test_data = "\n".join(map(str, test_data))
+    if not isinstance(test_data, str):
+        return {}
+
     ssh_params: dict[str, Any] = {}
 
     parameter_patterns = {
         "password": r"password:\s*([^,\n\s]+)",
         "username": r"username:\s*([^,\n\s]+)",
         "keyfile": r"keyfile:\s*([^,\n\s]+)",
-        "command": r"command:\s*([^,\n]+)",
         "host": r"host:\s*([^,\n\s]+)",
         "source_path": r"source:\s*([^,\n]+)",
         "destination_path": r"destination:\s*([^,\n]+)",
@@ -69,12 +76,18 @@ def _extract_ssh_parameters(test_data: str) -> dict[str, Any]:
     }
 
     for param_name, pattern in parameter_patterns.items():
-        match = re.search(pattern, test_data)
+        match = re.search(pattern, test_data, re.IGNORECASE)
         if match:
             ssh_params[param_name] = match.group(1).strip()
 
+    # A command may contain commas, so everything up to the end of the line
+    # belongs to it, and every command in the data has to be checked.
+    commands = re.findall(r"command:[ \t]*(.+)", test_data, re.IGNORECASE)
+    if commands:
+        ssh_params["command"] = "\n".join(command.strip() for command in commands)
+
     # Ensure password detection includes the value for pattern matching
-    if "password:" in test_data and "password" not in ssh_params:
+    if "password:" in test_data.lower() and "password" not in ssh_params:
         ssh_params["password"] = True
 
     return ssh_params

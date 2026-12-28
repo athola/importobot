@@ -17,10 +17,13 @@ from importobot.security.credential_patterns import (
     CredentialPatternRegistry,
 )
 from importobot.security.patterns import SecurityPatterns
+from importobot.utils.command_security import escape_shell_characters
 from importobot.utils.logging import get_logger
 from importobot.utils.string_cache import data_to_lower_cached
 
 logger = get_logger()
+
+_PRODUCTION_WORDS = re.compile(r"(?<![a-z0-9])(production|prod|live)(?![a-z])")
 
 
 def check_hardcoded_credentials(
@@ -258,7 +261,7 @@ def _log_pattern_detection_event(
             "confidence": match.confidence,
             "severity": match.severity,
             "pattern": match.description,
-            "value_preview": value[:20] + "..." if len(value) > 20 else value,
+            "value_length": len(value),
             "risk_level": match.severity.upper(),
             "remediation": match.remediation,
         },
@@ -302,9 +305,7 @@ def check_dangerous_commands(
                     "DANGEROUS_COMMAND",
                     {
                         "pattern": pattern,
-                        "command_preview": (
-                            command[:50] + "..." if len(command) > 50 else command
-                        ),
+                        "command_length": len(command),
                         "security_level": security_level_value,
                         "risk_level": "HIGH",
                     },
@@ -348,9 +349,7 @@ def check_injection_patterns(
                         {
                             "parameter": key,
                             "pattern": pattern,
-                            "value_preview": (
-                                value[:30] + "..." if len(value) > 30 else value
-                            ),
+                            "value_length": len(value),
                             "injection_type": "command_injection",
                             "risk_level": "HIGH",
                         },
@@ -406,9 +405,7 @@ def check_sensitive_paths(
                         {
                             "parameter": key,
                             "pattern": pattern,
-                            "value_preview": (
-                                value[:40] + "..." if len(value) > 40 else value
-                            ),
+                            "value_length": len(value),
                             "risk_level": "MEDIUM",
                         },
                         SecuritySeverity.WARNING,
@@ -431,9 +428,9 @@ def check_production_indicators(
         List of security warnings
     """
     warnings = []
-    lowered = data_to_lower_cached(parameters)
+    found = set(_PRODUCTION_WORDS.findall(data_to_lower_cached(parameters)))
 
-    if any(env in lowered for env in ["prod", "production", "live"]):
+    if found:
         warning_msg = (
             "WARNING: Production environment detected - ensure proper authorization"
         )
@@ -442,14 +439,8 @@ def check_production_indicators(
         audit_logger.log_security_event(
             "PRODUCTION_ENVIRONMENT",
             {
-                "detected_indicators": [
-                    env for env in ["prod", "production", "live"] if env in lowered
-                ],
-                "parameter_preview": (
-                    str(parameters)[:100] + "..."
-                    if len(str(parameters)) > 100
-                    else str(parameters)
-                ),
+                "detected_indicators": sorted(found),
+                "parameters": sorted(map(str, parameters)),
                 "risk_level": "MEDIUM",
                 "recommendation": "Ensure proper authorization for production",
             },
@@ -464,6 +455,8 @@ def validate_file_operations(
     operation: str,
     sensitive_paths: list[str],
     audit_logger: SecurityAuditLogger,
+    *,
+    log_path: bool = True,
 ) -> list[str]:
     """Validate file operations for security concerns.
 
@@ -477,11 +470,16 @@ def validate_file_operations(
         operation: Type of operation being performed
         sensitive_paths: List of sensitive path patterns
         audit_logger: Logger for audit events
+        log_path: Whether the audit log may contain ``file_path``. Pass False
+            for text that is not known to be just a path, such as a command.
 
     Returns:
         List of security warnings found during validation
     """
     warnings = []
+    target: dict[str, Any] = (
+        {"file_path": file_path} if log_path else {"value_length": len(file_path)}
+    )
 
     # Check for path traversal attempts
     if ".." in file_path or "//" in file_path:
@@ -491,7 +489,7 @@ def validate_file_operations(
         audit_logger.log_security_event(
             "PATH_TRAVERSAL",
             {
-                "file_path": file_path,
+                **target,
                 "operation": operation,
                 "traversal_patterns": ["..", "//"],
                 "risk_level": "HIGH",
@@ -508,7 +506,7 @@ def validate_file_operations(
             audit_logger.log_security_event(
                 "SENSITIVE_FILE_ACCESS",
                 {
-                    "file_path": file_path,
+                    **target,
                     "operation": operation,
                     "matched_pattern": pattern,
                     "risk_level": "MEDIUM",
@@ -524,7 +522,7 @@ def validate_file_operations(
         audit_logger.log_security_event(
             "DESTRUCTIVE_OPERATION",
             {
-                "file_path": file_path,
+                **target,
                 "operation": operation,
                 "risk_level": "MEDIUM",
                 "recommendation": "Ensure proper safeguards and authorization",
@@ -565,21 +563,17 @@ def sanitize_command_parameters(
     if not isinstance(command, str):
         return str(command)
 
-    sanitized = command
-
     chars_to_escape = (
         dangerous_chars
         if dangerous_chars is not None
         else SecurityPatterns.get_dangerous_chars()
     )
-    for char in chars_to_escape:
-        if char in sanitized:
-            logger.warning(
-                "Potentially dangerous character '%s' found in command, escaping",
-                char,
-            )
-            sanitized = sanitized.replace(char, f"\\{char}")
+    if not chars_to_escape:
+        return command
 
+    sanitized = escape_shell_characters(command, chars_to_escape)
+    if sanitized != command:
+        logger.warning("Potentially dangerous characters found in command, escaping")
     return sanitized
 
 
@@ -597,10 +591,7 @@ def sanitize_error_message(
     Returns:
         Sanitized error message
     """
-    if not isinstance(error_msg, str):
-        return str(error_msg)
-
-    sanitized = error_msg
+    sanitized = str(error_msg)
     patterns = sanitization_patterns or SecurityPatterns.get_sanitization_patterns()
 
     for pattern, replacement in patterns:

@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Any
 
+from importobot.security.credential_patterns import reads_as_words
 from importobot.security.scanner_types import SecurityIssue
 
 if TYPE_CHECKING:
@@ -48,14 +49,14 @@ def scan_for_credentials(
             continue
 
         credential_type = match["credential_type"].upper()
-        base_severity = match.get("severity", "HIGH").upper()
+        base_severity = match.get("severity", "high").lower()
         confidence = match["confidence"]
 
         # Adjust severity based on confidence (false positive reduction)
         if confidence < 0.4:
-            adjusted_severity = "LOW"
+            adjusted_severity = "low"
         elif confidence < 0.6:
-            adjusted_severity = "MEDIUM"
+            adjusted_severity = "medium"
         else:
             adjusted_severity = base_severity
 
@@ -71,7 +72,7 @@ def scan_for_credentials(
             confidence=match["confidence"],
             remediation=match["remediation"],
             context=get_context_fn(content, match["line_number"]),
-            rule_id=f"CRED_{credential_type}_{adjusted_severity}",
+            rule_id=f"CRED_{credential_type}_{adjusted_severity.upper()}",
         )
         issues.append(issue)
 
@@ -105,7 +106,7 @@ def scan_for_suspicious_variables(
     variable_patterns = [
         r"\$\{([a-zA-Z_][a-zA-Z0-9_]*)\}",  # ${VARIABLE}
         r"\$\{([a-zA-Z_][a-zA-Z0-9_]*)\s+",  # ${VARIABLE} with following content
-        r"([a-zA-Z_][a-zA-Z0-9_]*)\s*=",  # VARIABLE = value
+        r"(?<![a-zA-Z0-9_])([a-zA-Z_][a-zA-Z0-9_]*)\s*=",  # VARIABLE = value
     ]
 
     for line_num, line in enumerate(lines, 1):
@@ -116,52 +117,23 @@ def scan_for_suspicious_variables(
 
                 # Check if variable name is suspicious
                 if _is_suspicious_variable(var_name, suspicious_variables):
-                    # Enhanced false positive reduction for variables
-                    value_start = match.end()
-                    remaining_line = line[value_start:]
-
-                    # Check for false positive indicators in the context
-                    # Use more limited context to avoid false positives from section
-                    # headers
-                    context_lines = []
-                    # Add a few lines around, but avoid section headers
-                    for i in range(max(0, line_num - 1), min(len(lines), line_num + 2)):
-                        line_content = lines[i].strip()
-                        # Skip section headers (lines that start and end with ***)
-                        starts_with_stars = line_content.startswith("***")
-                        ends_with_stars = line_content.endswith("***")
-                        is_section_header = starts_with_stars and ends_with_stars
-                        if not is_section_header:
-                            context_lines.append(line_content)
-
-                    limited_context = " ".join(context_lines)
-                    is_safe_remaining = _contains_safe_keywords(
-                        remaining_line, safe_keywords
-                    )
-                    is_placeholder = _is_placeholder_context(
-                        limited_context, placeholder_indicators
-                    )
-                    if is_safe_remaining or is_placeholder:
+                    if _marked_as_placeholder(
+                        line[match.end() :],
+                        lines[line_num - 2] if line_num > 1 else "",
+                        safe_keywords,
+                        placeholder_indicators,
+                    ):
                         continue
-
-                    severity = _get_variable_severity(var_name)
-
-                    # Reduce severity for likely placeholder variables
-                    if _is_placeholder_context(limited_context, placeholder_indicators):
-                        severity = "low"
-                        confidence = 0.3
-                    else:
-                        confidence = 0.8
 
                     issue = SecurityIssue(
                         issue_type="suspicious_variable",
-                        severity=severity,
+                        severity=_get_variable_severity(var_name),
                         file_path=file_path,
                         line_number=line_num,
                         column_number=match.start(),
                         description=f"Suspicious variable name: {var_name}",
                         match_text=match.group(0),
-                        confidence=confidence,
+                        confidence=0.8,
                         remediation=(
                             "Use generic variable names or load from environment"
                         ),
@@ -195,10 +167,7 @@ def scan_for_hardcoded_patterns(
     issues = []
 
     for line_num, line in enumerate(lines, 1):
-        line_lower = line.lower()
-        comment_text = ""
-        if "#" in line_lower:
-            comment_text = line_lower.split("#", 1)[1]
+        comment_text = _split_comment(line)[1]
 
         for pattern_config in hardcoded_patterns:
             matches = re.finditer(pattern_config["pattern"], line)
@@ -206,9 +175,7 @@ def scan_for_hardcoded_patterns(
                 # Check if this is likely a false positive
                 if _is_false_positive(match.group(0), safe_keywords):
                     continue
-                if comment_text and _contains_safe_keywords(
-                    comment_text, safe_keywords
-                ):
+                if _comment_marks_example(comment_text, safe_keywords):
                     continue
 
                 issue = SecurityIssue(
@@ -297,15 +264,59 @@ def _safe_keyword_pattern(safe_keywords: set[str]) -> re.Pattern[str] | None:
 
 
 def _is_false_positive(text: str, safe_keywords: set[str]) -> bool:
-    """Check if a match is likely a false positive.
+    """Check if a match is a placeholder rather than a real value.
 
-    Uses whole-word matching against ``safe_keywords`` so substrings inside
-    real credential values cannot accidentally suppress findings.
+    A safe keyword has to be a whole word, in a value that consists of words.
+    Inside a random value it says nothing about the value.
     """
     pattern = _safe_keyword_pattern(safe_keywords)
     if pattern is None:
         return False
-    return pattern.search(text) is not None
+    return any(
+        pattern.search(token) and reads_as_words(token) for token in text.split()
+    )
+
+
+def _split_comment(line: str) -> tuple[str, str]:
+    """Split a line into its content and its comment, if it has one."""
+    match = re.search(r"(?:^|\s)#", line)
+    if match is None:
+        return line, ""
+    return line[: match.start()], line[match.end() :]
+
+
+def _comment_marks_example(comment: str, safe_keywords: set[str]) -> bool:
+    """Check if a comment says that the value next to it is an example.
+
+    "your" is only a sign inside a value: "# your prod password" describes a
+    real one.
+    """
+    pattern = _safe_keyword_pattern(safe_keywords - {"your"})
+    return pattern is not None and pattern.search(comment) is not None
+
+
+def _marked_as_placeholder(
+    rest_of_line: str,
+    previous_line: str,
+    safe_keywords: set[str],
+    placeholder_indicators: tuple[str, ...],
+) -> bool:
+    """Check if a variable's value or a comment on it says it is a placeholder."""
+    value, comment = _split_comment(rest_of_line)
+    before, comment_above = _split_comment(previous_line)
+    if before.strip():
+        comment_above = ""
+
+    if _is_false_positive(value, safe_keywords) or (
+        _is_placeholder_context(value, placeholder_indicators)
+        and all(map(reads_as_words, value.split()))
+    ):
+        return True
+    return any(
+        _comment_marks_example(text, safe_keywords)
+        or _is_placeholder_context(text, placeholder_indicators)
+        for text in (comment, comment_above)
+    )
 
 
 def _contains_safe_keywords(text: str, safe_keywords: set[str]) -> bool:

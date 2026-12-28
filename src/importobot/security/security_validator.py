@@ -139,8 +139,9 @@ class SecurityValidator:
                 sensitive information from error messages.
 
         Note (encryption key fallback - PR #90 review I9):
-            If the ``IMPORTOBOT_ENCRYPTION_KEY`` environment variable is
-            **not** set when this validator is constructed, an ephemeral
+            If neither ``IMPORTOBOT_ENCRYPTION_KEY`` nor
+            ``IMPORTOBOT_KEYRING_SERVICE`` is set when this validator is
+            constructed, an ephemeral
             32-byte key is generated for the lifetime of the process.
             Credentials encrypted with that key become undecryptable on
             process restart - this is a hard data-loss footgun for
@@ -183,13 +184,14 @@ class SecurityValidator:
             logger_name=f"{__name__}.audit",
         )
 
-        # Initialize credential manager. When IMPORTOBOT_ENCRYPTION_KEY is
-        # unset we fall back to an ephemeral 32-byte key for the lifetime
-        # of the process: encrypted credentials become undecryptable after
-        # restart (this is a hard data-loss footgun for callers that
-        # persist ciphertext — see CHANGELOG).
-        env_key = os.getenv("IMPORTOBOT_ENCRYPTION_KEY")
-        if env_key:
+        # Initialize credential manager. When neither IMPORTOBOT_ENCRYPTION_KEY
+        # nor IMPORTOBOT_KEYRING_SERVICE is set we fall back to an ephemeral
+        # 32-byte key for the lifetime of the process: encrypted credentials
+        # become undecryptable after restart, which loses data for callers
+        # that persist ciphertext.
+        if os.getenv("IMPORTOBOT_ENCRYPTION_KEY") or os.getenv(
+            "IMPORTOBOT_KEYRING_SERVICE"
+        ):
             self.credential_manager = CredentialManager()
         else:
             ephemeral_key = secrets.token_bytes(32)
@@ -304,30 +306,14 @@ class SecurityValidator:
 
         warnings = []
 
-        # Check for hardcoded credentials
-        warnings.extend(
-            check_hardcoded_credentials(
-                parameters, self.credential_manager, self._audit_logger
-            )
-        )
-
-        # Check for sensitive file paths and path traversal
+        # The credential checks at the end encrypt values in place, so every
+        # check that has to read the values runs before them.
         warnings.extend(
             check_sensitive_paths(
                 parameters,
                 self.sensitive_paths,
                 self._audit_logger,
-                self.validate_file_operations,
-            )
-        )
-
-        # Check for exposed credential patterns
-        warnings.extend(
-            check_credential_patterns(
-                parameters,
-                self.credential_registry,
-                self.credential_manager,
-                self._audit_logger,
+                self._check_parameter_path,
             )
         )
 
@@ -351,10 +337,33 @@ class SecurityValidator:
         # Check for production indicators
         warnings.extend(check_production_indicators(parameters, self._audit_logger))
 
+        # Check for hardcoded credentials
+        warnings.extend(
+            check_hardcoded_credentials(
+                parameters, self.credential_manager, self._audit_logger
+            )
+        )
+
+        # Check for exposed credential patterns
+        warnings.extend(
+            check_credential_patterns(
+                parameters,
+                self.credential_registry,
+                self.credential_manager,
+                self._audit_logger,
+            )
+        )
+
         duration_ms = (time.time() - start_time) * 1000
         self.log_validation_complete("SSH_PARAMETERS", len(warnings), duration_ms)
 
         return warnings
+
+    def _check_parameter_path(self, value: str, operation: str) -> list[str]:
+        """Validate a parameter value, which may hold more than a path."""
+        return validate_file_operations(
+            value, operation, self.sensitive_paths, self._audit_logger, log_path=False
+        )
 
     def sanitize_command_parameters(self, command: Any) -> str:
         """Sanitize command parameters honouring ``command_security_policy``.
@@ -443,12 +452,13 @@ class SecurityValidator:
             permissive: Reduced validation to minimize false positives
         """
         start_time = time.time()
+        steps = test_case.get("steps") or []
         self.log_validation_start(
             "TEST_CASE_SECURITY",
             {
                 "test_case_keys": list(test_case.keys()),
                 "has_steps": "steps" in test_case,
-                "steps_count": len(test_case.get("steps", [])),
+                "steps_count": len(steps),
             },
         )
 
@@ -459,7 +469,7 @@ class SecurityValidator:
         }
 
         if "ssh" in data_to_lower_cached(test_case):
-            for step in test_case.get("steps", []):
+            for step in steps:
                 if (
                     "ssh" in data_to_lower_cached(step)
                     or step.get("library") == "SSHLibrary"

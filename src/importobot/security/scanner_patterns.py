@@ -110,7 +110,10 @@ HARDCODED_VALUE_PATTERNS: list[dict[str, Any]] = [
     },
     {
         "name": "connection_string",
-        "pattern": r"(?i)(?:mongodb|redis|postgres|mysql)://[^:]+:[^@]+@",
+        "pattern": (
+            r"(?i)(?:mongodb|redis|postgres|mysql)[a-z+]{0,20}://"
+            r"[^\s:/@]{0,128}:[^\s@]{1,256}@"
+        ),
         "severity": "critical",
         "description": "Database connection string with credentials",
         "remediation": "Use separate credential management",
@@ -124,7 +127,7 @@ HARDCODED_VALUE_PATTERNS: list[dict[str, Any]] = [
     },
     {
         "name": "private_key",
-        "pattern": r"-----BEGIN\s+(?:RSA\s+)?PRIVATE\s+KEY-----",
+        "pattern": r"-----BEGIN\s+(?:[A-Z0-9]+\s+){0,4}PRIVATE\s+KEY-----",
         "severity": "critical",
         "description": "Hardcoded private key detected",
         "remediation": "Move to HSM or key management service",
