@@ -194,6 +194,12 @@ def reset_blueprint_templates() -> Generator[None, None, None]:
 
 
 @pytest.fixture(autouse=True)
+def reset_telemetry() -> None:
+    """Start without the client an earlier test enabled for the whole process."""
+    telemetry.reset_telemetry_client()
+
+
+@pytest.fixture(autouse=True)
 def configure_timeout(
     request: pytest.FixtureRequest, test_config: dict[str, Any]
 ) -> None:

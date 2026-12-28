@@ -133,7 +133,7 @@ class LayerQuery:
     data_ids: list[str] = field(default_factory=list)
     date_range: tuple[datetime, datetime] | None = None
     format_types: list[SupportedFormat] = field(default_factory=list)
-    quality_threshold: float = 0.0
+    quality_threshold: float = 0.0  # Recorded only: stored records have no score
     limit: int | None = None
     offset: int = 0
     filters: dict[str, Any] = field(default_factory=dict)

@@ -383,13 +383,17 @@ class TestFormatDetectionPerformance(unittest.TestCase):
         for runs, tests, cases in sizes:
             dataset = self._create_large_testrail_dataset(runs, tests, cases)
 
-            start_time = time.time()
-            detected_format = self.detector.detect_format(dataset)
-            detection_time = time.time() - start_time
+            # One run can be interrupted by anything else on the machine, so
+            # compare the fastest of several. A new detector has an empty cache.
+            timings = []
+            for _ in range(5):
+                detector = FormatDetector()
+                start_time = time.perf_counter()
+                detected_format = detector.detect_format(dataset)
+                timings.append(time.perf_counter() - start_time)
+                assert detected_format == SupportedFormat.TESTRAIL
 
-            results.append(detection_time)
-
-            assert detected_format == SupportedFormat.TESTRAIL
+            results.append(min(timings))
 
         # Performance should scale reasonably per business
         # requirements (not exponentially)

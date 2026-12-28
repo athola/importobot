@@ -195,8 +195,7 @@ class TestLocalStorageDataOps:
         sample_metadata: LayerMetadata,
     ) -> None:
         """Test data storage failure handling."""
-        # Mock json.dump to raise an exception
-        with patch("json.dump", side_effect=OSError("Disk full")):
+        with patch("os.replace", side_effect=OSError("Disk full")):
             result = storage_backend.store_data(
                 layer_name="bronze",
                 data_id="test_001",

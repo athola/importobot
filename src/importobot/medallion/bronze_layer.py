@@ -28,6 +28,7 @@ from importobot.medallion.interfaces.data_models import (
 from importobot.medallion.interfaces.enums import ProcessingStatus, SupportedFormat
 from importobot.medallion.interfaces.records import BronzeRecord, RecordMetadata
 from importobot.medallion.storage.base import StorageBackend
+from importobot.medallion.utils.query_filters import as_local_time
 from importobot.utils.logging import get_logger
 from importobot.utils.string_cache import data_to_lower_cached
 from importobot.utils.validation_models import (
@@ -158,18 +159,9 @@ class BronzeLayer(BaseMedallionLayer):
             self._enforce_in_memory_capacity()
             self._cache_bronze_record(data_id)
 
-            # Store in persistent storage backend if available
-            if self.storage_backend:
-                try:
-                    self.storage_backend.store_data(
-                        self.layer_name, data_id, data, metadata
-                    )
-                except Exception as storage_error:
-                    logger.warning(
-                        "Failed to store data in storage backend: %s",
-                        str(storage_error),
-                    )
-                    # Continue processing - in-memory storage is still available
+            errors = [] if validation_result.is_valid else validation_result.issues
+            if not self._persist(data_id, data, metadata):
+                errors = [*errors, f"Record {data_id} was not saved to storage"]
 
             end_time = datetime.now()
             processing_time = (end_time - start_time).total_seconds() * 1000
@@ -177,12 +169,12 @@ class BronzeLayer(BaseMedallionLayer):
             return ProcessingResult(
                 status=(
                     ProcessingStatus.COMPLETED
-                    if validation_result.is_valid
+                    if not errors and validation_result.is_valid
                     else ProcessingStatus.FAILED
                 ),
                 processed_count=1,
-                success_count=1 if validation_result.is_valid else 0,
-                error_count=0 if validation_result.is_valid else 1,
+                success_count=0 if errors or not validation_result.is_valid else 1,
+                error_count=1 if errors or not validation_result.is_valid else 0,
                 warning_count=validation_result.warning_count,
                 skipped_count=0,
                 processing_time_ms=processing_time,
@@ -191,9 +183,7 @@ class BronzeLayer(BaseMedallionLayer):
                 metadata=metadata,
                 quality_metrics=quality_metrics,
                 lineage=[lineage],
-                errors=(
-                    validation_result.issues if not validation_result.is_valid else []
-                ),
+                errors=errors,
             )
 
         except Exception as e:
@@ -215,6 +205,22 @@ class BronzeLayer(BaseMedallionLayer):
                 quality_metrics=DataQualityMetrics(),
                 errors=[str(e)],
             )
+
+    def _persist(self, data_id: str, data: Any, metadata: LayerMetadata) -> bool:
+        """Save a record to the storage backend, if there is one.
+
+        The record stays available in memory after a failure, but only until it
+        is evicted, so callers must report the failure.
+        """
+        if not self.storage_backend:
+            return True
+        try:
+            return self.storage_backend.store_data(
+                self.layer_name, data_id, data, metadata
+            )
+        except Exception as error:
+            logger.warning("Failed to store data in storage backend: %s", error)
+            return False
 
     def validate(self, data: Any) -> ValidationResult:
         """Validate raw data for Bronze layer ingestion."""
@@ -480,22 +486,18 @@ class BronzeLayer(BaseMedallionLayer):
         records = self._collect_in_memory_records(
             filter_criteria, effective_limit=effective_limit
         )
-        if records:
-            logger.debug(
-                "Retrieved %d bronze records from in-memory store", len(records)
-            )
-            return records
-
-        if not self.storage_backend:
+        if not self.storage_backend or len(records) >= effective_limit:
             return records
 
         try:
             storage_records = self._collect_persisted_records(
-                filter_criteria, effective_limit=effective_limit
+                filter_criteria,
+                effective_limit=effective_limit - len(records),
+                in_memory=self._data_store.keys() & self._metadata_store.keys(),
             )
         except Exception as error:  # pragma: no cover - defensive guard
             logger.error("Failed to retrieve bronze records: %s", str(error))
-            return []
+            return records
 
         records.extend(storage_records)
         return records
@@ -553,16 +555,25 @@ class BronzeLayer(BaseMedallionLayer):
         filter_criteria: dict[str, Any] | None,
         *,
         effective_limit: int,
+        in_memory: set[str],
     ) -> list[BronzeRecord]:
-        """Gather Bronze records from the persistent storage backend."""
+        """Gather the stored Bronze records that are not in memory.
+
+        Records are filtered here rather than by the backend, which does not
+        know this layer's filter names, so the limit cannot be passed on.
+        """
         if not self.storage_backend:
+            return []
+
+        stored_ids = self.storage_backend.list_data_ids(self.layer_name)
+        missing_ids = [data_id for data_id in stored_ids if data_id not in in_memory]
+        if not missing_ids:
             return []
 
         query = LayerQuery(
             layer_name=self.layer_name,
-            filters=filter_criteria or {},
-            limit=effective_limit,
-            offset=0,
+            data_ids=missing_ids,
+            limit=None if filter_criteria else effective_limit,
         )
         layer_data = self.storage_backend.query_data(self.layer_name, query)
 
@@ -573,7 +584,6 @@ class BronzeLayer(BaseMedallionLayer):
             strict=False,
         ):
             record_id = self._generate_data_id(data, metadata, serialized_data=None)
-
             context = _FilterContext(
                 record_id=record_id,
                 data=data,
@@ -840,14 +850,11 @@ class BronzeLayer(BaseMedallionLayer):
         """Parse incoming filter values into datetime for comparisons."""
         if value is None:
             return None
-        if isinstance(value, datetime):
-            return value
         if isinstance(value, str):
-            try:
-                return datetime.fromisoformat(value)
-            except ValueError:
-                return None
-        return None
+            value = datetime.fromisoformat(value)
+        if isinstance(value, datetime):
+            return as_local_time(value)
+        raise ValueError(f"Not a date and time: {value!r}")
 
     def _filter_record_id(
         self,
@@ -900,7 +907,7 @@ class BronzeLayer(BaseMedallionLayer):
         expected_dt = self._parse_datetime(expected)
         if not expected_dt:
             return True
-        return metadata.ingestion_timestamp < expected_dt
+        return as_local_time(metadata.ingestion_timestamp) < expected_dt
 
     def _filter_ingestion_after(
         self,
@@ -912,7 +919,7 @@ class BronzeLayer(BaseMedallionLayer):
         expected_dt = self._parse_datetime(expected)
         if not expected_dt:
             return True
-        return metadata.ingestion_timestamp > expected_dt
+        return as_local_time(metadata.ingestion_timestamp) > expected_dt
 
 
 __all__ = ["BronzeLayer"]
