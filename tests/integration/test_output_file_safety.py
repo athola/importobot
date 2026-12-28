@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from importobot import exceptions
+from importobot.__main__ import main
 from importobot.cli.handlers import InputType, detect_input_type
 from importobot.core.converter import (
     convert_directory,
@@ -94,3 +95,35 @@ def test_bracket_pattern_still_expands(tmp_path: Path) -> None:
         InputType.WILDCARD,
         [str(match)],
     )
+
+
+def _run(monkeypatch: pytest.MonkeyPatch, *argv: str) -> None:
+    monkeypatch.setattr("sys.argv", ["importobot", "--no-suggestions", *argv])
+    main()
+
+
+def test_output_flag_works_with_a_positional_input(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The flag used to be ignored, then reported as missing."""
+    source, suite = _write_case(tmp_path / "a.json", "alpha"), tmp_path / "a.robot"
+
+    _run(monkeypatch, str(source), "--output", str(suite))
+
+    assert "Log    alpha" in suite.read_text(encoding="utf-8")
+
+
+def test_conflicting_inputs_are_refused(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """One of the two was silently skipped."""
+    first = str(_write_case(tmp_path / "a.json", "alpha"))
+    second = str(_write_case(tmp_path / "b.json", "bravo"))
+
+    with pytest.raises(SystemExit):
+        _run(monkeypatch, first, "--files", second, "--output", str(tmp_path / "o"))
+
+    assert "only one of INPUT and --files" in capsys.readouterr().err
+    assert not (tmp_path / "o").exists()

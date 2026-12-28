@@ -36,22 +36,28 @@ def _check_conversion_flags(args: Any) -> bool:
     )
 
 
+def _reject_conflicting_inputs(args: Any, parser: Any) -> None:
+    """Stop when several inputs are named, since only one would be converted."""
+    sources = {
+        "INPUT": args.input and not args.fetch_format,
+        "--files": args.files,
+        "--directory": args.directory,
+        "--fetch-format": args.fetch_format,
+    }
+    given = [name for name, value in sources.items() if value]
+    if len(given) > 1:
+        parser.error(f"Use only one of {' and '.join(given)}")
+
+
 def _handle_api_ingest_logic(
     args: Any, _parser: Any, had_conversion_flags: bool
 ) -> bool:
     """Handle API ingest logic if needed."""
+    # The input is what gets fetched, so a lone path names the output
+    if args.input and not args.output_file:
+        args.output_file = args.input
+
     saved_payload_path = handle_api_ingest(args)
-
-    if not getattr(args, "input", None):
-        args.input = saved_payload_path
-
-    if (
-        getattr(args, "output", None)
-        and not getattr(args, "output_file", None)
-        and not getattr(args, "files", None)
-        and not getattr(args, "directory", None)
-    ):
-        args.output_file = args.output
 
     conversion_intended = any(
         [
@@ -113,6 +119,7 @@ def main() -> None:
 
     try:
         had_conversion_flags = _check_conversion_flags(args)
+        _reject_conflicting_inputs(args, parser)
 
         # Always configure, so templates from an earlier call are dropped.
         configure_template_sources(getattr(args, "robot_templates", None) or [])

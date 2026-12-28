@@ -11,6 +11,7 @@ from importobot.core.interfaces import ConversionEngine
 from importobot.core.keyword_generator import GenericKeywordGenerator
 from importobot.core.parsers import GenericTestFileParser
 from importobot.core.pattern_matcher import LibraryDetector
+from importobot.core.source_formats import normalize_export
 from importobot.core.templates.blueprints import render_with_blueprints
 from importobot.utils.logging import get_logger
 from importobot.utils.validation import (
@@ -52,6 +53,8 @@ class GenericConversionEngine(ConversionEngine):
         Args:
             json_data: The JSON data to convert
         """
+        json_data = normalize_export(json_data)
+
         # Escaped before rendering: templates may contain Python of their own.
         specialized = render_with_blueprints(_escape_imported(json_data))
         if specialized is not None:

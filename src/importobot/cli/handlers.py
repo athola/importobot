@@ -398,6 +398,9 @@ def handle_positional_args(
     args: argparse.Namespace, parser: argparse.ArgumentParser
 ) -> None:
     """Handle positional input arguments."""
+    if args.output and args.output_file:
+        parser.error("Give the output once: as OUTPUT_FILE or with --output")
+    args.output_file = args.output_file or args.output
     input_type, detected_files = detect_input_type(args.input)
 
     validate_input_and_output(input_type, detected_files, args, parser)

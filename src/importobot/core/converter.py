@@ -11,6 +11,7 @@ from typing import Any
 
 from importobot import exceptions
 from importobot.core.engine import GenericConversionEngine
+from importobot.core.source_formats import normalize_export
 from importobot.core.suggestions import GenericSuggestionEngine
 from importobot.services.performance_cache import cached_string_lower
 from importobot.utils.json_utils import load_json_file
@@ -109,7 +110,7 @@ class JsonToRobotConverter:
 def get_conversion_suggestions(json_data: dict[str, Any]) -> list[str]:
     """Generate suggestions to improve JSON test data for Robot conversion."""
     suggestion_engine = GenericSuggestionEngine()
-    return suggestion_engine.get_suggestions(json_data)
+    return suggestion_engine.get_suggestions(normalize_export(json_data))
 
 
 def apply_conversion_suggestions(
@@ -118,6 +119,8 @@ def apply_conversion_suggestions(
     """Apply automatic improvements to JSON test data for Robot Framework."""
     suggestion_engine = GenericSuggestionEngine()
     try:
+        if isinstance(json_data, dict):
+            json_data = normalize_export(json_data)
         return suggestion_engine.apply_suggestions(json_data)
     except exceptions.ImportobotError:
         # For invalid JSON structures, return the original data with no changes
