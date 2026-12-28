@@ -107,6 +107,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- SSH configuration steps pass their options by name (`timeout=30`).
+  SSHLibrary rejected the old form. "Set default configuration" steps now
+  use `Set Default Configuration` instead of the client keyword.
+- Templates from `--robot-template` no longer affect later calls to the
+  CLI entry point in the same process.
 - `pip install importobot` now works without dev dependencies: `pyyaml`,
   `requests`, and `typing-extensions` are imported at runtime but were
   not declared, so `import importobot` raised `ModuleNotFoundError`.

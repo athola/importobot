@@ -275,10 +275,10 @@ class SSHKeywordGenerator(BaseKeywordGenerator):
 
     def _generate_configuration_keywords(self, combined: str, test_data: str) -> str:
         """Generate SSH configuration keywords."""
-        if "set" in combined and ("configuration" in combined or "config" in combined):
-            return self.generate_configuration_keyword(test_data, "client")
         if "set default configuration" in combined:
             return self.generate_configuration_keyword(test_data, "default")
+        if "set" in combined and "config" in combined:
+            return self.generate_configuration_keyword(test_data, "client")
         return ""
 
     def _generate_command_execution_keywords(
@@ -414,11 +414,11 @@ class SSHKeywordGenerator(BaseKeywordGenerator):
             # Build Set Client Configuration with available parameters
             args = []
             if encoding:
-                args.extend(["encoding", encoding])
+                args.append(f"encoding={encoding}")
             if term_type:
-                args.extend(["term_type", term_type])
+                args.append(f"term_type={term_type}")
             if timeout:
-                args.extend(["timeout", timeout])
+                args.append(f"timeout={timeout}")
 
             if args:
                 return format_robot_framework_arguments(
@@ -433,9 +433,9 @@ class SSHKeywordGenerator(BaseKeywordGenerator):
 
             args = []
             if timeout:
-                args.extend(["timeout", timeout])
+                args.append(f"timeout={timeout}")
             if prompt:
-                args.extend(["prompt", prompt])
+                args.append(f"prompt={prompt}")
 
             if args:
                 return format_robot_framework_arguments(
