@@ -950,6 +950,8 @@ advanced = [
     { name = "scipy", version = "1.16.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
 ]
 all = [
+    { name = "cryptography" },
+    { name = "keyring" },
     { name = "matplotlib" },
     { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "numpy", version = "2.3.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
@@ -967,6 +969,8 @@ demo = [
     { name = "pandas" },
 ]
 enterprise = [
+    { name = "cryptography" },
+    { name = "keyring" },
     { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "numpy", version = "2.3.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
     { name = "pandas" },
@@ -1011,7 +1015,11 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "bleach", specifier = ">=6.3.0" },
+    { name = "cryptography", marker = "extra == 'all'", specifier = ">=42.0.0" },
+    { name = "cryptography", marker = "extra == 'enterprise'", specifier = ">=42.0.0" },
     { name = "cryptography", marker = "extra == 'security'", specifier = ">=42.0.0" },
+    { name = "keyring", marker = "extra == 'all'", specifier = ">=24.3.0" },
+    { name = "keyring", marker = "extra == 'enterprise'", specifier = ">=24.3.0" },
     { name = "keyring", marker = "extra == 'security'", specifier = ">=24.3.0" },
     { name = "matplotlib", marker = "extra == 'all'", specifier = ">=3.10.7" },
     { name = "matplotlib", marker = "extra == 'demo'", specifier = ">=3.10.7" },

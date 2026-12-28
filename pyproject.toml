@@ -81,6 +81,9 @@ medallion = [
     # "google-cloud-storage>=2.7.0",  # For GCP backend (commented out for now)
 ]
 enterprise = [
+    # Key rotation
+    "cryptography>=42.0.0",
+    "keyring>=24.3.0",
     # Enterprise features
     "pandas>=2.3.3",  # For advanced analytics
     "numpy>=2.2.6",   # For statistical analysis
@@ -90,6 +93,8 @@ enterprise = [
     # "google-cloud-storage>=2.7.0",  # GCP integration
 ]
 all = [
+    "cryptography>=42.0.0",
+    "keyring>=24.3.0",
     "matplotlib>=3.10.7",
     "numpy>=2.2.6",
     "pandas>=2.3.3",

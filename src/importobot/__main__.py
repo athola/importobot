@@ -6,6 +6,7 @@ to appropriate conversion functions.
 
 import json
 import sys
+from pathlib import Path
 from typing import Any
 
 from importobot import exceptions
@@ -47,6 +48,19 @@ def _reject_conflicting_inputs(args: Any, parser: Any) -> None:
     given = [name for name, value in sources.items() if value]
     if len(given) > 1:
         parser.error(f"Use only one of {' and '.join(given)}")
+
+
+def _reject_missing_sources(args: Any, parser: Any) -> None:
+    """Stop when a template or schema path is mistyped, instead of ignoring it."""
+    templates = [
+        entry.partition("=")[2] if "=" in entry[1:] else entry
+        for entry in getattr(args, "robot_templates", None) or []
+    ]
+    schemas = getattr(args, "input_schemas", None) or []
+    for flag, paths in (("--robot-template", templates), ("--input-schema", schemas)):
+        for path in paths:
+            if not Path(path).expanduser().exists():
+                parser.error(f"{flag}: no such file or directory: {path}")
 
 
 def _handle_api_ingest_logic(
@@ -120,6 +134,7 @@ def main() -> None:
     try:
         had_conversion_flags = _check_conversion_flags(args)
         _reject_conflicting_inputs(args, parser)
+        _reject_missing_sources(args, parser)
 
         # Always configure, so templates from an earlier call are dropped.
         configure_template_sources(getattr(args, "robot_templates", None) or [])

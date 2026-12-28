@@ -8,6 +8,7 @@ from collections.abc import Iterator
 
 import pytest
 
+import importobot
 from importobot.context import (
     ApplicationContext,
     clear_context,
@@ -112,3 +113,14 @@ def test_client_needs_only_the_address_and_tokens() -> None:
     )
     assert isinstance(client, TestRailClient)
     assert client._session.verify is True
+
+
+def test_exported_classes_work_as_types() -> None:
+    """The hooks type-check this file, so a broken stub fails there."""
+
+    class Special(importobot.ValidationError):
+        """Subclass an exported exception."""
+
+    converter: importobot.JsonToRobotConverter = importobot.JsonToRobotConverter()
+    assert "T" in converter.convert({"name": "T", "steps": []})
+    assert issubclass(Special, importobot.ImportobotError)

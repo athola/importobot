@@ -704,11 +704,9 @@ class DataIngestionService:
         format_type = SupportedFormat.UNKNOWN
         if hasattr(self, "format_service") and self.format_service:
             try:
-                detection_result = self.format_service.detect_format(data)
-                format_type = detection_result.detected_format
-            except Exception:
-                # If format detection fails, keep UNKNOWN
-                pass
+                format_type = self.format_service.detect_format(data)
+            except Exception as e:
+                logger.warning("Format detection failed for %s: %s", source_path, e)
 
         return LayerMetadata(
             source_path=source_path,

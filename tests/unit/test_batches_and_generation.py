@@ -6,13 +6,19 @@ import time
 from argparse import ArgumentParser, Namespace
 from pathlib import Path
 from typing import Any
+from unittest.mock import Mock
 
 import pytest
 
 from importobot import JsonToRobotConverter, exceptions
+from importobot.__main__ import main
 from importobot.cli.handlers import handle_files_conversion
 from importobot.core.converter import convert_file, convert_multiple_files
+from importobot.medallion.interfaces.enums import SupportedFormat
+from importobot.services.data_ingestion_service import DataIngestionService
+from importobot.services.format_detection_service import FormatDetectionService
 from importobot.services.optimization_service import OptimizationService
+from importobot.services.quality_assessment_service import stable_weighted_average
 from importobot.utils import json_utils
 from importobot.utils.file_operations import process_single_file_with_suggestions
 from importobot.utils.rate_limiter import RateLimiter
@@ -178,3 +184,47 @@ def test_maximize_finds_the_highest_value(algorithm: str) -> None:
     # Annealing is random, but it never returns less than it started with
     assert outcome.parameters["x"] == pytest.approx(3, abs=3.01)
     assert outcome.score == pytest.approx(-((outcome.parameters["x"] - 3) ** 2))
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        ["--robot-template", "gone.robot"],
+        ["--robot-template", "name=gone.robot"],
+        ["--input-schema", "gone.md"],
+    ],
+)
+def test_mistyped_source_stops_the_conversion(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    extra: list[str],
+) -> None:
+    """A template or schema that does not exist is an error, not a warning."""
+    monkeypatch.chdir(tmp_path)
+    source = _write(tmp_path / "x.json")
+    monkeypatch.setattr("sys.argv", ["importobot", source, "o.robot", *extra])
+    with pytest.raises(SystemExit, match="2"):
+        main()
+    assert "gone" in capsys.readouterr().err
+    assert not (tmp_path / "o.robot").exists()
+
+
+def test_weighted_average_keeps_small_values() -> None:
+    """Large values that cancel out leave the small one."""
+    assert stable_weighted_average([1e16, 1.0, -1e16], [1, 1, 1]) == pytest.approx(
+        1 / 3
+    )
+
+
+def test_ingestion_records_the_detected_format() -> None:
+    """The format found by the detection service reaches the metadata."""
+    layer = Mock()
+    layer.ingest.return_value = Mock(details={})
+    data = {"testCase": {"name": "T"}, "execution": {"status": "PASS"}, "cycle": {}}
+    expected = FormatDetectionService().detect_format(data)
+    assert expected is not SupportedFormat.UNKNOWN
+    DataIngestionService(
+        layer, format_service=FormatDetectionService()
+    ).ingest_data_dict(data)
+    assert layer.ingest.call_args.args[1].format_type is expected

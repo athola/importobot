@@ -57,14 +57,6 @@ class ZephyrClient(BaseAPIClient):
             "requires_keys_stage": False,
             "supports_field_selection": True,
         },
-        # Two-stage approach - keys first, then detailed test case information
-        {
-            "name": "two_stage_fetch",
-            "keys_search": "/rest/tests/1.0/testcase/search",
-            "details_search": "/rest/atm/1.0/testcase/search",
-            "requires_keys_stage": True,
-            "supports_field_selection": True,
-        },
         {
             "name": "two_stage_rest_tests",
             "keys_search": "/rest/tests/1.0/testcase/search",

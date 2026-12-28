@@ -5,6 +5,7 @@ Handles data quality metrics calculation and validation reporting.
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from importobot.medallion.bronze.validation import BronzeValidator
@@ -18,8 +19,8 @@ logger = get_logger()
 def stable_weighted_average(values: list[float], weights: list[float]) -> float:
     """Calculate weighted average with numerical stability.
 
-    Uses Kahan summation algorithm to minimize floating-point errors
-    and includes proper validation for edge cases.
+    Both sums are exact before the division, so large values of opposite sign
+    do not hide small ones.
 
     Args:
         values: List of values to average
@@ -37,23 +38,10 @@ def stable_weighted_average(values: list[float], weights: list[float]) -> float:
     if not values:
         return 0.0
 
-    # Use Kahan summation for numerical stability
-    total_weight = 0.0
-    weighted_sum = 0.0
-    compensation = 0.0  # Compensation term for lost low-order bits
-
-    for val, weight in zip(values, weights, strict=False):
-        # Add weight to total with Kahan summation
-        y = weight - compensation
-        t = total_weight + y
-        compensation = (t - total_weight) - y
-        total_weight = t
-
-        # Add weighted value to sum with Kahan summation
-        y = (val * weight) - compensation
-        t = weighted_sum + y
-        compensation = (t - weighted_sum) - y
-        weighted_sum = t
+    total_weight = math.fsum(weights)
+    weighted_sum = math.fsum(
+        val * weight for val, weight in zip(values, weights, strict=True)
+    )
 
     # Check for near-zero total weight to avoid division by very small numbers
     if abs(total_weight) < 1e-10:

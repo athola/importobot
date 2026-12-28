@@ -508,8 +508,13 @@ def test_zephyr_client_supports_multiple_auth_strategies() -> None:
     assert client_basic is not None
     assert client_dual is not None
 
-    # Verify API patterns are configured (includes new working_two_stage pattern)
-    assert len(client_bearer.API_PATTERNS) == 6
+    # Each way of asking the server is tried once
+    requests = [
+        {key: value for key, value in pattern.items() if key != "name"}
+        for pattern in client_bearer.API_PATTERNS
+    ]
+    assert len(requests) == 5
+    assert all(requests.count(request) == 1 for request in requests)
     assert len(client_bearer.AUTH_STRATEGIES) == 4
 
 
