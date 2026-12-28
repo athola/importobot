@@ -494,20 +494,6 @@ class BuiltInKeywordGenerator(
             "Please provide proper parameters."
         )
 
-    def _extract_value_from_data(self, test_data: str) -> str:
-        """Extract value from test data string."""
-        # Look for common value patterns
-        value_match = re.search(r"value:\s*([^,\s]+)", test_data)
-        if value_match:
-            return value_match.group(1)
-
-        # Look for quoted strings
-        quote_match = re.search(r'"([^"]*)"', test_data)
-        if quote_match:
-            return quote_match.group(1)
-
-        return ""
-
     def generate_verification_keyword(
         self, description: str, test_data: str, expected: str
     ) -> str:

@@ -50,13 +50,6 @@ class HierarchicalClassificationResult:
     format_posteriors: dict[str, float]  # P(format|E, is_test_data)
     format_likelihoods: dict[str, float]  # P(E|format) for analysis
 
-    @property
-    def best_format(self) -> str | None:
-        """Return format with highest posterior, or None if no test data."""
-        if not self.is_test_data or not self.format_posteriors:
-            return None
-        return max(self.format_posteriors.items(), key=lambda x: x[1])[0]
-
 
 class HierarchicalClassifier:
     """Two-stage hierarchical Bayesian classifier for format detection.

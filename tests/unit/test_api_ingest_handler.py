@@ -53,27 +53,6 @@ def make_args(**overrides: object) -> Namespace:
     return Namespace(**defaults)
 
 
-@pytest.fixture
-def fake_config(monkeypatch: pytest.MonkeyPatch) -> APIIngestConfig:
-    """Provide a configuration fixture and patch resolver to return it."""
-    config = APIIngestConfig(
-        fetch_format=SupportedFormat.JIRA_XRAY,
-        api_url="https://jira.example/rest",
-        tokens=[SAMPLE_TOKEN],
-        user="jira-user",
-        project_name="JIRA",
-        project_id=None,
-        output_dir=Path.cwd(),
-        max_concurrency=None,
-        insecure=False,
-    )
-
-    monkeypatch.setattr(
-        "importobot.cli.handlers.resolve_api_ingest_config", lambda args: config
-    )
-    return config
-
-
 def test_handle_api_ingest_writes_payload(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

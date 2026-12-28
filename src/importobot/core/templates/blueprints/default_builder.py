@@ -247,7 +247,6 @@ def _apply_learned_pattern(
         step_lines,
         replace_connection=_replace_connection,
         extract_assigned_variable=_extract_assigned_variable,
-        var_token=_var_token,
     )
 
 

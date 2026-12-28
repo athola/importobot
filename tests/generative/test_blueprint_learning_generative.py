@@ -23,13 +23,11 @@ def _restrict_cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 def reset_registry_state() -> Iterator[None]:
     registry.TEMPLATE_REGISTRY.clear()
     registry.KNOWLEDGE_BASE.clear()
-    registry.KEYWORD_LIBRARY.clear()
     registry.RESOURCE_IMPORTS.clear()
     registry.TEMPLATE_STATE["base_dir"] = None
     yield
     registry.TEMPLATE_REGISTRY.clear()
     registry.KNOWLEDGE_BASE.clear()
-    registry.KEYWORD_LIBRARY.clear()
     registry.RESOURCE_IMPORTS.clear()
     registry.TEMPLATE_STATE["base_dir"] = None
 

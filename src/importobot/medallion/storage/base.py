@@ -136,15 +136,3 @@ class StorageBackend(ABC):
         Returns:
             True if restore was successful, False otherwise
         """
-
-    def get_config(self) -> dict[str, Any]:
-        """Get the current configuration."""
-        return self.config.copy()
-
-    def update_config(self, new_config: dict[str, Any]) -> None:
-        """Update the configuration.
-
-        Args:
-            new_config: New configuration parameters
-        """
-        self.config.update(new_config)

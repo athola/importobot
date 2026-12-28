@@ -9,8 +9,6 @@ even if it cannot be categorized or structured.
 """
 
 from importobot.medallion.bronze.format_models import (
-    EvidenceWeight,
-    FieldDefinition,
     FormatDefinition,
 )
 from importobot.medallion.interfaces.enums import SupportedFormat
@@ -41,48 +39,5 @@ def create_unknown_format() -> FormatDefinition:
         # Metadata
         version="1.0",
         author="Bronze Layer Format Detection System",
-        created_date="2025-09-23",
-    )
-
-
-def create_placeholder_format(name: str, description: str = "") -> FormatDefinition:
-    """Create a placeholder format definition for future implementation.
-
-    This allows teams to define new formats that will be supported later
-    without breaking the detection system.
-
-    Args:
-        name: Format name for logging and identification
-        description: Optional description of the format
-
-    Returns:
-        A minimal format definition that can be extended later
-    """
-    return FormatDefinition(
-        name=f"Placeholder: {name}",
-        format_type=SupportedFormat.UNKNOWN,  # Will need updating when
-        description=(
-            f"Placeholder for future format: {description}"
-            if description
-            else f"Placeholder for {name}"
-        ),
-        # Minimal structure - to be filled in when implementing
-        unique_indicators=[
-            FieldDefinition(
-                name="__placeholder__",
-                evidence_weight=EvidenceWeight.NONE,
-                description="Placeholder field - replace with actual format indicators",
-            )
-        ],
-        strong_indicators=[],
-        moderate_indicators=[],
-        weak_indicators=[],
-        # Conservative parameters
-        confidence_boost_threshold=0.5,
-        confidence_boost_factor=0.5,
-        min_score_threshold=10,  # High threshold until properly implemented
-        # Metadata
-        version="0.1.0-placeholder",
-        author="Format Placeholder System",
         created_date="2025-09-23",
     )

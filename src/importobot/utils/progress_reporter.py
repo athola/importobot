@@ -1,8 +1,6 @@
 """Reusable progress reporting utilities."""
 
 import logging
-from collections.abc import Callable
-from typing import Any
 
 from importobot.utils.defaults import PROGRESS_CONFIG
 from importobot.utils.logging import get_logger
@@ -121,52 +119,3 @@ class BatchProgressReporter(ProgressReporter):
                 f"{self.operation_name}: {current_index}/{batch_size} "
                 f"({progress_percent:.1f}%)"
             )
-
-
-def with_progress_reporting(
-    total_items: int,
-    operation_name: str = "operation",
-    logger: logging.Logger | None = None,
-    milestone_percentage: int | None = None,
-) -> Callable[..., Any]:
-    """Add progress reporting to functions.
-
-    Args:
-        total_items: Total number of items to process
-        operation_name: Name of the operation
-        logger: Logger instance to use
-        milestone_percentage: Progress reporting interval
-
-    Returns:
-        Decorator function
-    """
-
-    def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
-        def wrapper(*args: Any, **kwargs: Any) -> Any:
-            injected_reporter = kwargs.pop("reporter", None)
-            reporter = injected_reporter or ProgressReporter(logger, operation_name)
-            reporter.initialize(total_items, milestone_percentage)
-
-            try:
-                result = func(reporter, *args, **kwargs)
-                reporter.complete()
-                return result
-            except Exception as e:
-                reporter.logger.error("Error in %s: %s", operation_name, e)
-                raise
-
-        return wrapper
-
-    return decorator
-
-
-def create_progress_callback(reporter: ProgressReporter) -> Callable[[int], None]:
-    """Create a progress callback function for use with other functions.
-
-    Args:
-        reporter: ProgressReporter instance
-
-    Returns:
-        Callback function that accepts increment value
-    """
-    return reporter.update

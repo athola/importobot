@@ -95,11 +95,6 @@ class TestEnumBasedSeverityLogging:
         content = self.log_stream.read()
         return [line.strip() for line in content.splitlines() if line.strip()]
 
-    def clear_log_messages(self) -> None:
-        """Clear logged messages."""
-        self.log_stream.seek(0)
-        self.log_stream.truncate(0)
-
     def test_log_with_error_severity(self) -> None:
         """Test logging with SecuritySeverity.ERROR."""
         details = {"test": "data", "severity": "high"}

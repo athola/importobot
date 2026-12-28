@@ -20,13 +20,11 @@ def _restrict_cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 def reset_registry_state() -> Iterator[None]:
     registry.TEMPLATE_REGISTRY.clear()
     registry.KNOWLEDGE_BASE.clear()
-    registry.KEYWORD_LIBRARY.clear()
     registry.RESOURCE_IMPORTS.clear()
     registry.TEMPLATE_STATE["base_dir"] = None
     yield
     registry.TEMPLATE_REGISTRY.clear()
     registry.KNOWLEDGE_BASE.clear()
-    registry.KEYWORD_LIBRARY.clear()
     registry.RESOURCE_IMPORTS.clear()
     registry.TEMPLATE_STATE["base_dir"] = None
 
@@ -80,7 +78,7 @@ Sample
     assert pattern_by_token.command_token == "setconfig"
 
 
-def test_configure_template_sources_skips_invalid_helpers(tmp_path: Path) -> None:
+def test_configure_template_sources_skips_python_helpers(tmp_path: Path) -> None:
     bad_py = tmp_path / "broken.py"
     bad_py.write_text("def oops(:\n", encoding="utf-8")
 

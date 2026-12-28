@@ -20,13 +20,12 @@ Format definitions are based on research into:
 from .generic_format import create_generic_format
 from .testlink_format import create_testlink_format
 from .testrail_format import create_testrail_format
-from .unknown_format import create_placeholder_format, create_unknown_format
+from .unknown_format import create_unknown_format
 from .xray_format import create_xray_format
 from .zephyr_format import create_zephyr_format
 
 __all__ = [
     "create_generic_format",
-    "create_placeholder_format",
     "create_testlink_format",
     "create_testrail_format",
     "create_unknown_format",

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from datetime import datetime
 from typing import Any
 
 from importobot.utils.validation_models import ValidationResult
@@ -18,42 +17,6 @@ from .data_models import (
     ProcessingResult,
 )
 from .records import BronzeRecord, RecordMetadata
-
-
-class StorageBackend(ABC):
-    """Abstract storage backend for medallion layer data persistence with versioning."""
-
-    @abstractmethod
-    def store(self, record: BronzeRecord) -> str:
-        """Store a Bronze record and return storage location."""
-        pass  # pylint: disable=unnecessary-pass
-
-    @abstractmethod
-    def retrieve(
-        self, record_id: str, version: str | None = None
-    ) -> BronzeRecord | None:
-        """Retrieve a Bronze record by ID and optional version."""
-        pass  # pylint: disable=unnecessary-pass
-
-    @abstractmethod
-    def list_versions(self, record_id: str) -> list[str]:
-        """List all available versions for a record."""
-        pass  # pylint: disable=unnecessary-pass
-
-    @abstractmethod
-    def delete(self, record_id: str, version: str | None = None) -> bool:
-        """Delete a record or specific version."""
-        pass  # pylint: disable=unnecessary-pass
-
-    @abstractmethod
-    def exists(self, record_id: str, version: str | None = None) -> bool:
-        """Check if a record or version exists."""
-        pass  # pylint: disable=unnecessary-pass
-
-    @abstractmethod
-    def get_metadata_index(self) -> dict[str, Any]:
-        """Get metadata index for all stored records."""
-        pass  # pylint: disable=unnecessary-pass
 
 
 class DataLayer(ABC):
@@ -123,10 +86,6 @@ class DataLayer(ABC):
             Quality metrics with scores and issue details
         """
 
-    def get_layer_name(self) -> str:
-        """Get the name of this layer."""
-        return self.layer_name
-
     # Enhanced methods for Bronze layer integration
     @abstractmethod
     def ingest_with_detection(
@@ -158,13 +117,3 @@ class DataLayer(ABC):
     ) -> list[BronzeRecord]:
         """Retrieve Bronze records based on filter criteria."""
         pass  # pylint: disable=unnecessary-pass
-
-    def get_quality_summary(self) -> dict[str, Any]:
-        """Get overall data quality summary for the layer."""
-        return {
-            "total_records": 0,
-            "quality_distribution": {},
-            "average_quality_score": 0.0,
-            "format_distribution": {},
-            "last_updated": datetime.now().isoformat(),
-        }

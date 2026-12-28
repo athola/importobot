@@ -1,15 +1,11 @@
 """Tests for progress reporting utilities."""
 
 import logging
-from unittest.mock import MagicMock, patch
-
-import pytest
+from unittest.mock import patch
 
 from importobot.utils.progress_reporter import (
     BatchProgressReporter,
     ProgressReporter,
-    create_progress_callback,
-    with_progress_reporting,
 )
 
 
@@ -186,116 +182,3 @@ class TestBatchProgressReporter:
             reporter.report_batch_progress(5, 10)
 
             mock_info.assert_not_called()
-
-
-class TestWithProgressReporting:
-    """Test with_progress_reporting decorator."""
-
-    def test_decorator_successful_execution(self) -> None:
-        """Test decorator with successful function execution."""
-
-        @with_progress_reporting(total_items=10, operation_name="test_op")
-        def test_function(reporter: ProgressReporter, x: int, y: int) -> int:
-            for _ in range(10):
-                reporter.update(1)
-            return x + y
-
-        with patch(
-            "importobot.utils.progress_reporter.ProgressReporter"
-        ) as mock_reporter_class:
-            mock_reporter = MagicMock()
-            mock_reporter_class.return_value = mock_reporter
-
-            result = test_function(
-                reporter=mock_reporter,
-                x=3,
-                y=4,
-            )
-
-            assert result == 7
-            mock_reporter.initialize.assert_called_once_with(10, None)
-            mock_reporter.complete.assert_called_once()
-
-    def test_decorator_with_exception(self) -> None:
-        """Test decorator handles exceptions properly."""
-
-        @with_progress_reporting(total_items=5, operation_name="failing_op")
-        def failing_function(reporter: ProgressReporter) -> None:
-            raise ValueError("Test error")
-
-        with patch(
-            "importobot.utils.progress_reporter.ProgressReporter"
-        ) as mock_reporter_class:
-            mock_reporter = MagicMock()
-            mock_reporter_class.return_value = mock_reporter
-
-            with pytest.raises(ValueError, match="Test error"):
-                failing_function(
-                    reporter=mock_reporter,
-                )
-
-            mock_reporter.initialize.assert_called_once()
-            mock_reporter.logger.error.assert_called_once()
-            args = mock_reporter.logger.error.call_args[0]
-            assert args[0] == "Error in %s: %s"
-            assert args[1] == "failing_op"
-            assert isinstance(args[2], ValueError)
-            assert str(args[2]) == "Test error"
-
-    def test_decorator_with_custom_logger_and_milestone(self) -> None:
-        """Test decorator with custom logger and milestone percentage."""
-        custom_logger = logging.getLogger("custom")
-
-        @with_progress_reporting(
-            total_items=20,
-            operation_name="custom_op",
-            logger=custom_logger,
-            milestone_percentage=25,
-        )
-        def custom_function(reporter: ProgressReporter) -> str:
-            _ = reporter  # Mark as used
-            return "done"
-
-        with patch(
-            "importobot.utils.progress_reporter.ProgressReporter"
-        ) as mock_reporter_class:
-            mock_reporter = MagicMock()
-            mock_reporter_class.return_value = mock_reporter
-
-            result = custom_function(
-                reporter=mock_reporter,
-            )
-
-            assert result == "done"
-            mock_reporter.initialize.assert_called_once_with(20, 25)
-
-
-class TestCreateProgressCallback:
-    """Test create_progress_callback function."""
-
-    def test_create_progress_callback_returns_callable(self) -> None:
-        """Test create_progress_callback returns a callable."""
-        reporter = ProgressReporter()
-        callback = create_progress_callback(reporter)
-
-        assert callable(callback)
-
-    def test_create_progress_callback_calls_update(self) -> None:
-        """Test that the callback calls reporter.update."""
-        reporter = ProgressReporter()
-        callback = create_progress_callback(reporter)
-
-        callback(5)
-
-        # Check that update was called with the increment
-        # Since update is a method, we need to check it was called
-        assert reporter.completed_items == 5
-
-    def test_create_progress_callback_with_custom_increment(self) -> None:
-        """Test callback with custom increment value."""
-        reporter = ProgressReporter()
-        callback = create_progress_callback(reporter)
-
-        callback(3)
-
-        assert reporter.completed_items == 3

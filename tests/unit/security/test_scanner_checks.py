@@ -14,7 +14,6 @@ import pytest
 from importobot.security import scanner_checks
 from importobot.security.credential_patterns import CredentialPatternRegistry
 from importobot.security.scanner_checks import (
-    _contains_safe_keywords,
     _get_variable_severity,
     _is_false_positive,
     _is_placeholder_context,
@@ -297,12 +296,6 @@ class TestHelperPredicates:
         assert _is_false_positive("EXAMPLE KEY", {"example"}) is True
         assert _is_false_positive("EXAMPLE_KEY", {"example"}) is False
         assert _is_false_positive("real_secret", {"example"}) is False
-
-    def test_contains_safe_keywords_returns_true_on_match(self) -> None:
-        assert _contains_safe_keywords("test value here", {"test"}) is True
-        # Substring no longer triggers — must be a stand-alone token.
-        assert _contains_safe_keywords("testenv value", {"test"}) is False
-        assert _contains_safe_keywords("real value", {"test"}) is False
 
     def test_is_placeholder_context_with_indicator_returns_true(self) -> None:
         assert _is_placeholder_context("foo bar", ("placeholder",)) is False

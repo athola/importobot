@@ -2,7 +2,6 @@
 
 import json
 import os
-import shutil
 import tempfile
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
@@ -213,75 +212,12 @@ def save_improved_json_and_convert(
     )
 
 
-def save_improved_json_file(
-    improved_data: dict[str, Any] | list[Any],
-    base_name: str,
-) -> str:
-    """Save improved JSON data to a file.
-
-    Args:
-        improved_data: Improved JSON data
-        base_name: Base name for output file
-
-    Returns:
-        Path to the saved file
-    """
-    improved_filename = f"{base_name}_improved.json"
-    with open(improved_filename, "w", encoding="utf-8") as f:
-        json.dump(improved_data, f, indent=2, ensure_ascii=False)
-    return improved_filename
-
-
-def backup_file(file_path: str | Path) -> str:
-    """Create a backup of the given file.
-
-    Args:
-        file_path: Path to the file to backup
-
-    Returns:
-        Path to the backup file
-    """
-    file_path = Path(file_path)
-    backup_path = file_path.with_suffix(f"{file_path.suffix}.backup")
-    shutil.copy2(file_path, backup_path)
-    return str(backup_path)
-
-
-def restore_file(backup_path: str | Path, original_path: str | Path) -> None:
-    """Restore a file from backup.
-
-    Args:
-        backup_path: Path to the backup file
-        original_path: Path where to restore the file
-    """
-    shutil.copy2(backup_path, original_path)
-
-
-def load_json_with_default(file_path: str | Path) -> dict[str, Any] | list[Any]:
-    """Load JSON file.
-
-    Args:
-        file_path: Path to the JSON file
-
-    Returns:
-        Loaded JSON data or empty dict if file doesn't exist
-    """
-    try:
-        return load_json_file(str(file_path))
-    except (FileNotFoundError, json.JSONDecodeError):
-        return {}
-
-
 __all__ = [
     "ConversionContext",
-    "backup_file",
     "convert_with_temp_file",
     "display_suggestion_changes",
     "load_json_file",  # Re-exported from json_utils
-    "load_json_with_default",
     "process_single_file_with_suggestions",
-    "restore_file",
     "save_improved_json_and_convert",
-    "save_improved_json_file",
     "temporary_json_file",
 ]

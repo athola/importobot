@@ -1,20 +1,18 @@
 # Blueprint Learning Pipeline
 
-Importobot analyzes existing Robot Framework suites to ensure that new conversions remain consistent with established patterns. The learning subsystem, located in `importobot.core.templates.blueprints.registry`, comprises four collaborating services:
+Importobot analyzes existing Robot Framework suites to ensure that new conversions remain consistent with established patterns. The learning subsystem, located in `importobot.core.templates.blueprints.registry`, comprises three collaborating stores:
 
 -   **TemplateRegistry**: An in-memory map of template keys to sanitized `SandboxedTemplate` objects. Keys are normalized variants of the original file stem (e.g., `foo`, `Foo`, `foo_bar`).
 -   **KnowledgeBase**: A categorized store of `StepPattern` instances, keyed by location (`cli`, `target`, `host`) and command tokens.
--   **KeywordLibrary**: An inventory of keyword names extracted from Robot resources and Python helpers, used to populate autocomplete-style suggestions during conversion.
 -   **ResourceImports**: A list of resource references discovered during template parsing, used to generate deterministic `Resource` statements in the final suites.
 
 ## Processing Stages
 
 1.  **Ingestion**:
     -   `configure_template_sources` clears all registries, resolves user-supplied paths (supporting `NAME=path` overrides), enforces CWD confinement, and imposes file-count and file-size limits (`MAX_TEMPLATE_FILES`, `MAX_TEMPLATE_FILE_SIZE_BYTES`).
-    -   `_ingest_source_file` normalizes line endings, strips BOMs, and rejects binary samples. Resources and Python helpers follow the same sanitization path to maintain registry consistency.
+    -   `_ingest_source_file` normalizes line endings, strips BOMs, and rejects binary samples. Resources follow the same sanitization path. Python helpers beside the templates are allowed, but nothing is learned from them.
 2.  **Pattern Extraction**:
     -   `_learn_from_template` iterates through Robot blocks beginning with `Switch Connection`, isolates the command token from subsequent `Write` or `Execute Command` statements, and generates a placeholder-aware `StepPattern`.
-    -   `_learn_from_python` performs AST parsing of helper modules to extract keyword names while ignoring invalid syntax.
 3.  **Knowledge Base Refresh**:
     -   Cleaned templates are registered under every derived key, patterns are stored in the knowledge base, and resource imports are deduplicated via `_format_resource_reference` to ensure stable relative paths when the blueprint directory is moved.
 4.  **Conversion**:
@@ -25,7 +23,7 @@ The pipeline is intentionally stateless between invocations; callers should init
 ## Error Handling
 
 -   Unreadable templates or resources raise a `TemplateIngestionError`, emit a warning, and the offending path is skipped. Tests cover unreadable files, symlinks, oversized payloads, and directory traversal attempts.
--   Invalid helper modules (due to syntax errors, disallowed placeholders, inline `Evaluate`, etc.) trigger a `TemplateIngestionError` and do not corrupt the registry.
+-   Templates and resources with disallowed content (placeholders, inline `Evaluate`, etc.) trigger a `TemplateIngestionError` and do not corrupt the registry.
 -   Conversion does not abort due to a bad template; default renderers ensure that output is produced even if all template sources fail.
 
 ## Troubleshooting

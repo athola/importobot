@@ -4,7 +4,6 @@ This module centralizes keyword definitions, library patterns, and intent recogn
 for Robot Framework conversion operations.
 """
 
-import re
 from typing import Any, ClassVar, cast
 
 from importobot.core.pattern_matcher import IntentType, PatternMatcher
@@ -923,32 +922,3 @@ class IntentRecognitionEngine:
     def get_ssh_security_guidelines(cls) -> list[str]:
         """Retrieve comprehensive SSH security guidelines."""
         return SSH_SECURITY_GUIDELINES
-
-    @classmethod
-    def validate_command_security(cls, command: str) -> dict[str, Any]:
-        """Validate a command for potential security issues."""
-        dangerous_patterns = [
-            (r"rm\s+-rf", "Dangerous recursive delete command"),
-            (r"sudo\s+", "Elevated privileges command"),
-            (r"chmod\s+777", "Overly permissive file permissions"),
-            (r"\|\s*sh", "Command piping to shell"),
-            (r"eval\s*\(", "Dynamic code evaluation"),
-            (r"`[^`]*`", "Command substitution"),
-            (r"&&\s*rm", "Chained delete command"),
-            (r"curl.*\|\s*sh", "Download and execute pattern"),
-        ]
-        issues = []
-        for pattern, description in dangerous_patterns:
-            if re.search(pattern, command, re.IGNORECASE):
-                issues.append(
-                    {"pattern": pattern, "description": description, "severity": "high"}
-                )
-        return {
-            "is_safe": len(issues) == 0,
-            "issues": issues,
-            "recommendation": (
-                "Review and sanitize command before execution"
-                if issues
-                else "Command appears safe"
-            ),
-        }

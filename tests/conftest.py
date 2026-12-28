@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from hypothesis import strategies as st
 
 from importobot import telemetry
 from importobot.core.templates import configure_template_sources
@@ -184,6 +185,16 @@ def test_config() -> dict[str, int | float]:
         "retry_count": 3,  # Number of retries for flaky tests
         "performance_multiplier": 1.0,  # Multiplier for performance thresholds
     }
+
+
+@pytest.fixture(scope="session", autouse=True)
+def build_unicode_table() -> None:
+    """Build Hypothesis' Unicode table before any test draws text.
+
+    A fresh checkout has no cached table. Building it inside a test under
+    coverage takes long enough to fail the "input generation is slow" check.
+    """
+    st.text(alphabet="a").validate()
 
 
 @pytest.fixture(autouse=True)

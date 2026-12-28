@@ -4,7 +4,6 @@
 # Abstract interfaces
 from .base_interfaces import (
     DataLayer,
-    StorageBackend,
 )
 
 # Data models
@@ -48,6 +47,5 @@ __all__ = [
     "ProcessingResult",
     "ProcessingStatus",
     "RecordMetadata",
-    "StorageBackend",
     "SupportedFormat",
 ]

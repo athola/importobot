@@ -242,23 +242,6 @@ class KnowledgeBase:
         return None
 
 
-class KeywordLibrary:
-    """Store discovered keyword names from templates/resources/python files."""
-
-    def __init__(self) -> None:
-        """Initialise the keyword store."""
-        self._keywords: set[str] = set()
-
-    def clear(self) -> None:
-        """Clear all cached keyword names."""
-        self._keywords.clear()
-
-    def add(self, name: str) -> None:
-        """Record a keyword name if it is non-empty."""
-        if name:
-            self._keywords.add(name.lower())
-
-
 class TemplateIngestionError(exceptions.ImportobotError):
     """Raised when template file ingestion encounters problems."""
 
@@ -267,7 +250,6 @@ class TemplateIngestionError(exceptions.ImportobotError):
 # These maintain state across the application lifetime
 TEMPLATE_REGISTRY = TemplateRegistry()
 KNOWLEDGE_BASE = KnowledgeBase()
-KEYWORD_LIBRARY = KeywordLibrary()
 RESOURCE_IMPORTS: list[str] = []
 SUITE_SETTINGS_REGISTRY: list[SuiteSettings] = []
 # Stores base directory and enabled status for template system
@@ -277,14 +259,12 @@ TEMPLATE_STATE: dict[str, Path | None | bool] = {"base_dir": None, "enabled": Fa
 __all__ = [
     "DISALLOWED_PLACEHOLDER_PREFIXES",
     "DISALLOWED_TEMPLATE_PATTERNS",
-    "KEYWORD_LIBRARY",
     "KNOWLEDGE_BASE",
     "MAX_TEMPLATE_VALUE_LENGTH",
     "RESOURCE_IMPORTS",
     "SUITE_SETTINGS_REGISTRY",
     "TEMPLATE_REGISTRY",
     "TEMPLATE_STATE",
-    "KeywordLibrary",
     "KnowledgeBase",
     "SandboxedTemplate",
     "StepPattern",

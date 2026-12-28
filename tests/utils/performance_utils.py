@@ -87,11 +87,6 @@ class SystemResources:
         return self._memory_info["usage_ratio"]
 
     @property
-    def is_under_load(self) -> bool:
-        """System appears to be under significant load."""
-        return self.load_ratio > 1.0 or self.memory_usage_ratio > 0.8
-
-    @property
     def performance_factor(self) -> float:
         """Performance multiplier based on system state."""
         load_factor = max(0.3, 1.0 / (1.0 + self.load_ratio))
@@ -173,20 +168,3 @@ class AdaptiveThresholds:
 def get_adaptive_thresholds() -> AdaptiveThresholds:
     """Get the global adaptive thresholds instance."""
     return AdaptiveThresholds()
-
-
-def adaptive_threshold(base_threshold: float, complexity_factor: float = 1.0) -> float:
-    """Get an adjusted threshold based on system performance."""
-    return get_adaptive_thresholds().adjust_threshold(base_threshold, complexity_factor)
-
-
-def system_info() -> dict[str, object]:
-    """Get system resource information for debugging."""
-    system = SystemResources()
-    return {
-        "cpu_count": system.cpu_count,
-        "load_ratio": system.load_ratio,
-        "memory_usage_ratio": system.memory_usage_ratio,
-        "performance_factor": system.performance_factor,
-        "is_under_load": system.is_under_load,
-    }

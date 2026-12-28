@@ -4,7 +4,6 @@ import re
 from collections.abc import Callable
 from typing import Any
 
-from importobot.core.context_analyzer import ContextAnalyzer
 from importobot.core.keywords.base_generator import BaseKeywordGenerator
 from importobot.core.keywords.generators.api_keywords import APIKeywordGenerator
 from importobot.core.keywords.generators.builtin_keywords import BuiltInKeywordGenerator
@@ -93,7 +92,6 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
         self.operating_system_generator = OperatingSystemKeywordGenerator()
         self.builtin_generator = BuiltInKeywordGenerator()
         self.multi_command_parser = MultiCommandParser()
-        self.context_analyzer = ContextAnalyzer()
 
         # Store library context for verification methods
         self.library_context: set[Any] = set()
@@ -101,28 +99,6 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
     def set_library_context(self, libraries: set[Any]) -> None:
         """Set the library context for library-aware verification methods."""
         self.library_context = libraries
-
-    def _get_library_aware_verification(self, content: str) -> str:
-        """Get library-aware verification keyword for ambiguous patterns.
-
-        This method delegates to the web generator's library-aware verification
-        to ensure consistent behavior across all verification keyword generation.
-
-        Args:
-            content: Placeholder content (e.g., "${container}    ${item}")
-
-        Returns:
-            Library-prefixed verification keyword for the current context
-        """
-        if not self.library_context:
-            # Fallback to standard verification if no library context
-            return f"Should Contain    {content}"
-
-        # Delegate to web generator for consistent library-aware verification
-        # Note: content already includes both test_data and expected
-        return self.web_generator.generate_library_aware_page_verification_keyword(
-            test_data=content, expected="", library_context=self.library_context
-        )
 
     def generate_step_keywords(self, step: dict[str, Any]) -> list[str]:
         """Generate Robot Framework keywords for a step."""
@@ -580,10 +556,6 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
         if "read" in combined and "output" in combined:
             return "Read Command Output"
         return self.ssh_generator.generate_execute_keyword(test_data)
-
-    def analyze_step_context(self, steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        """Analyze context across multiple steps for intelligent suggestions."""
-        return self.context_analyzer.analyze_step_context(steps)
 
     def _handle_ssh_configuration(self, description: str, test_data: str) -> str:
         """Handle SSH configuration operations."""

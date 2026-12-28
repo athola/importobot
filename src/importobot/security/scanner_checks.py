@@ -319,11 +319,6 @@ def _marked_as_placeholder(
     )
 
 
-def _contains_safe_keywords(text: str, safe_keywords: set[str]) -> bool:
-    """Check if text contains safe keywords as whole words."""
-    return _is_false_positive(text, safe_keywords)
-
-
 def _is_placeholder_context(
     context: str, placeholder_indicators: tuple[str, ...]
 ) -> bool:

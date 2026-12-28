@@ -220,22 +220,10 @@ class TestEdgeCasesAndErrorHandling:
         result = parser.parse_test_data("")
         assert not result
 
-        field_types = parser.detect_field_types({})
-        assert not field_types
-
-        commands = parser.generate_robot_commands({}, {})
-        assert not commands
-
     def test_parser_handles_empty_dict_gracefully(self) -> None:
         """Test parser handles empty dictionaries gracefully."""
 
         parser = MultiCommandParser()
-
-        field_types = parser.detect_field_types({})
-        assert not field_types
-
-        commands = parser.generate_robot_commands({}, {})
-        assert not commands
 
         # Should not trigger multi-command generation
         assert not parser.should_generate_multiple_commands("test description", {})
@@ -288,64 +276,6 @@ class TestEdgeCasesAndErrorHandling:
         assert result["chinese"] == "测试"
 
 
-class TestContextAnalysisAndSuggestions:
-    """Test context analysis across multiple steps for intelligent suggestions."""
-
-    def test_hash_calculation_suggestion(self) -> None:
-        """Test that hash calculation steps suggest comparison step."""
-        generator = GenericKeywordGenerator()
-
-        # First step: hash a file
-        step1 = {
-            "description": "Calculate hash of source file",
-            "testData": "file: source.txt, algorithm: blake2b",
-            "expectedResult": "Hash calculated",
-        }
-
-        # Second step: calculate hash of another file
-        step2 = {
-            "description": "Calculate hash of target file",
-            "testData": "file: target.txt, algorithm: blake2b",
-            "expectedResult": "Hash calculated",
-        }
-
-        # Context analyzer should suggest comparison step
-        context = [step1, step2]
-        suggestions = generator.analyze_step_context(context)
-
-        # Check that hash comparison suggestion is present
-        hash_suggestions = [
-            s for s in suggestions if s.get("type") == "hash_comparison"
-        ]
-        assert len(hash_suggestions) > 0
-        assert hash_suggestions[0]["description"] == "Hash values should be compared"
-        assert hash_suggestions[0]["position"] == "after_step_2"
-
-    def test_database_transaction_suggestions(self) -> None:
-        """Test database transaction lifecycle suggestions."""
-        generator = GenericKeywordGenerator()
-
-        steps = [
-            {
-                "description": "Insert user record",
-                "testData": "INSERT INTO users (name, email) VALUES "
-                "('Test', 'test@example.com')",
-                "expectedResult": "Record inserted",
-            },
-            {
-                "description": "Update user status",
-                "testData": "UPDATE users SET active = 1 WHERE email = "
-                "'test@example.com'",
-                "expectedResult": "Status updated",
-            },
-        ]
-
-        suggestions = generator.analyze_step_context(steps)
-
-        # Should suggest transaction handling
-        assert any(s["type"] == "missing_transaction" for s in suggestions)
-
-
 class TestEnhancedStepParser:
     """Test enhanced step parser implementation."""
 
@@ -360,46 +290,6 @@ class TestEnhancedStepParser:
         expected = {"username": "admin", "password": "secret", "remember": "true"}
 
         assert parsed_data == expected
-
-    def test_detect_input_field_types(self) -> None:
-        """Test detection of input field types from parsed data."""
-
-        parser = MultiCommandParser()
-
-        parsed_data = {
-            "email": "test@example.com",
-            "password": "secret123",
-            "age": "25",
-            "active": "true",
-        }
-
-        field_types = parser.detect_field_types(parsed_data)
-
-        expected = {
-            "email": "text",
-            "password": "password",
-            "age": "text",
-            "active": "checkbox",
-        }
-
-        assert field_types == expected
-
-    def test_generate_robot_commands_from_parsed_data(self) -> None:
-        """Test generation of Robot Framework commands from parsed data."""
-
-        parser = MultiCommandParser()
-
-        parsed_data = {"username": "admin", "password": "secret"}
-        field_types = {"username": "text", "password": "password"}
-
-        commands = parser.generate_robot_commands(parsed_data, field_types)
-
-        expected = [
-            "SeleniumLibrary.Input Text    id=username    admin",
-            "SeleniumLibrary.Input Password    id=password    secret",
-        ]
-
-        assert commands == expected
 
 
 class TestPerformanceAndScalability:

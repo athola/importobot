@@ -60,28 +60,6 @@ def hash_test_data() -> list[
 
 
 @pytest.fixture
-def steps_test_data() -> dict[str, object]:
-    """Sample test data with many steps for ordering tests."""
-    steps = [
-        {
-            "description": f"Step {i} description",
-            "testData": f"test data {i}",
-            "expectedResult": f"result {i}",
-        }
-        for i in range(1, 15)
-    ]
-
-    return {
-        "projectKey": "TEST",
-        "name": "many_steps_test",
-        "objective": "Test with many steps",
-        "priority": "Medium",
-        "labels": ["ordering"],
-        "testScript": {"type": "STEP_BY_STEP", "steps": steps},
-    }
-
-
-@pytest.fixture
 def hash_file_fixture(tmp_path: Path) -> Any:
     """Create a temporary hash_file.json for testing."""
     test_data = [

@@ -11,10 +11,8 @@ import pytest
 from importobot import exceptions
 from importobot.utils.validation import (
     FieldValidator,
-    ValidationContext,
     ValidationError,
     format_robot_framework_arguments,
-    require_valid_input,
     sanitize_error_message,
     sanitize_robot_string,
     validate_json_dict,
@@ -217,172 +215,6 @@ class TestValidateJsonSize:
             assert "memory exhaustion" in error_msg
 
 
-class TestRequireValidInputDecorator:
-    """Test require_valid_input decorator."""
-
-    def test_require_valid_input_with_valid_parameters(self) -> None:
-        """Test require_valid_input decorator with valid parameters."""
-
-        @require_valid_input(
-            (0, lambda x: validate_type(x, str, "param1")),
-            (1, lambda x: validate_type(x, int, "param2")),
-        )
-        def test_function(param1: str, param2: int) -> str:
-            return f"{param1}:{param2}"
-
-        result = test_function("hello", 42)
-        assert result == "hello:42"
-
-    def test_require_valid_input_with_invalid_parameters(self) -> None:
-        """Test require_valid_input decorator with invalid parameters."""
-
-        @require_valid_input(
-            (0, lambda x: validate_type(x, str, "param1")),
-            (1, lambda x: validate_type(x, int, "param2")),
-        )
-        def test_function(param1: str, param2: int) -> str:
-            return f"{param1}:{param2}"
-
-        with pytest.raises(ValidationError, match="param1 must be a str"):
-            test_function(42, 100)  # pyright: ignore[reportArgumentType]
-
-    def test_require_valid_input_with_fewer_args_than_validations(self) -> None:
-        """Test require_valid_input when fewer args provided than validations."""
-
-        @require_valid_input(
-            (0, lambda x: validate_type(x, str, "param1")),
-            (2, lambda x: validate_type(x, int, "param3")),  # Index 2 won't exist
-        )
-        def test_function(param1: str, param2: str = "default") -> str:
-            return f"{param1}:{param2}"
-
-        # Should only validate param1, skip validation for index 2
-        result = test_function("hello")
-        assert result == "hello:default"
-
-    def test_require_valid_input_preserves_function_metadata(self) -> None:
-        """Test that require_valid_input preserves function metadata."""
-
-        @require_valid_input((0, lambda x: validate_type(x, str, "param")))
-        def documented_function(param: str) -> str:
-            """This is a test function."""
-            return param
-
-        assert documented_function.__name__ == "documented_function"
-        assert documented_function.__doc__ == "This is a test function."
-
-
-class TestValidationContext:
-    """Test ValidationContext class."""
-
-    def test_validation_context_with_no_errors(self) -> None:
-        """Test ValidationContext when no validation errors occur."""
-        with ValidationContext() as ctx:
-            ctx.validate(True, "This should not trigger")
-            ctx.validate_type("hello", str, "text")
-            ctx.validate_not_empty("hello", "text")
-
-        # Should exit without raising
-
-    def test_validation_context_with_single_error(self) -> None:
-        """Test ValidationContext with single validation error."""
-
-        def run_validation() -> None:
-            with ValidationContext() as ctx:
-                ctx.validate(False, "This validation failed")
-
-        with pytest.raises(ValidationError, match="Validation failed"):
-            run_validation()
-
-    def test_validation_context_with_multiple_errors(self) -> None:
-        """Test ValidationContext accumulates multiple errors."""
-
-        def run_validation() -> None:
-            with ValidationContext() as ctx:
-                ctx.validate(False, "First error")
-                ctx.validate(False, "Second error")
-                ctx.validate_type(42, str, "param")
-
-        with pytest.raises(ValidationError) as exc_info:
-            run_validation()
-
-        error_msg = str(exc_info.value)
-        assert "First error" in error_msg
-        assert "Second error" in error_msg
-        assert "param must be a str" in error_msg
-
-    def test_validation_context_type_validation(self) -> None:
-        """Test ValidationContext type validation method."""
-
-        def run_validation() -> None:
-            with ValidationContext() as ctx:
-                ctx.validate_type(42, str, "number_param")
-
-        with pytest.raises(ValidationError) as exc_info:
-            run_validation()
-
-        assert "number_param must be a str, got int" in str(exc_info.value)
-
-    def test_validation_context_not_empty_validation(self) -> None:
-        """Test ValidationContext not empty validation method."""
-
-        def run_validation() -> None:
-            with ValidationContext() as ctx:
-                ctx.validate_not_empty("", "empty_param")
-
-        with pytest.raises(ValidationError) as exc_info:
-            run_validation()
-
-        assert "empty_param cannot be empty" in str(exc_info.value)
-
-    def test_validation_context_not_empty_with_whitespace(self) -> None:
-        """Test ValidationContext not empty validation with whitespace."""
-
-        def run_validation() -> None:
-            with ValidationContext() as ctx:
-                ctx.validate_not_empty("   ", "whitespace_param")
-
-        with pytest.raises(ValidationError) as exc_info:
-            run_validation()
-
-        assert "whitespace_param cannot be empty or whitespace" in str(exc_info.value)
-
-    def test_validation_context_mixed_validation_methods(self) -> None:
-        """Test ValidationContext with mixed validation methods."""
-
-        def run_validation() -> None:
-            with ValidationContext() as ctx:
-                ctx.validate(False, "Custom validation failed")
-                ctx.validate_type([], str, "list_param")
-                ctx.validate_not_empty({}, "dict_param")
-
-        with pytest.raises(ValidationError) as exc_info:
-            run_validation()
-
-        error_msg = str(exc_info.value)
-        assert "Custom validation failed" in error_msg
-        assert "list_param must be a str, got list" in error_msg
-        assert "dict_param cannot be empty" in error_msg
-
-    def test_validation_context_error_accumulation(self) -> None:
-        """Test that ValidationContext properly accumulates errors."""
-        ctx = ValidationContext()
-
-        ctx.validate(False, "Error 1")
-        assert len(ctx.errors) == 1
-
-        ctx.validate_type(42, str, "param")
-        assert len(ctx.errors) == 2
-
-        ctx.validate_not_empty("", "empty")
-        assert len(ctx.errors) == 3
-
-        # All errors should be present
-        assert "Error 1" in ctx.errors
-        assert any("param must be a str" in error for error in ctx.errors)
-        assert any("empty cannot be empty" in error for error in ctx.errors)
-
-
 class TestValidationErrorReexport:
     """Test ValidationError re-export."""
 
@@ -464,31 +296,6 @@ class TestIntegrationScenarios:
 
         assert validated_dict == json_data
         assert validated_string == json_string
-
-    def test_validation_context_full_scenario(self) -> None:
-        """Test ValidationContext in a full scenario."""
-
-        def run_validation() -> None:
-            with ValidationContext() as ctx:
-                # Mix of different validation types
-                ctx.validate(len("short") > 10, "String too short")
-                ctx.validate_type("not_a_number", int, "numeric_param")
-                ctx.validate_not_empty("", "required_field")
-
-                # Also test some passing validations
-                ctx.validate(len("hello") == 5, "String length should be 5")
-                ctx.validate_type([1, 2, 3], list, "list_param")
-
-        with pytest.raises(ValidationError) as exc_info:
-            run_validation()
-
-        error_msg = str(exc_info.value)
-        # Should contain failing validations but not passing ones
-        assert "String too short" in error_msg
-        assert "numeric_param must be a int" in error_msg
-        assert "required_field cannot be empty" in error_msg
-        # Should not contain passing validation messages
-        assert "String length should be 5" not in error_msg
 
     def test_cross_module_validation_compatibility(self) -> None:
         """Test that validation works across different modules."""

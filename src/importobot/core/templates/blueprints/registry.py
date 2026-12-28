@@ -33,7 +33,6 @@ Example usage:
 
 from __future__ import annotations
 
-import ast
 import hashlib
 import json
 import os
@@ -45,7 +44,6 @@ from typing import Any
 
 from importobot.config import MAX_TEMPLATE_FILE_SIZE_BYTES
 from importobot.core.templates.blueprints.storage import (
-    KEYWORD_LIBRARY,
     KNOWLEDGE_BASE,
     MAX_TEMPLATE_VALUE_LENGTH,
     RESOURCE_IMPORTS,
@@ -129,7 +127,6 @@ def configure_template_sources(entries: Sequence[str]) -> None:
     safe_root = Path.cwd().resolve()
     TEMPLATE_REGISTRY.clear()
     KNOWLEDGE_BASE.clear()
-    KEYWORD_LIBRARY.clear()
     RESOURCE_IMPORTS.clear()
     SUITE_SETTINGS_REGISTRY.clear()
     TEMPLATE_STATE["base_dir"] = None
@@ -310,8 +307,8 @@ def _ingest_source_file(
     if suffix in RESOURCE_EXTENSIONS:
         _register_resource(path, base_dir=base_dir)
         return
-    if suffix in PYTHON_EXTENSIONS:
-        _register_python(path)
+    # Python helpers may sit beside templates; nothing is learned from them.
+    logger.debug("Skipping Python helper %s", path)
 
 
 def _register_template(path: Path, key_override: str | None) -> None:
@@ -360,22 +357,6 @@ def _register_resource(path: Path, *, base_dir: Path | None) -> None:
     except Exception as exc:  # pragma: no cover - defensive guard
         raise TemplateIngestionError(
             f"Resource contains invalid content {path}: {exc}"
-        ) from exc
-
-
-def _register_python(path: Path) -> None:
-    try:
-        raw_content = path.read_text(encoding="utf-8")
-    except OSError as exc:
-        raise TemplateIngestionError(
-            f"Failed to read python template {path}: {exc}"
-        ) from exc
-    content = _sanitize_template_payload(raw_content)
-    try:
-        _learn_from_python(content)
-    except Exception as exc:  # pragma: no cover - defensive guard
-        raise TemplateIngestionError(
-            f"Python helper {path} has invalid content: {exc}"
         ) from exc
 
 
@@ -736,22 +717,6 @@ def _pattern_from_block(block: list[str]) -> StepPattern | None:
     )
 
 
-def _learn_from_python(content: str) -> None:
-    try:
-        module = ast.parse(content)
-    except SyntaxError:
-        return
-
-    for node in ast.walk(module):
-        if isinstance(node, ast.FunctionDef):
-            name = node.name.replace("_", " ")
-            KEYWORD_LIBRARY.add(name)
-        elif isinstance(node, ast.Assign):
-            for target in node.targets:
-                if isinstance(target, ast.Name) and target.id.isupper():
-                    KEYWORD_LIBRARY.add(target.id.lower())
-
-
 def _extract_keywords_from_lines(lines: list[str], keywords: set[str]) -> None:
     section: str | None = None
 
@@ -798,8 +763,6 @@ def _apply_template_analysis(
     """
     for pattern in analysis.patterns:
         KNOWLEDGE_BASE.add_pattern(pattern)
-    for keyword in analysis.keywords:
-        KEYWORD_LIBRARY.add(keyword)
     for resource in analysis.resource_imports:
         # Resolve resource paths relative to the template file's location
         if base_dir and not resource.startswith("${"):
@@ -980,7 +943,6 @@ def _log_ingestion_progress(count: int) -> None:
 
 
 __all__ = [
-    "KEYWORD_LIBRARY",
     "KNOWLEDGE_BASE",
     "MAX_TEMPLATE_VALUE_LENGTH",
     "RESOURCE_IMPORTS",

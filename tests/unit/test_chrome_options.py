@@ -7,7 +7,6 @@ import pytest
 
 from importobot.core.converter import JsonToRobotConverter
 from importobot.core.templates.blueprints.registry import (
-    KEYWORD_LIBRARY,
     KNOWLEDGE_BASE,
     RESOURCE_IMPORTS,
     SUITE_SETTINGS_REGISTRY,
@@ -22,7 +21,6 @@ def clean_template_state() -> Generator[None, None, None]:
     # Clear global registries before test
     TEMPLATE_REGISTRY.clear()
     KNOWLEDGE_BASE.clear()
-    KEYWORD_LIBRARY.clear()
     RESOURCE_IMPORTS.clear()
     SUITE_SETTINGS_REGISTRY.clear()
     TEMPLATE_STATE["base_dir"] = None
@@ -33,7 +31,6 @@ def clean_template_state() -> Generator[None, None, None]:
     # Clear after test as well
     TEMPLATE_REGISTRY.clear()
     KNOWLEDGE_BASE.clear()
-    KEYWORD_LIBRARY.clear()
     RESOURCE_IMPORTS.clear()
     SUITE_SETTINGS_REGISTRY.clear()
     TEMPLATE_STATE["base_dir"] = None

@@ -653,28 +653,6 @@ class RecordingSession:
         raise AssertionError("POST should not be invoked in Zephyr fetch tests")
 
 
-def _match(
-    suffix: str,
-    *,
-    max_results: int | None = None,
-    require_query: bool = False,
-    start_at: int | None = None,
-) -> Callable[[str, dict[str, Any]], bool]:
-    """Create matcher for queued responses."""
-
-    def _matcher(url: str, params: dict[str, Any]) -> bool:
-        if not url.endswith(suffix):
-            return False
-        if max_results is not None and params.get("maxResults") != max_results:
-            return False
-        has_query = "query" in params
-        if require_query != has_query:
-            return False
-        return not (start_at is not None and params.get("startAt") != start_at)
-
-    return _matcher
-
-
 def test_zephyr_client_discovers_two_stage_strategy(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

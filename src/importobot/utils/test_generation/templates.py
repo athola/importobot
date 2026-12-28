@@ -211,12 +211,6 @@ class TemplateManager:
             "scenario": scenario,
         }
 
-    def refresh_cache(self) -> None:
-        """Clear and rebuild template cache."""
-        self._scenario_cache.clear()
-        self._template_cache.clear()
-        self._build_template_cache()
-
     def get_available_scenarios(self) -> dict[str, dict[str, list[str]]]:
         """Get all available scenarios organized by category."""
         return {
