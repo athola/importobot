@@ -9,7 +9,7 @@ from __future__ import annotations
 import contextlib
 import hmac
 import secrets
-from typing import Any, ClassVar, cast
+from typing import Any, ClassVar
 
 from importobot.security.memory import SecureMemory
 from importobot.security.types import (
@@ -18,6 +18,8 @@ from importobot.security.types import (
     UnicodeNormalization,
 )
 from importobot.security.unicode_utils import (
+    can_round_trip,
+    detect_languages,
     detect_string_encoding,
     normalize_unicode_string,
     validate_language_characters,
@@ -31,7 +33,7 @@ class SecureString:
     """Immutable secure string with automatic zeroization and enhanced Unicode support.
 
     This class provides a secure wrapper for string data that:
-    1. Stores string data in SecureMemory with optimal encoding
+    1. Stores string data in SecureMemory, by default as UTF-8
     2. Provides controlled access to the string value
     3. Automatically zeroizes memory on destruction
     4. Implements secure string operations with Unicode awareness
@@ -57,18 +59,20 @@ class SecureString:
         self,
         value: str,
         encoding: StringEncoding | None = None,
-        normalization: UnicodeNormalization = UnicodeNormalization.NFC,
+        normalization: UnicodeNormalization | None = None,
         allowed_languages: list[str] | None = None,
-        detect_encoding: bool = True,
+        detect_encoding: bool = False,
     ):
         """Initialize secure string with enhanced Unicode support.
 
         Args:
             value: String value to protect
-            encoding: Specific encoding to use. If None, auto-detects optimal encoding
-            normalization: Unicode normalization form to apply
+            encoding: Specific encoding to use. If None, UTF-8 is used
+            normalization: Unicode normalization form to apply. By default
+                the text is stored as given, because a changed secret no
+                longer matches the original
             allowed_languages: List of allowed language codes for character validation
-            detect_encoding: Whether to automatically detect the optimal encoding
+            detect_encoding: Whether to pick a compact encoding over UTF-8
 
         Raises:
             SecurityError: If value is not a string or contains invalid characters
@@ -79,14 +83,12 @@ class SecureString:
         if len(value) == 0:
             raise SecurityError("Empty strings cannot be secured")
 
-        # Apply Unicode normalization for security
-        self._normalized_value = normalize_unicode_string(value, normalization)
+        if normalization is not None:
+            value = normalize_unicode_string(value, normalization)
 
         # Language validation
         if allowed_languages:
-            validation_result = validate_language_characters(
-                self._normalized_value, allowed_languages
-            )
+            validation_result = validate_language_characters(value, allowed_languages)
             if not validation_result["valid"]:
                 raise SecurityError(
                     f"String contains characters from unsupported languages: "
@@ -95,26 +97,23 @@ class SecureString:
                 )
         self._allowed_languages = allowed_languages
 
-        # Determine encoding
         if encoding:
             self._encoding = encoding
         elif detect_encoding:
-            self._encoding = detect_string_encoding(self._normalized_value)
+            self._encoding = detect_string_encoding(value)
         else:
             self._encoding = StringEncoding.UTF8
 
-        # Store with determined encoding in SecureMemory
-        try:
-            encoded_value = self._normalized_value.encode(self._encoding.value)
-            self._memory = SecureMemory(encoded_value)
-        except UnicodeEncodeError as exc:
-            raise SecurityError(
-                f"Failed to encode string with {self._encoding.value}: {exc}"
-            ) from exc
+        # Checked first and raised here, because the codec's own error keeps
+        # the whole plaintext, and error reporters collect it from there.
+        if not can_round_trip(value, self._encoding):
+            raise SecurityError(f"Text cannot be stored as {self._encoding.value}")
+        encoded_value = value.encode(self._encoding.value)
+        self._memory = SecureMemory(encoded_value)
 
         # Store metadata for advanced operations
         self._normalization = normalization
-        self._char_count = len(self._normalized_value)
+        self._char_count = len(value)
         self._byte_count = len(encoded_value)
 
         logger.debug(
@@ -122,7 +121,7 @@ class SecureString:
             self._char_count,
             self._byte_count,
             self._encoding.value,
-            self._normalization.value,
+            self._normalization.value if self._normalization else "none",
         )
 
     @property
@@ -136,13 +135,7 @@ class SecureString:
             The returned value is a regular Python string and should be
             handled with care. It will remain in memory until garbage collected.
         """
-        try:
-            encoded_value = self._memory.reveal()
-            decoded_value = encoded_value.decode(self._encoding.value)
-            return decoded_value
-        except UnicodeDecodeError as exc:
-            logger.error("Failed to decode secure string: %s", exc)
-            raise SecurityError(f"Failed to decode secure string: {exc}") from exc
+        return self._memory.reveal().decode(self._encoding.value)
 
     def size(self) -> int:
         """Get the size of the string in characters.
@@ -170,11 +163,11 @@ class SecureString:
         return self._encoding
 
     @property
-    def normalization(self) -> UnicodeNormalization:
+    def normalization(self) -> UnicodeNormalization | None:
         """Get the Unicode normalization form applied.
 
         Returns:
-            The UnicodeNormalization form applied to the string
+            The form applied to the string, or None if it is stored as given
         """
         return self._normalization
 
@@ -184,11 +177,7 @@ class SecureString:
         Returns:
             List of detected language codes
         """
-        if self._allowed_languages:
-            return self._allowed_languages
-
-        validation_result = validate_language_characters(self._normalized_value)
-        return cast(list[str], validation_result["detected_languages"])
+        return detect_languages(self.value)
 
     def get_char_info(self) -> dict[str, Any]:
         """Get detailed character information for the secure string.
@@ -196,22 +185,21 @@ class SecureString:
         Returns:
             Dictionary with character analysis information
         """
+        value = self.value
         char_info: dict[str, Any] = {
             "total_chars": self._char_count,
             "encoding": self._encoding.value,
-            "normalization": self._normalization.value,
+            "normalization": self._normalization.value if self._normalization else None,
             "byte_length": self._byte_count,
             "languages": self.detected_languages(),
             "char_breakdown": {},
         }
 
         # Analyze character types
-        ascii_count = sum(1 for char in self._normalized_value if ord(char) <= 0x7F)
-        latin1_count = sum(1 for char in self._normalized_value if ord(char) <= 0xFF)
-        bmp_count = sum(1 for char in self._normalized_value if ord(char) <= 0xFFFF)
-        surrogate_count = sum(
-            1 for char in self._normalized_value if 0xD800 <= ord(char) <= 0xDFFF
-        )
+        ascii_count = sum(1 for char in value if ord(char) <= 0x7F)
+        latin1_count = sum(1 for char in value if ord(char) <= 0xFF)
+        bmp_count = sum(1 for char in value if ord(char) <= 0xFFFF)
+        surrogate_count = sum(1 for char in value if 0xD800 <= ord(char) <= 0xDFFF)
 
         char_info["char_breakdown"] = {
             "ascii": ascii_count,
@@ -312,15 +300,8 @@ class SecureString:
         return self._memory.is_locked()
 
     def zeroize(self) -> None:
-        """Immediately zeroize the string value.
-
-        Also clears ``_normalized_value`` - it lives in a regular Python
-        ``str`` object that survives past
-        ``self._memory.zeroize()``, which previously left plaintext
-        accessible via attribute reads (PR #90 review I1).
-        """
+        """Immediately zeroize the string value."""
         self._memory.zeroize()
-        self._normalized_value = ""
 
     def __enter__(self) -> SecureString:
         """Allow SecureString to participate in context manager blocks."""
@@ -329,6 +310,10 @@ class SecureString:
     def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
         """Zeroize the string contents when the context exits."""
         self.zeroize()
+
+    def _utf8(self) -> bytes:
+        """Return the text in one encoding, whatever it is stored in."""
+        return self.value.encode("utf-8")
 
     def __eq__(self, other: Any) -> bool:
         """Secure equality comparison using constant-time comparison.
@@ -346,7 +331,7 @@ class SecureString:
         # early-return length leak that the prior manual XOR loop had,
         # per PR #90 review N5.
         try:
-            return hmac.compare_digest(self._memory.reveal(), other._memory.reveal())
+            return hmac.compare_digest(self._utf8(), other._utf8())
         except SecurityError:
             # If either is locked, they can't be equal
             return False
@@ -363,7 +348,7 @@ class SecureString:
             return hash(("SecureString", "locked"))
 
         digest = hmac.new(
-            SecureString._HASH_KEY, self._memory.reveal(), digestmod="sha256"
+            SecureString._HASH_KEY, self._utf8(), digestmod="sha256"
         ).digest()
         return int.from_bytes(digest[:8], "big", signed=False)
 
@@ -399,18 +384,19 @@ class SecureString:
 def create_secure_string(
     value: str,
     encoding: StringEncoding | None = None,
-    normalization: UnicodeNormalization = UnicodeNormalization.NFC,
+    normalization: UnicodeNormalization | None = None,
     allowed_languages: list[str] | None = None,
-    detect_encoding: bool = True,
+    detect_encoding: bool = False,
 ) -> SecureString:
     """Create a SecureString instance with validation.
 
     Args:
         value: String value to secure
-        encoding: Specific encoding to use. If None, auto-detects optimal encoding
-        normalization: Unicode normalization form to apply
+        encoding: Specific encoding to use. If None, UTF-8 is used
+        normalization: Unicode normalization form to apply. By default the
+            text is stored as given
         allowed_languages: List of allowed language codes for character validation
-        detect_encoding: Whether to automatically detect the optimal encoding
+        detect_encoding: Whether to pick a compact encoding over UTF-8
 
     Returns:
         SecureString instance with enhanced Unicode support
@@ -458,7 +444,6 @@ def create_multilingual_secure_string(
     return create_secure_string(
         value,
         encoding=encoding,
-        normalization=UnicodeNormalization.NFC,
         allowed_languages=languages,
         detect_encoding=False,
     )
@@ -570,7 +555,9 @@ def create_russian_secure_string(value: str) -> SecureString:
     return create_multilingual_secure_string(
         value,
         languages=["ru"],
-        encoding=StringEncoding.KOI8_R,
+        encoding=detect_string_encoding(
+            value, preferred_encoding=StringEncoding.KOI8_R
+        ),
     )
 
 

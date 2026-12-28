@@ -182,6 +182,7 @@ class SecureMemoryPool:
         with self._mutex:
             original_size = len(self._pool)
             self._pool = [mem for mem in self._pool if not mem.is_locked()]
+            self._total_bytes = sum(mem.size() for mem in self._pool)
             return original_size - len(self._pool)
 
 
@@ -207,7 +208,8 @@ class SecureMemoryPoolContext:
             storage: Optional storage factory for dependency injection in tests
         """
         self._storage = storage or ThreadLocalPoolStorageFactory.get_storage()
-        self.pool = pool or SecureMemoryPool(name=pool_name)
+        self._owns_pool = pool is None
+        self.pool = SecureMemoryPool(name=pool_name) if pool is None else pool
         self._has_context = self._storage.has_pool()
         self._previous_pool = self._storage.get_current_pool()
 
@@ -217,7 +219,9 @@ class SecureMemoryPoolContext:
         return self.pool
 
     def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
-        """Exit context and restore previous pool."""
+        """Restore the previous pool, and clear this one if it was created here."""
+        if self._owns_pool:
+            self.pool.cleanup_all()
         if self._has_context:
             self._storage.set_current_pool(self._previous_pool)
         else:
@@ -245,7 +249,7 @@ def secure_memory_pool_context(
             secure_mem = pool.allocate(b"secret data")
             # Pool is automatically managed within the context
 
-        # Pool is automatically cleaned up when context exits
+        # The secrets are zeroized here, unless you passed in your own pool
     """
     with SecureMemoryPoolContext(pool, pool_name, storage) as mem_pool:
         yield mem_pool

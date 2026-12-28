@@ -66,10 +66,11 @@ class InMemoryKeyStore:
 
     def retrieve_key(self, alias: str) -> str:
         """Fetch the plaintext key for the alias."""
-        key = self._keys.get(alias)
-        if key is None:
-            raise HSMError(f"Key alias {alias!r} not found")
-        return key.value.value
+        with self._mutex:
+            key = self._keys.get(alias)
+            if key is None:
+                raise HSMError(f"Key alias {alias!r} not found")
+            return key.value.value
 
     def rotate_key(self, alias: str, new_value: str) -> None:
         """Replace an existing key with a new secret.

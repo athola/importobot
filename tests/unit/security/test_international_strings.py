@@ -172,7 +172,7 @@ class TestEnhancedSecureString:
         assert secure_str.value == text
         assert secure_str.size() == len(text)
         assert secure_str.encoding == StringEncoding.UTF8
-        assert secure_str.normalization == UnicodeNormalization.NFC
+        assert secure_str.normalization is None
 
     def test_encoding_specification(self) -> None:
         """Test specifying encoding explicitly."""
@@ -246,7 +246,7 @@ class TestEnhancedSecureString:
         char_info = secure_str.get_char_info()
         assert char_info["total_chars"] == len(text)
         assert char_info["encoding"] == StringEncoding.UTF8.value
-        assert char_info["normalization"] == UnicodeNormalization.NFC.value
+        assert char_info["normalization"] is None
         assert char_info["byte_length"] > len(text)
 
         # Should detect multiple character types
@@ -453,7 +453,7 @@ class TestBackwardCompatibility:
             StringEncoding.UTF8,
             StringEncoding.ASCII,
         ]  # Both are valid
-        assert secure_str.normalization == UnicodeNormalization.NFC
+        assert secure_str.normalization is None
 
     def test_existing_methods_still_work(self) -> None:
         """Test that existing methods still work as before."""

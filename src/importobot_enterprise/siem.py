@@ -106,9 +106,9 @@ class SIEMManager:
         (PR #90 review C1).
         """
         enriched = {
+            **payload,
             "event_type": event_type,
             "timestamp": datetime.now(timezone.utc).isoformat(),
-            **payload,
         }
         for connector in self.connectors:
             self._dispatch_one(connector, event_type, enriched)

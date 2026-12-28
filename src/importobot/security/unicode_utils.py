@@ -8,6 +8,7 @@ This module provides Unicode-aware functions for secure operations:
 
 from __future__ import annotations
 
+import string
 import unicodedata
 from typing import Any
 
@@ -36,14 +37,11 @@ def detect_string_encoding(
         specific language patterns.
     """
     if preferred_encoding:
-        # Check if preferred encoding can handle the text
-        try:
-            text.encode(preferred_encoding.value)
+        if can_round_trip(text, preferred_encoding):
             return preferred_encoding
-        except UnicodeEncodeError:
-            logger.debug(
-                "Preferred encoding %s cannot handle text", preferred_encoding.value
-            )
+        logger.debug(
+            "Preferred encoding %s cannot handle text", preferred_encoding.value
+        )
 
     # Analyze Unicode ranges to determine optimal encoding
     has_bmp_only = all(ord(char) <= 0xFFFF for char in text)
@@ -72,11 +70,11 @@ def detect_string_encoding(
     if has_ascii_only:
         return StringEncoding.ASCII
     elif has_japanese:
-        return _try_japanese_encodings(text)
+        return _first_usable(text, StringEncoding.SHIFT_JIS, StringEncoding.EUC_JP)
     elif has_chinese:
-        return _try_chinese_encodings(text)
+        return _first_usable(text, StringEncoding.GBK, StringEncoding.BIG5)
     elif has_cyrillic:
-        return StringEncoding.KOI8_R
+        return _first_usable(text, StringEncoding.KOI8_R)
     elif not has_bmp_only:
         # Has characters beyond BMP (surrogate pairs), prefer UTF-8 for compatibility
         return StringEncoding.UTF8
@@ -85,34 +83,22 @@ def detect_string_encoding(
         return StringEncoding.UTF8
 
 
-def _try_encoding(text: str, encoding_value: str) -> bool:
-    """Try to encode text with specific encoding.
+def can_round_trip(text: str, encoding: StringEncoding) -> bool:
+    """Return True if ``text`` survives being stored in ``encoding``.
 
-    Returns True if successful, False otherwise.
+    Encoding without an error is not enough: Shift_JIS accepts the yen sign
+    and gives back a backslash.
     """
     try:
-        text.encode(encoding_value)
-        return True
-    except UnicodeEncodeError:
+        return text.encode(encoding.value).decode(encoding.value) == text
+    except UnicodeError:
         return False
 
 
-def _try_japanese_encodings(text: str) -> StringEncoding:
-    """Try Japanese encodings, fallback to UTF-8."""
-    encodings = [StringEncoding.SHIFT_JIS, StringEncoding.EUC_JP, StringEncoding.UTF8]
-
+def _first_usable(text: str, *encodings: StringEncoding) -> StringEncoding:
+    """Return the first encoding that can hold the text, or UTF-8."""
     for encoding in encodings:
-        if _try_encoding(text, encoding.value):
-            return encoding
-    return StringEncoding.UTF8
-
-
-def _try_chinese_encodings(text: str) -> StringEncoding:
-    """Try Chinese encodings, fallback to UTF-8."""
-    encodings = [StringEncoding.GBK, StringEncoding.BIG5, StringEncoding.UTF8]
-
-    for encoding in encodings:
-        if _try_encoding(text, encoding.value):
+        if can_round_trip(text, encoding):
             return encoding
     return StringEncoding.UTF8
 
@@ -153,6 +139,55 @@ def normalize_unicode_string(
     return normalized
 
 
+# Digits, spaces and punctuation are used with every language
+_SHARED_CHARACTERS = frozenset(string.digits + string.punctuation + " \t\n\r")
+
+# Language character ranges (more comprehensive)
+_LANGUAGE_RANGES = {
+    "en": [(0x0000, 0x007F)],  # ASCII
+    "ja": [
+        (0x3040, 0x309F),  # Hiragana
+        (0x30A0, 0x30FF),  # Katakana
+        (0xFF00, 0xFFEF),  # Half-width and full-width forms
+    ],  # Japanese (excluding shared CJK)
+    "zh": [
+        (0x4E00, 0x9FFF),  # CJK Unified Ideographs
+        (0x3400, 0x4DBF),  # CJK Unified Ideographs Extension A
+        (0x3000, 0x303F),  # CJK Symbols and Punctuation
+    ],  # Chinese
+    "ko": [
+        (0xAC00, 0xD7AF),  # Hangul Syllables
+        (0x1100, 0x11FF),  # Hangul Jamo
+        (0x3130, 0x318F),  # Hangul Compatibility Jamo
+    ],  # Korean
+    "ar": [(0x0600, 0x06FF)],  # Arabic
+    "ru": [(0x0400, 0x04FF)],  # Cyrillic
+    "hi": [(0x0900, 0x097F)],  # Devanagari (Hindi)
+    "th": [(0x0E00, 0x0E7F)],  # Thai
+    "he": [(0x0590, 0x05FF)],  # Hebrew
+}
+
+
+def _languages_of(char: str) -> list[str]:
+    """Return the codes of the languages that use a character."""
+    return [
+        language
+        for language, ranges in _LANGUAGE_RANGES.items()
+        if any(start <= ord(char) <= end for start, end in ranges)
+    ]
+
+
+def detect_languages(text: str) -> list[str]:
+    """Return the codes of the languages whose characters occur in ``text``."""
+    found = {
+        language
+        for char in text
+        if char not in _SHARED_CHARACTERS
+        for language in _languages_of(char)
+    }
+    return sorted(found) or ["unknown"]
+
+
 def validate_language_characters(
     text: str, allowed_languages: list[str] | None = None
 ) -> dict[str, Any]:
@@ -176,53 +211,12 @@ def validate_language_characters(
     detected_languages: list[str] = []
     unexpected_chars: list[str] = []
 
-    # Language character ranges (more comprehensive)
-    language_ranges = {
-        "en": [(0x0000, 0x007F)],  # ASCII
-        "ja": [
-            (0x3040, 0x309F),  # Hiragana
-            (0x30A0, 0x30FF),  # Katakana
-            (0xFF00, 0xFFEF),  # Half-width and full-width forms
-        ],  # Japanese (excluding shared CJK)
-        "zh": [
-            (0x4E00, 0x9FFF),  # CJK Unified Ideographs
-            (0x3400, 0x4DBF),  # CJK Unified Ideographs Extension A
-            (0x3000, 0x303F),  # CJK Symbols and Punctuation
-        ],  # Chinese
-        "ko": [
-            (0xAC00, 0xD7AF),  # Hangul Syllables
-            (0x1100, 0x11FF),  # Hangul Jamo
-            (0x3130, 0x318F),  # Hangul Compatibility Jamo
-        ],  # Korean
-        "ar": [(0x0600, 0x06FF)],  # Arabic
-        "ru": [(0x0400, 0x04FF)],  # Cyrillic
-        "hi": [(0x0900, 0x097F)],  # Devanagari (Hindi)
-        "th": [(0x0E00, 0x0E7F)],  # Thai
-        "he": [(0x0590, 0x05FF)],  # Hebrew
-    }
-
     for char in text:
-        char_code = ord(char)
-        char_languages: list[str] = []
-
-        # ASCII characters (whitespace, punctuation) are generally acceptable
-        is_common_ascii = (
-            char_code <= 0x7F and char in " \t\n\r.,;:!?()[]{}-_=+*/%@#$^&|\\`~'\"<>"
-        )
-
-        for lang, ranges in language_ranges.items():
-            if any(start <= char_code <= end for start, end in ranges):
-                char_languages.append(lang)
-
-        if is_common_ascii:
-            # Common ASCII characters are always allowed
+        if char in _SHARED_CHARACTERS:
             continue
-        elif char_languages:
-            detected_languages.extend(char_languages)
-            if not any(lang in allowed_languages for lang in char_languages):
-                unexpected_chars.append(char)
-        # Unknown character set
-        elif "unknown" not in allowed_languages:
+        char_languages = _languages_of(char)
+        detected_languages.extend(char_languages)
+        if not set(char_languages or ["unknown"]) & set(allowed_languages):
             unexpected_chars.append(char)
 
     detected_languages = (
@@ -239,6 +233,8 @@ def validate_language_characters(
 
 
 __all__ = [
+    "can_round_trip",
+    "detect_languages",
     "detect_string_encoding",
     "normalize_unicode_string",
     "validate_language_characters",

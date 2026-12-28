@@ -70,15 +70,12 @@ class SecurityAuditLogger:
             self._setup_audit_logger()
 
     def _setup_audit_logger(self) -> None:
-        """Set up audit logger with structured formatting for security events."""
-        if not self.audit_logger.handlers:
-            handler = logging.StreamHandler()
-            formatter = logging.Formatter(
-                "%(asctime)s - SECURITY_AUDIT - %(levelname)s - %(message)s"
-            )
+        """Mark the lines of the audit logger so they can be told apart."""
+        formatter = logging.Formatter(
+            "%(asctime)s - SECURITY_AUDIT - %(levelname)s - %(message)s"
+        )
+        for handler in self.audit_logger.handlers:
             handler.setFormatter(formatter)
-            self.audit_logger.setLevel(logging.INFO)
-            self.audit_logger.addHandler(handler)
 
     def log_security_event(
         self,

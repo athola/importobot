@@ -6,7 +6,9 @@ import importlib
 
 import pytest
 
-from importobot.utils import string_cache
+import importobot.utils.string_cache
+
+string_cache = importobot.utils.string_cache
 
 
 def test_cache_clear_threshold_evicts(monkeypatch: pytest.MonkeyPatch) -> None:

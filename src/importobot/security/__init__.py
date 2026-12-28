@@ -6,8 +6,9 @@ This package provides core security features for the test conversion tool:
 - Template security scanning
 - Input validation
 
-Enterprise-only helpers (HSM, SIEM, compliance, key rotation) now live under
-``importobot_enterprise`` so production builds can omit them by default.
+Enterprise-only helpers (key store, SIEM, compliance, key rotation) live in
+the separate ``importobot_enterprise`` package. It is part of the same
+distribution, and nothing in ``importobot`` imports it.
 """
 
 from importobot.exceptions import SecurityError

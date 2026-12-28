@@ -11,7 +11,6 @@ import ctypes
 import hashlib
 import secrets
 import threading
-import weakref
 from typing import Any
 
 from importobot.security.types import SecurityError
@@ -38,8 +37,8 @@ class SecureMemory:
       pressure. Use a hardware-backed key store for true unswappable
       storage)
     - Automatic cleanup on garbage collection
-    - Thread-safe access controls (incl. destructor / finalizer
-      acquire ``_mutex`` to prevent reader-race corruption)
+    - Thread-safe access controls (incl. the destructor, which
+      acquires ``_mutex`` to prevent reader-race corruption)
     - Zeroization verification with BLAKE2b hashing
     """
 
@@ -63,13 +62,6 @@ class SecureMemory:
 
         # Calculate checksum for integrity verification using BLAKE2b
         self._checksum = self._calculate_checksum()
-
-        # Register for cleanup on garbage collection without retaining self
-        self._finalizer = weakref.finalize(
-            self,
-            SecureMemory._finalize,
-            weakref.ref(self),
-        )
 
         logger.debug("SecureMemory initialized with %d bytes", self._size)
 
@@ -163,21 +155,7 @@ class SecureMemory:
         Returns:
             BLAKE2b-512 checksum of current data
         """
-        # Use BLAKE2b with maximum output size (512 bits/64 bytes)
-        # This provides stronger integrity verification than SHA-256
-        blake2b_hasher = hashlib.blake2b(digest_size=64)
-        blake2b_hasher.update(self._data)
-        digest = blake2b_hasher.digest()
-
-        if self._size >= 4096:
-            iterations = max(1, self._size // 4096)
-            for _ in range(iterations):
-                extra_hasher = hashlib.blake2b(digest_size=64)
-                extra_hasher.update(self._data)
-                extra_hasher.update(digest)
-                digest = extra_hasher.digest()
-
-        return digest
+        return hashlib.blake2b(self._data, digest_size=64).digest()
 
     def _secure_cleanup(self) -> None:
         """Perform internal zeroization with multiple passes.
@@ -207,9 +185,6 @@ class SecureMemory:
 
             # Lock to prevent further access
             self._locked = True
-
-            if hasattr(self, "_finalizer"):
-                self._finalizer.detach()
 
             logger.debug("Secure zeroization completed successfully")
 
@@ -241,7 +216,7 @@ class SecureMemory:
 
     def _verify_zeroization(self) -> None:
         """Verify zeroization succeeded and raise if bytes remain."""
-        non_zero_count = sum(1 for byte in self._data if byte != 0)
+        non_zero_count = self._size - self._data.count(0)
         if non_zero_count:
             logger.error(
                 "Zeroization verification failed: %d/%d bytes still non-zero",
@@ -277,27 +252,6 @@ class SecureMemory:
         return f"SecureMemory(size={self._size}, status={status})"
 
     __str__ = __repr__
-
-    @staticmethod
-    def _finalize(self_ref: weakref.ReferenceType[SecureMemory]) -> None:
-        """Zeroize memory during garbage collection using a weak reference.
-
-        Acquires ``_mutex`` so the finalizer cannot interleave with a
-        concurrent ``reveal()`` (PR #90 review I2).
-        """
-        instance = self_ref()
-        if instance is None:
-            return
-        mutex = getattr(instance, "_mutex", None)
-        try:
-            if mutex is not None:
-                with mutex:
-                    instance._secure_cleanup()
-            else:
-                instance._secure_cleanup()
-        except Exception as exc:
-            with contextlib.suppress(Exception):
-                logger.error("SecureMemory finalizer error [SECMEM-FIN]: %s", exc)
 
 
 __all__ = ["SecureMemory"]
