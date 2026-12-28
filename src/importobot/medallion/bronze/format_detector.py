@@ -13,17 +13,20 @@ from importobot.config import (
 from importobot.medallion.interfaces.enums import SupportedFormat
 from importobot.utils.logging import get_logger
 
-from .complexity_analyzer import ComplexityAnalyzer
 from .detection_cache import DetectionCache
 from .detection_metrics import PerformanceMonitor
 from .evidence_accumulator import EvidenceAccumulator
 from .evidence_collector import EvidenceCollector
 from .format_registry import FormatRegistry
-from .hierarchical_classifier import HierarchicalClassifier
-from .scoring_algorithms import ScoringAlgorithms, ScoringConstants
-from .shared_config import PRIORITY_MULTIPLIERS
+from .hierarchical_classifier import (
+    HierarchicalClassificationResult,
+    HierarchicalClassifier,
+)
 
 logger = get_logger()
+
+# How many of a format's own top-level fields settle the format at once
+MIN_STRONG_INDICATORS = 2
 
 
 class FormatDetector:
@@ -87,41 +90,18 @@ class FormatDetector:
                 return result
 
             try:
-                complexity_info = ComplexityAnalyzer.assess_data_complexity(data)
-                if complexity_info["too_complex"]:
-                    logger.warning(
-                        "Data complexity exceeds algorithm limits: %s. "
-                        "Using simplified detection algorithm. %s",
-                        complexity_info["reason"],
-                        complexity_info["recommendation"],
-                    )
-                    result = self._quick_format_detection(data)
-                    self.detection_cache.cache_detection_result(data, result)
-                    self.detection_cache.enforce_min_detection_time(start_time, data)
-                    monitor.record_detection(
-                        result,
-                        self.get_format_confidence(data, result),
-                        complexity_assessment=complexity_info,
-                    )
-                    self._reset_circuit_after_success()
-                    return result
-
-                fast_path_result = self._fast_path_if_strong_indicators(data)
-                if fast_path_result != SupportedFormat.UNKNOWN:
-                    result = fast_path_result
-                    fast_path_used = True
-                else:
-                    result = self._full_format_detection(data)
-                    fast_path_used = False
+                classification = self.hierarchical_classifier.classify(data)
+                result = self._fast_path_if_strong_indicators(data)
+                fast_path_used = result != SupportedFormat.UNKNOWN
+                if not fast_path_used:
+                    result = self._most_likely_format(classification)
 
                 self.detection_cache.cache_detection_result(data, result)
                 self.detection_cache.enforce_min_detection_time(start_time, data)
-
                 monitor.record_detection(
                     result,
-                    self.get_format_confidence(data, result),
+                    classification.format_posteriors.get(result.name, 0.0),
                     fast_path_used=fast_path_used,
-                    complexity_assessment=complexity_info,
                 )
                 self._reset_circuit_after_success()
                 return result
@@ -131,53 +111,6 @@ class FormatDetector:
                 self.detection_cache.enforce_min_detection_time(start_time, data)
                 monitor.record_detection(SupportedFormat.UNKNOWN, 0.0)
                 return SupportedFormat.UNKNOWN
-
-    def _quick_format_detection(self, data: dict[str, Any]) -> SupportedFormat:
-        """Quickly compare format candidates using Bayesian relative scoring."""
-        # First, check for strong format indicators (same as fast path)
-        strong_indicators = {
-            SupportedFormat.JIRA_XRAY: ["testExecutions", "testInfo", "evidences"],
-            SupportedFormat.ZEPHYR: ["testCase", "execution", "cycle"],
-            SupportedFormat.TESTRAIL: ["suite_id", "project_id", "milestone_id"],
-            SupportedFormat.TESTLINK: ["testsuites", "testsuite"],
-        }
-
-        top_level_field_names = set(data.keys()) if isinstance(data, dict) else set()
-        for format_type, indicators in strong_indicators.items():
-            matches = sum(
-                1 for indicator in indicators if indicator in top_level_field_names
-            )
-            if matches >= ScoringConstants.MIN_STRONG_INDICATORS_THRESHOLD:
-                return format_type
-
-        # Fall back to pattern-based scoring
-        data_str = self.detection_cache.get_data_string_efficient(data)
-        format_patterns = self.evidence_collector.get_all_patterns()
-
-        best_score = float("-inf")
-        second_best_score = float("-inf")
-        best_format = SupportedFormat.UNKNOWN
-
-        for format_type, patterns in format_patterns.items():
-            score = ScoringAlgorithms.calculate_format_score(data_str, patterns, data)
-            weighted_score = score * PRIORITY_MULTIPLIERS.get(format_type, 1.0)
-
-            if weighted_score > best_score:
-                second_best_score = best_score
-                best_score = weighted_score
-                best_format = format_type
-            elif weighted_score > second_best_score:
-                second_best_score = weighted_score
-
-        confidence_gap = best_score - second_best_score
-        has_positive_evidence = best_score > 0
-        has_clear_separation = confidence_gap >= 1
-
-        if has_positive_evidence or (
-            has_clear_separation and best_score > float("-inf")
-        ):
-            return best_format
-        return SupportedFormat.UNKNOWN
 
     def _fast_path_if_strong_indicators(self, data: dict[str, Any]) -> SupportedFormat:
         """Check for strong format indicators for fast detection."""
@@ -193,16 +126,15 @@ class FormatDetector:
             matches = sum(
                 1 for indicator in indicators if indicator in top_level_field_names
             )
-            if matches >= ScoringConstants.MIN_STRONG_INDICATORS_THRESHOLD:
+            if matches >= MIN_STRONG_INDICATORS:
                 return format_type
 
         return SupportedFormat.UNKNOWN
 
-    def _full_format_detection(self, data: dict[str, Any]) -> SupportedFormat:
-        """Full format detection algorithm using hierarchical classifier."""
-        # Use hierarchical classifier for proper two-stage detection
-        result = self.hierarchical_classifier.classify(data)
-
+    def _most_likely_format(
+        self, result: HierarchicalClassificationResult
+    ) -> SupportedFormat:
+        """Return the format with the highest confidence, if it is high enough."""
         # If Stage 1 failed (not test data), return UNKNOWN
         if not result.is_test_data:
             return SupportedFormat.UNKNOWN

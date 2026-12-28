@@ -20,7 +20,6 @@ class DetectionMetrics:
     pattern_matches: dict[str, bool] = field(default_factory=dict)
     field_counts: dict[str, int] = field(default_factory=dict)
     fast_path_used: bool = False
-    complexity_assessment: dict[str, Any] | None = None
 
     def to_metrics(self) -> dict[str, Any]:
         """Export metrics for monitoring systems."""
@@ -32,11 +31,6 @@ class DetectionMetrics:
             "patterns_matched": sum(self.pattern_matches.values()),
             "total_fields": sum(self.field_counts.values()),
             "fast_path_used": self.fast_path_used,
-            "complexity_level": (
-                self.complexity_assessment.get("level")
-                if self.complexity_assessment
-                else "unknown"
-            ),
         }
 
     def log_performance_warning(self, threshold_ms: int = 1000) -> bool:
@@ -84,7 +78,6 @@ class PerformanceMonitor:
         pattern_matches: dict[str, bool] | None = None,
         field_counts: dict[str, int] | None = None,
         fast_path_used: bool = False,
-        complexity_assessment: dict[str, Any] | None = None,
     ) -> DetectionMetrics:
         """Record detection results and create metrics."""
         detection_time_ms = int((time.perf_counter() - self.start_time) * 1000)
@@ -96,7 +89,6 @@ class PerformanceMonitor:
             pattern_matches=pattern_matches or {},
             field_counts=field_counts or {},
             fast_path_used=fast_path_used,
-            complexity_assessment=complexity_assessment,
         )
 
         return self.metrics

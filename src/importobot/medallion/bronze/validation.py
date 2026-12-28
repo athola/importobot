@@ -247,7 +247,7 @@ class BronzeValidator:
             warning_count += 1
 
         # Check for empty keys - indicates poor data quality
-        empty_keys = [key for key in data if not key or not key.strip()]
+        empty_keys = [key for key in data if isinstance(key, str) and not key.strip()]
         if empty_keys:
             suspicious_patterns.append("empty_keys")
             issues.append(f"Found {len(empty_keys)} empty or whitespace-only keys")
@@ -309,23 +309,18 @@ class BronzeValidator:
 
         return [keyword for keyword in test_keywords if keyword in data_str]
 
-    def _contains_encoding_issues(self, data: dict[str, Any]) -> bool:
-        """Check for common encoding issues in string values."""
-        try:
-            data_str = json.dumps(data, default=str)
-            # Look for common encoding issue patterns
-            encoding_patterns = [
-                b"\xef\xbf\xbd",  # UTF-8 replacement character
-                "\\u",  # Unicode escape sequences
-                "\\x",  # Hex escape sequences
-            ]
-
-            for pattern in encoding_patterns:
-                if str(pattern) in data_str:
-                    return True
-        except (TypeError, ValueError):
-            return True  # If we can't serialize, there might be encoding issues
-
+    def _contains_encoding_issues(self, data: Any) -> bool:
+        """Look for the character that replaces bytes which could not be decoded."""
+        if isinstance(data, str):
+            return "\ufffd" in data
+        if isinstance(data, dict):
+            return any(
+                self._contains_encoding_issues(part)
+                for item in data.items()
+                for part in item
+            )
+        if isinstance(data, list):
+            return any(map(self._contains_encoding_issues, data))
         return False
 
     def _find_long_strings(

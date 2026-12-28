@@ -152,7 +152,7 @@ class EvidenceAccumulator:
         # Collect metrics for all formats
         all_metrics = {}
         for format_name, profile in self.evidence_profiles.items():
-            all_metrics[format_name] = self._profile_to_metrics(profile)
+            all_metrics[format_name] = self.profile_to_metrics(profile)
 
         # Use the Bayesian scorer's research-backed approach
         calibrated_likelihoods = self.bayesian_scorer.calculate_all_format_likelihoods(
@@ -200,7 +200,7 @@ class EvidenceAccumulator:
 
         return posteriors
 
-    def _profile_to_metrics(self, profile: FormatEvidenceProfile) -> EvidenceMetrics:
+    def profile_to_metrics(self, profile: FormatEvidenceProfile) -> EvidenceMetrics:
         """Convert FormatEvidenceProfile to standardized EvidenceMetrics.
 
         Applies complexity enhancement to improve format detection accuracy.

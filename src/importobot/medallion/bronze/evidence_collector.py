@@ -58,7 +58,10 @@ class EvidenceCollector:
         return self._format_patterns
 
     def collect_evidence(
-        self, data: dict[str, Any], format_type: SupportedFormat
+        self,
+        data: dict[str, Any],
+        format_type: SupportedFormat,
+        all_keys: set[str] | None = None,
     ) -> tuple[list[EvidenceItem], float]:
         """Collect evidence for the given format and return items plus total weight.
 
@@ -68,13 +71,17 @@ class EvidenceCollector:
         UNIQUE indicators use case-sensitive matching to prevent false positives
         (e.g., "testCase" vs "testcase"). Other indicators use
         case-insensitive matching.
+
+        Pass all_keys, the result of extract_all_keys, to check several formats
+        without reading the data again.
         """
         patterns = self.get_patterns(format_type)
         if not patterns:
             return [], 0.0
 
         # Extract all keys from nested dict structure (preserve original case)
-        all_keys = extract_all_keys(data)
+        if all_keys is None:
+            all_keys = extract_all_keys(data)
 
         evidence_items: list[EvidenceItem] = []
         # Pass original keys; methods convert to lowercase when needed

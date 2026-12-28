@@ -250,7 +250,7 @@ def isolated_work():
 ### Size and Resource Guards
 -   **Schemas**: Individual schema files are limited to `MAX_SCHEMA_FILE_SIZE_BYTES` (default 1 MB) via `IMPORTOBOT_MAX_SCHEMA_BYTES` to prevent oversized metadata ingestion.
 -   **Templates**: Blueprint sources adhere to `MAX_TEMPLATE_FILE_SIZE_BYTES` (default 2 MB, environment variable `IMPORTOBOT_MAX_TEMPLATE_BYTES`) during ingestion to prevent risky template payloads.
--   **Caches**: In-memory detection cache payloads are capped by `MAX_CACHE_CONTENT_SIZE_BYTES` (default 50 KB, environment variable `IMPORTOBOT_MAX_CACHE_CONTENT_BYTES`), with explicit rejection logging when this limit is exceeded.
+-   **Caches**: In-memory detection cache payloads are capped by `MAX_CACHE_CONTENT_SIZE_BYTES` (default 50 KB, environment variable `IMPORTOBOT_MAX_CACHE_CONTENT_BYTES`). Larger payloads are detected again each time instead of being kept, which `rejected_large_content` in the cache statistics counts.
 
 ## Performance Characteristics
 

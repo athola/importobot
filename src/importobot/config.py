@@ -189,6 +189,7 @@ def validate_global_limits() -> None:
 DETECTION_CACHE_MAX_SIZE = _int_from_env(
     "IMPORTOBOT_DETECTION_CACHE_MAX_SIZE", 1000, minimum=1
 )
+# No longer read; kept because this module is public
 DETECTION_CACHE_COLLISION_LIMIT = _int_from_env(
     "IMPORTOBOT_DETECTION_CACHE_COLLISION_LIMIT", 3, minimum=1
 )

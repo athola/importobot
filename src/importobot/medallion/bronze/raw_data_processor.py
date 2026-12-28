@@ -319,7 +319,7 @@ class IntegrationOperations:
         data: dict[str, Any],
         source_info: dict[str, Any],
     ) -> BronzeRecord:
-        """Ingest data with automatic format detection and quality assessment."""
+        """Return a record with the detected format and quality, without storing it."""
         processing_started_at = datetime.now()
 
         # Run detection and validation pipelines
@@ -442,21 +442,6 @@ class IntegrationOperations:
         response["status"] = processing_status
 
         return response
-
-    def get_bronze_records(
-        self,
-        filter_criteria: dict[str, Any] | None = None,
-        limit: int | None = None,
-    ) -> list[BronzeRecord]:
-        """Retrieve Bronze records with optional filtering."""
-        # This would typically query the bronze layer's storage
-        # For now, return empty list as storage implementation depends on backend
-        logger.info(
-            "Retrieving Bronze records: filter_criteria=%s, limit=%s",
-            filter_criteria,
-            limit,
-        )
-        return []
 
 
 class SecurityOperations:
@@ -671,8 +656,8 @@ class RawDataProcessor(DataLayer):
         filter_criteria: dict[str, Any] | None = None,
         limit: int | None = None,
     ) -> list[BronzeRecord]:
-        """Delegate to integration operations."""
-        return self._integration_ops.get_bronze_records(filter_criteria, limit)
+        """Return the records ingested into the Bronze layer."""
+        return self.bronze_layer.get_bronze_records(filter_criteria, limit)
 
     # Security Management Methods
     def enable_security(
