@@ -67,7 +67,8 @@ class DummySession:
         params: dict[str, Any],
         headers: dict[str, str],
         verify: bool | None = None,
-        timeout: int | float | None = None,
+        timeout: int | float | tuple[int, int] | None = None,
+        allow_redirects: bool = True,
     ) -> DummyResponse:
         """Make a GET request and return the next configured response."""
         payload: dict[str, Any] = {"params": params, "headers": headers}
@@ -88,6 +89,7 @@ class DummySession:
         *,
         json: dict[str, Any],
         headers: dict[str, str] | None = None,
+        **_options: Any,
     ) -> DummyResponse:
         """Make a POST request and return the next configured response."""
         payload = {"json": json}
@@ -576,7 +578,8 @@ def test_zephyr_client_extract_total_variants() -> None:
 
     # Alternative field names
     count_payload = {"data": [], "count": 100}
-    assert ZephyrClient._extract_total(count_payload) == 100
+    # ``count`` is the page length on some servers, so it is not a total
+    assert ZephyrClient._extract_total(count_payload) is None
 
     # Nested pagination
     nested_payload = {"results": [], "pagination": {"total": 200}}
@@ -628,12 +631,14 @@ class RecordingSession:
         *,
         params: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
-        timeout: int | float | None = None,
+        timeout: int | float | tuple[int, int] | None = None,
         verify: bool | None = None,
+        allow_redirects: bool = True,
     ) -> DummyResponse:
         """Make a GET request and return response based on matching rules."""
         _ = timeout  # unused in stub
         _ = verify  # unused in stub
+        _ = allow_redirects  # unused in stub
         payload = {"params": params or {}, "headers": headers or {}}
         self.calls.append((url, payload))
         return self._consume(url, payload["params"])
@@ -936,11 +941,15 @@ class TestCircuitBreaker:
             verify_ssl=True,
         )
 
-        # Circuit breaker should trip after threshold failures
-        with pytest.raises(RuntimeError) as exc_info:
-            gather(client)
+        monkeypatch.setattr(client, "_max_retries", 0)
 
-        assert "circuit breaker" in str(exc_info.value).lower()
+        for _ in range(client._circuit_breaker_threshold):
+            with pytest.raises(RuntimeError, match="HTTP 500"):
+                gather(client)
+
+        with pytest.raises(RuntimeError, match="Circuit breaker is open"):
+            gather(client)
+        assert len(session.calls) == client._circuit_breaker_threshold
 
     def test_circuit_breaker_half_open_allows_probe(
         self, monkeypatch: pytest.MonkeyPatch
@@ -964,12 +973,6 @@ class TestCircuitBreaker:
             "importobot.integrations.clients.base.requests.Session", lambda: session
         )
 
-        # Track time.sleep calls to simulate circuit breaker timeout
-        sleep_times: list[float] = []
-        monkeypatch.setattr(
-            "importobot.integrations.clients.base.time.sleep", sleep_times.append
-        )
-
         client = JiraXrayClient(
             api_url="https://jira.example/rest/api/2/search",
             tokens=["token"],
@@ -980,10 +983,17 @@ class TestCircuitBreaker:
             verify_ssl=True,
         )
 
-        # After circuit breaker timeout, probe should succeed
-        # This will fail initially - implementation needed
-        with pytest.raises(RuntimeError):
-            gather(client)
+        monkeypatch.setattr(client, "_max_retries", 0)
+        for _ in range(client._circuit_breaker_threshold):
+            with pytest.raises(RuntimeError):
+                gather(client)
+        assert client._circuit_open
+
+        monkeypatch.setattr(client, "_circuit_breaker_timeout", 0.0)
+
+        assert len(gather(client)) == 1
+        assert not client._circuit_open
+        assert client._circuit_failure_count == 0
 
     def test_circuit_breaker_resets_on_success(
         self, monkeypatch: pytest.MonkeyPatch
@@ -1026,6 +1036,12 @@ class TestCircuitBreaker:
 
 class TestCustomErrorHandlers:
     """Test custom error handler hooks for enterprise scenarios."""
+
+    @pytest.fixture(autouse=True)
+    def _no_backoff(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(
+            "importobot.integrations.clients.base.time.sleep", lambda seconds: None
+        )
 
     def test_custom_error_handler_invoked_on_failure(
         self, monkeypatch: pytest.MonkeyPatch

@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 from typing import Any
-from urllib.parse import parse_qs, urlparse
 
 from importobot.integrations.clients.base import BaseAPIClient, ProgressCallback
+
+_OFFSET_PATTERN = re.compile(r"[?&]offset=(\d+)")
 
 
 class TestRailClient(BaseAPIClient):
@@ -45,24 +47,33 @@ class TestRailClient(BaseAPIClient):
             )
             payload = response.json()
 
-            runs = payload.get("runs") or payload.get("cases") or []
-            progress_cb(items=len(runs), total=None, page=page)
+            # Servers before TestRail 6.7 return an unpaginated list
+            paginated = isinstance(payload, dict)
+            rows = self._rows(payload) if paginated else payload
+            progress_cb(items=len(rows), total=None, page=page)
             yield payload
 
-            next_link = payload.get("_links", {}).get("next")
+            next_link = (payload.get("_links") or {}).get("next") if paginated else None
             if not next_link:
                 break
 
-            parsed = urlparse(next_link)
-            query = parse_qs(parsed.query)
-            if "offset" in query:
-                try:
-                    offset = int(query["offset"][0])
-                except (ValueError, TypeError, IndexError):
-                    offset += len(runs)
-            else:
-                offset += len(runs)
+            # Native links read "/api/v2/get_cases/1&limit=250&offset=250", which
+            # has no query string for a URL parser to find.
+            match = _OFFSET_PATTERN.search(next_link)
+            next_offset = int(match.group(1)) if match else offset + len(rows)
+            if next_offset <= offset:
+                raise RuntimeError(
+                    f"TestRail pagination did not advance past offset {offset}"
+                )
+            offset = next_offset
             page += 1
+
+    @staticmethod
+    def _rows(payload: dict[str, Any]) -> list[Any]:
+        """Return the page's items, whichever endpoint they came from."""
+        return next(
+            (value for value in payload.values() if isinstance(value, list)), []
+        )
 
 
 __all__ = ["TestRailClient"]

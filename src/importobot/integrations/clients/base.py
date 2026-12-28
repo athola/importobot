@@ -12,6 +12,7 @@ from collections.abc import Callable, Iterator
 from http import HTTPStatus
 from importlib import metadata
 from typing import Any, ClassVar, NamedTuple, Protocol, runtime_checkable
+from urllib.parse import urljoin, urlparse
 
 import requests
 
@@ -22,6 +23,12 @@ logger = get_logger()
 
 BACKOFF_BASE = 2.0
 MAX_RETRY_DELAY_SECONDS = 30.0
+# Longest wait accepted from a server's Retry-After header
+MAX_RETRY_AFTER_SECONDS = 300.0
+# Connect and read timeouts
+REQUEST_TIMEOUT_SECONDS = (10, 60)
+MAX_REDIRECTS = 5
+_REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
 
 
 ProgressCallback = Callable[..., None]
@@ -60,10 +67,11 @@ class BaseAPIClient:
         - Maximum retries: 3 attempts per request.
         - Backoff strategy: Exponential with base 2.0.
         - Maximum retry delay: 30 seconds.
-        - Respects `Retry-After` headers from the server.
+        - Respects `Retry-After` headers from the server, up to 5 minutes.
+        - Client errors (4xx other than 429) are not retried.
 
     **Circuit Breaker**:
-        - Failure threshold: 5 consecutive failures.
+        - Failure threshold: 5 consecutive failed requests, not counting retries.
         - Half-open timeout: 60 seconds.
         - Resets upon a successful request.
 
@@ -232,13 +240,14 @@ class BaseAPIClient:
         Returns:
             The delay in seconds before the next retry.
         """
-        if response:
+        # Not a truth test: requests treats every 4xx and 5xx response as false.
+        if response is not None:
             retry_after = response.headers.get("Retry-After")
             if retry_after:
                 try:
                     value = float(retry_after)
                     if value >= 0:
-                        return value
+                        return min(value, MAX_RETRY_AFTER_SECONDS)
                 except ValueError:
                     logger.debug("Invalid Retry-After header %s", retry_after)
         return float(min(BACKOFF_BASE**attempt, MAX_RETRY_DELAY_SECONDS))
@@ -272,110 +281,69 @@ class BaseAPIClient:
         # Check circuit breaker before attempting request
         self._check_circuit_breaker()
 
-        headers = headers or {}
-        last_error: Exception | None = None
+        error: Exception | None = None
 
         for attempt in range(self._max_retries + 1):
+            response: requests.Response | None = None
             try:
                 response = self._dispatch_request(
-                    method, url, params=params, headers=headers, json=json
+                    method, url, params=params, headers=headers or {}, json=json
                 )
+            except requests.RequestException as err:
+                error = err
+            else:
+                status = response.status_code
+                if status < HTTPStatus.BAD_REQUEST:
+                    self._record_success()
+                    return response
 
-                # Handle rate limiting with retry (not a circuit breaker failure)
-                if response.status_code == HTTPStatus.TOO_MANY_REQUESTS:
-                    if attempt < self._max_retries:
-                        delay = self._compute_retry_delay(response, attempt)
-                        logger.info(
-                            "Rate limited by %s (attempt %s/%s); retrying in %.2fs",
-                            url,
-                            attempt + 1,
-                            self._max_retries,
-                            delay,
-                        )
-                        self._sleep(delay)
-                        continue
-                    # Exhausted retries on rate limit
-                    raise RuntimeError(f"Exceeded retry budget for {url}")
+                if status == HTTPStatus.TOO_MANY_REQUESTS:
+                    error = RuntimeError(f"Exceeded retry budget for {url}")
+                elif self._error_is_suppressed(response, url, attempt):
+                    return self._create_empty_response()
+                else:
+                    error = RuntimeError(f"Request to {url} failed with HTTP {status}")
+                    # The same request would be rejected again
+                    if status < HTTPStatus.INTERNAL_SERVER_ERROR:
+                        break
 
-                # Check for HTTP errors (4xx client errors, 5xx server errors)
-                if response.status_code >= HTTPStatus.BAD_REQUEST:
-                    should_suppress = self._handle_http_error(response, url, attempt)
-                    if should_suppress:
-                        return self._create_empty_response()
-                    # Error not suppressed - continue to next retry attempt
-                    continue
+            if attempt < self._max_retries:
+                delay = self._compute_retry_delay(response, attempt)
+                logger.warning(
+                    "Request to %s failed (attempt %s/%s): %s; retrying in %.2fs",
+                    url,
+                    attempt + 1,
+                    self._max_retries + 1,
+                    error if response is None else f"HTTP {response.status_code}",
+                    delay,
+                )
+                self._sleep(delay)
 
-                # Success - update circuit breaker and return response
-                self._record_success()
-                return response
-
-            except Exception as err:
-                last_error = err
-                # Check if this is a circuit breaker error - don't retry these
-                if "circuit breaker" in str(err).lower():
-                    logger.error("Circuit breaker error not retryable: %s", err)
-                    raise
-
-                if attempt < self._max_retries:
-                    delay = self._compute_retry_delay(None, attempt)
-                    logger.warning(
-                        "Request to %s failed (attempt %s/%s): %s; retrying in %.2fs",
-                        url,
-                        attempt + 1,
-                        self._max_retries,
-                        err,
-                        delay,
-                    )
-                    self._sleep(delay)
-                    continue
-
-        # All retries exhausted
+        # One request counts as one failure, however often it was retried
         self._record_failure()
-        # Check if circuit breaker just opened due to final retry failure
-        if self._circuit_open:
-            raise RuntimeError(
-                f"Circuit breaker is open for {self.api_url} after "
-                f"{self._circuit_failure_count} consecutive failures"
-            )
-        raise last_error or RuntimeError(f"Request to {url} failed")
+        raise error or RuntimeError(f"Request to {url} failed")
 
-    def _handle_http_error(
+    def _error_is_suppressed(
         self, response: requests.Response, url: str, attempt: int
     ) -> bool:
-        """Handle HTTP error responses.
+        """Report an HTTP error to the registered handler, if any.
 
-        Returns `True` if the error should be suppressed (leading to an empty response),
-        `False` if the error should be raised.
+        Returns `True` if the handler asked to continue with an empty response.
         """
-        error_info = {
-            "url": url,
-            "status_code": response.status_code,
-            "error": response.text,
-            "attempt": attempt,
-            "timestamp": time.time(),
-        }
-
-        # Call custom error handler if registered
-        should_suppress = False
-        if self._error_handler:
-            result = self._error_handler(error_info)
-            should_suppress = result is True
-
-        # Record failure for circuit breaker
-        self._record_failure()
-
-        # Check if circuit just opened - raise circuit breaker error instead
-        if self._circuit_open:
-            logger.error(
-                "Circuit breaker is OPEN - raising circuit breaker error for %s",
-                self.api_url,
+        if self._error_handler is None:
+            return False
+        return (
+            self._error_handler(
+                {
+                    "url": url,
+                    "status_code": response.status_code,
+                    "error": response.text,
+                    "attempt": attempt,
+                    "timestamp": time.time(),
+                }
             )
-            raise RuntimeError(
-                f"Circuit breaker is open for {self.api_url} after "
-                f"{self._circuit_failure_count} consecutive failures"
-            )
-
-        return should_suppress
+            is True
+        )
 
     def _create_empty_response(self) -> requests.Response:
         """Create an empty response object to facilitate graceful degradation."""
@@ -398,20 +366,52 @@ class BaseAPIClient:
         headers: dict[str, str],
         json: dict[str, Any] | None,
     ) -> requests.Response:
-        """Dispatches the HTTP request using the underlying session."""
-        self._rate_limiter.acquire()
-        if method.upper() == "GET":
-            return self._session.get(url, params=params or {}, headers=headers)
-        if method.upper() == "POST":
-            try:
-                return self._session.post(url, json=json or {}, headers=headers)
-            except TypeError:
-                return self._session.post(url, json=json or {})
-        raise ValueError(f'Unsupported HTTP method "{method}"')
+        """Dispatch the HTTP request using the underlying session."""
+        method = method.upper()
+        if method not in ("GET", "POST"):
+            raise ValueError(f'Unsupported HTTP method "{method}"')
+
+        for _ in range(MAX_REDIRECTS + 1):
+            self._rate_limiter.acquire()
+            options: dict[str, Any] = {
+                "headers": headers,
+                "timeout": REQUEST_TIMEOUT_SECONDS,
+                "verify": self._verify_ssl,
+                "allow_redirects": False,
+            }
+            if method == "GET":
+                response = self._session.get(url, params=params or {}, **options)
+            else:
+                response = self._session.post(url, json=json or {}, **options)
+
+            location = response.headers.get("Location")
+            if response.status_code not in _REDIRECT_STATUSES or not location:
+                return response
+            url, params = self._same_server_redirect(url, location), None
+        raise RuntimeError(f"Too many redirects from {self.api_url}")
+
+    @staticmethod
+    def _same_server_redirect(url: str, location: str) -> str:
+        """Return the redirect target, refusing one on another server.
+
+        ``requests`` drops the Authorization header when the host changes, but
+        not custom token headers or tokens sent in the request body.
+        """
+        target = urljoin(url, location)
+        source, destination = urlparse(url), urlparse(target)
+        same_host = source.hostname == destination.hostname
+        upgraded = (source.scheme, destination.scheme) == ("http", "https")
+        if same_host and (upgraded or source[:2] == destination[:2]):
+            return target
+        raise RuntimeError(
+            f"{url} redirects to another server ({destination.netloc}). Credentials "
+            "were not sent there; use that address as the API URL if it is correct."
+        )
 
 
 __all__ = [
     "BACKOFF_BASE",
+    "MAX_RETRY_AFTER_SECONDS",
     "MAX_RETRY_DELAY_SECONDS",
     "APISource",
     "BaseAPIClient",

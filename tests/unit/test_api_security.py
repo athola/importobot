@@ -46,6 +46,7 @@ class _FakeSession:
         *,
         params: dict[str, Any],
         headers: dict[str, str],
+        **_options: Any,
     ) -> _FakeResponse:
         """Record GET request call."""
         self.calls.append((url, "GET"))
@@ -57,6 +58,7 @@ class _FakeSession:
         *,
         json: dict[str, Any],
         headers: dict[str, str] | None = None,
+        **_options: Any,
     ) -> _FakeResponse:
         """Record POST request call."""
         self.calls.append((url, "POST"))

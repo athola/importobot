@@ -37,9 +37,13 @@ class TestLinkClient(BaseAPIClient):
             progress_cb(items=len(data), total=body.get("total"), page=page)
             yield body
 
-            next_cursor = body.get("next")
+            previous_cursor, next_cursor = next_cursor, body.get("next")
             if not next_cursor:
                 break
+            if next_cursor == previous_cursor:
+                raise RuntimeError(
+                    f"TestLink pagination did not advance past {next_cursor!r}"
+                )
             page += 1
 
 
