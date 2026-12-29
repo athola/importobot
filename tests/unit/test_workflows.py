@@ -6,6 +6,15 @@ from pathlib import Path
 import pytest
 import yaml
 
+REPOSITORY = Path(__file__).parent.parent.parent
+
+
+def _commands(workflow_file: Path, job: str) -> str:
+    """Return the shell commands of a job."""
+    workflow = yaml.safe_load(workflow_file.read_text("utf-8"))
+    steps = workflow["jobs"][job]["steps"]
+    return "\n".join(step.get("run", "") for step in steps)
+
 
 class TestGitHubWorkflows:
     """Test GitHub Actions workflows for validity and best practices."""
@@ -176,13 +185,30 @@ class TestGitHubWorkflows:
                 )
 
     def test_scans_can_fail(self, workflows_dir: Path) -> None:
-        """The security job reports success only when the scans found nothing."""
-        steps = yaml.safe_load((workflows_dir / "security.yml").read_text("utf-8"))[
-            "jobs"
-        ]["security"]["steps"]
-        scans = "\n".join(step.get("run", "") for step in steps)
-
+        """The scan jobs report success only when they found nothing."""
+        scans = _commands(workflows_dir / "security.yml", "security")
         assert "bandit -r src/ -ll\n" in scans
         assert "--requirement locked-requirements.txt" in scans
-        assert "check-secrets.sh" in scans
+
+        assert "./scripts/check-secrets.sh" in scans.splitlines()
         assert "|| true" not in scans
+
+    def test_commit_list_failure_is_not_ignored(self, workflows_dir: Path) -> None:
+        """The shell drops the exit status of a command in a "for" list."""
+        script = _commands(workflows_dir / "pre-commit.yml", "pre-commit")
+        assert "commits=$(git rev-list" in script
+        assert "in $(git" not in script
+
+
+def test_only_the_attribution_check_runs_on_commit_messages() -> None:
+    """CI replays every commit message, so a slow hook would run each time."""
+    config = yaml.safe_load((REPOSITORY / ".pre-commit-config.yaml").read_text("utf-8"))
+    default = config.get("default_stages", ["pre-commit", "commit-msg"])
+    hooks = [
+        hook["id"]
+        for repo in config["repos"]
+        if repo["repo"] == "local"
+        for hook in repo["hooks"]
+        if "commit-msg" in hook.get("stages", default)
+    ]
+    assert hooks == ["no-ai-attribution"]

@@ -64,12 +64,9 @@ jobs:
       run: uv run pre-commit run --all-files --show-diff-on-failure
 
     - name: Run commit-msg hooks against PR commits
-      # PR #90 review N2: pre-commit run --all-files only fires hooks
-      # in the ``pre-commit`` stage by default, so the
-      # ``no-ai-attribution`` hook (stage: commit-msg) was silently
-      # skipped in CI. Replay every commit in the PR's history through
-      # the commit-msg stage so AI attribution slips do not reach
-      # ``main`` unreviewed.
+      # The step above only runs hooks of the ``pre-commit`` stage, and
+      # ``no-ai-attribution`` belongs to ``commit-msg``. So every commit
+      # message of the PR goes through that stage here.
       if: github.event_name == 'pull_request'
       env:
         BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -79,7 +76,9 @@ jobs:
         CHECK_SINCE: "2026-02-04"
       run: |
         set -e
-        for sha in $(git rev-list --since-as-filter="$CHECK_SINCE" "$BASE_SHA..$HEAD_SHA"); do
+        # Assigned first: a "for" list would hide a failure of git.
+        commits=$(git rev-list --since-as-filter="$CHECK_SINCE" "$BASE_SHA..$HEAD_SHA")
+        for sha in $commits; do
           msg_file=$(mktemp)
           git log -1 --format=%B "$sha" > "$msg_file"
           uv run pre-commit run --hook-stage commit-msg --commit-msg-filename "$msg_file"

@@ -1,4 +1,6 @@
 default_install_hook_types: [pre-commit, commit-msg]
+# Without this, hooks with always_run also run for every commit message.
+default_stages: [pre-commit]
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
