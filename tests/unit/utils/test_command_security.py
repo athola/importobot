@@ -44,12 +44,9 @@ class TestCommandWhitelist:
             "tail",
             "cat",
             "grep",
-            "sed",
-            "awk",
             "sort",
             "uniq",
             "cut",
-            "tar",
             "gzip",
             "gunzip",
             "zip",
@@ -514,12 +511,14 @@ class TestEdgeCases:
         assert len(warnings) == 0
 
     def test_none_command(self) -> None:
-        """Test validation of None commands."""
+        """A command that is not text cannot be checked, so it is rejected."""
         validator = CommandValidator()
 
-        result, processed, _warnings = validator.validate_command(None)
-        assert result == CommandValidationResult.ALLOWED
-        assert processed == "None"
+        assert validator.validate_command(None) == (
+            CommandValidationResult.REJECTED,
+            "",
+            ["Command must be text, not NoneType"],
+        )
 
     def test_very_long_command(self) -> None:
         """Test validation of very long commands."""
@@ -588,8 +587,8 @@ class TestSecurityPolicyBehavior:
         """Test that SANITIZE policy modifies commands.
 
         Uses ``&& rm`` which is one of the specific dangerous-tail
-        patterns (PR #90 dropped the bare ``&&`` rule that previously
-        flagged benign uses like ``make && make test``).
+        patterns. A bare ``&&`` is not one, because
+        ``make && make test`` is fine.
         """
         validator = CommandValidator(policy=SecurityPolicy.SANITIZE)
 

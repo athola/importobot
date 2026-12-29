@@ -22,6 +22,9 @@ from importobot.utils.logging import get_logger
 
 logger = get_logger(__name__)
 
+# Characters and openers that a shell does not take literally.
+DANGEROUS_CHARACTERS = ("|", "&", ";", "$(", "`", ">", "<", "*", "?", "[", "]")
+
 
 def escape_shell_characters(command: str, characters: Iterable[str]) -> str:
     """Put a backslash before each of ``characters``.
@@ -68,13 +71,10 @@ class CommandWhitelist:
         # Text processing
         "cat",
         "grep",
-        "sed",
-        "awk",
         "sort",
         "uniq",
         "cut",
         # Compression
-        "tar",
         "gzip",
         "gunzip",
         "zip",
@@ -90,6 +90,31 @@ class CommandWhitelist:
         "id",
         "date",
         "uptime",
+    }
+
+    # Harmless in everyday use, but able to start any program. Checking their
+    # arguments cannot catch every way to do that, so STRICT leaves them out.
+    SCRIPTABLE_COMMANDS: ClassVar[set[str]] = {"awk", "sed", "tar"}
+
+    # Arguments that make an allowed command run another program. They are
+    # matched after quotes and backslashes are removed, as a shell does.
+    RUNS_PROGRAM: ClassVar[dict[str, re.Pattern[str]]] = {
+        "awk": re.compile(
+            r"\bsystem\s*\(|@\s*\w+\s*\("
+            r"|\s-(?![vF])[A-Za-z]*[fEil]|\s--(?:fil|exe|inc|loa)"
+        ),
+        # The "e" command, the "e" flag of "s", and script files
+        "sed": re.compile(
+            r"(?:[^\w-]|\d)[gpiImM\d]{0,20}e[gpiImM\d]{0,20}(?=[\s;}]|$)"
+            r"|(?<![\w/])[\d$][\d,$~+!\s]{0,20}e|\s-[A-Za-z]*f|\s--fi"
+        ),
+        "sort": re.compile(r"\s--co"),
+        # GNU tar accepts any unambiguous start of a long option.
+        "tar": re.compile(
+            r"\s--(?:checkpoint-|to-c|us|rs|rmt|inf|new-v)"
+            r"|(?:^\S+\s+-?|\s-)[A-Za-z]*[IF]"
+        ),
+        "zip": re.compile(r"\s-[A-Za-z]*TT|\s--unz"),
     }
 
     # Development environment commands
@@ -201,6 +226,9 @@ class CommandWhitelist:
             )
         # STRICT uses base + production only
 
+        if security_level != SecurityLevel.STRICT:
+            base_commands.update(cls.SCRIPTABLE_COMMANDS)
+
         return base_commands
 
     @classmethod
@@ -220,6 +248,14 @@ class CommandWhitelist:
             if pattern.search(command):
                 return True, pattern
         return False, None
+
+    @classmethod
+    def runs_program(cls, command: str) -> bool:
+        """Check if the arguments make an allowed command run another program."""
+        plain = command.translate(str.maketrans("", "", "\"'\\"))
+        words = plain.split(maxsplit=1)
+        pattern = cls.RUNS_PROGRAM.get(words[0]) if words else None
+        return pattern is not None and pattern.search(plain.strip()) is not None
 
     @classmethod
     def has_suspicious_params(cls, command: str) -> list[str]:
@@ -293,7 +329,8 @@ class CommandValidator:
             Tuple of (validation_result, processed_command, warnings)
         """
         if not isinstance(command, str):
-            return CommandValidationResult.ALLOWED, str(command), []
+            problem = f"Command must be text, not {type(command).__name__}"
+            return CommandValidationResult.REJECTED, "", [problem]
 
         warnings: list[str] = []
         processed_command = command.strip()
@@ -324,9 +361,8 @@ class CommandValidator:
         if whitelist_result is not None:
             return whitelist_result
 
-        if self.policy == SecurityPolicy.BLOCK and self._blocks_chain(
-            processed_command, warnings
-        ):
+        chain_blocked = self._check_chain(processed_command, warnings)
+        if chain_blocked and self.policy == SecurityPolicy.BLOCK:
             self._log_security_event(
                 "COMMAND_BLOCKED",
                 {**self._describe(processed_command), "reason": "unchecked_part"},
@@ -346,24 +382,25 @@ class CommandValidator:
         # If we get here, command is considered safe
         return CommandValidationResult.ALLOWED, processed_command, warnings
 
-    def _blocks_chain(self, command: str, warnings: list[str]) -> bool:
-        """Return whether any part of the command must not run under BLOCK.
+    def _check_chain(self, command: str, warnings: list[str]) -> bool:
+        """Add a warning for each problem and return whether BLOCK must reject.
 
         A development command that the security level allows only gets a
         warning, so warnings alone do not block it.
         """
-        blocked = bool(CommandWhitelist.has_suspicious_params(command))
-
+        problems = []
         if CommandWhitelist.REDIRECTION.search(command):
-            warnings.append("Command redirects its input or output")
-            blocked = True
+            problems.append("Command redirects its input or output")
 
         for part in CommandWhitelist.COMMAND_SEPARATOR.split(command):
             words = part.split()
             if words and words[0] not in self.allowed_commands:
-                warnings.append(f"Command '{words[0]}' not in allowed commands list")
-                blocked = True
-        return blocked
+                problems.append(f"Command '{words[0]}' not in allowed commands list")
+            if CommandWhitelist.runs_program(part):
+                problems.append(f"Arguments of '{words[0]}' run another program")
+
+        warnings.extend(text for text in problems if text not in warnings)
+        return bool(problems or CommandWhitelist.has_suspicious_params(command))
 
     @staticmethod
     def _describe(command: str) -> dict[str, Any]:
@@ -504,43 +541,33 @@ class CommandValidator:
         Returns:
             Tuple of (validation_result, full_command, warnings)
         """
-        warnings = []
+        # A single string would be checked letter by letter.
+        if not isinstance(args, (list, tuple)) or not all(
+            isinstance(arg, str) for arg in args
+        ):
+            problem = "Arguments must be a list of text"
+            return CommandValidationResult.REJECTED, "", [problem]
 
-        # Validate base command
-        base_result, _, base_warnings = self.validate_command(command, {"args": args})
-        warnings.extend(base_warnings)
-
+        base_result, base_command, warnings = self.validate_command(
+            command, {"args": args}
+        )
         if base_result == CommandValidationResult.REJECTED:
             return CommandValidationResult.REJECTED, "", warnings
 
-        # Validate each argument
-        validated_args = []
-        for i, arg in enumerate(args):
-            arg_warnings = self._validate_argument(arg, i)
-            warnings.extend(arg_warnings)
+        argument_warnings = []
+        if CommandWhitelist.runs_program(" ".join([command, *args])):
+            argument_warnings.append(f"Arguments of '{command}' run another program")
+        for position, arg in enumerate(args):
+            argument_warnings.extend(self._validate_argument(arg, position))
+        warnings.extend(argument_warnings)
 
-            if arg_warnings and self.policy == SecurityPolicy.BLOCK:
-                return CommandValidationResult.REJECTED, "", warnings
-
-            # Sanitize argument if needed
-            if self.policy == SecurityPolicy.SANITIZE:
-                sanitized_arg = self._sanitize_argument(arg)
-            else:
-                sanitized_arg = arg
-
-            validated_args.append(sanitized_arg)
-
-        # Construct safe command
-        try:
-            # Use shlex.quote for proper shell escaping
-            full_command = (
-                command + " " + " ".join(shlex.quote(arg) for arg in validated_args)
-            )
-            return CommandValidationResult.ALLOWED, full_command, warnings
-        except Exception as exc:
-            error_msg = f"Failed to construct safe command: {exc}"
-            warnings.append(error_msg)
+        if argument_warnings and self.policy == SecurityPolicy.BLOCK:
             return CommandValidationResult.REJECTED, "", warnings
+
+        if self.policy == SecurityPolicy.SANITIZE:
+            args = [self._sanitize_argument(arg) for arg in args]
+        full_command = " ".join([base_command, *map(shlex.quote, args)])
+        return CommandValidationResult.ALLOWED, full_command, warnings
 
     def create_safe_process(
         self, command: str, args: list[str] | None = None, **kwargs: Any
@@ -580,12 +607,8 @@ class CommandValidator:
                 "text": True,
             }
             if kwargs:
-                # PR #90 review: ``create_safe_process`` previously
-                # accepted ``**kwargs`` and appended a warning. Callers
-                # passing ``cwd=``, ``env=``, ``timeout=`` had no idea
-                # those keywords were silently dropped. Raise so the
-                # caller decides whether to remove the overrides or
-                # build the subprocess themselves.
+                # Without ``cwd=`` or ``env=`` the process would do something
+                # else than the caller asked for, so it is not started.
                 raise TypeError(
                     "create_safe_process does not accept custom subprocess "
                     f"options; got {sorted(kwargs)!r}"
@@ -662,16 +685,10 @@ class CommandValidator:
         sanitized = re.sub(r"\$\([^)]*\)", "", sanitized)
         sanitized = re.sub(r"`[^`]*`", "", sanitized)
 
-        # Remove dangerous operators
-        sanitized = re.sub(r"&&.*$", "", sanitized)
-        sanitized = re.sub(r"\|\|.*$", "", sanitized)
-
-        # Remove pipe redirects to shells
-        sanitized = re.sub(
-            r"\|\s*(sh|bash|cmd|powershell)", "", sanitized, flags=re.IGNORECASE
-        )
-
-        return sanitized.strip()
+        # Keep the first command only, without its redirections
+        return re.split(r"[;&|\r\n]|(?:\s\d+)?(?:>|<\()", sanitized, maxsplit=1)[
+            0
+        ].strip()
 
     def _sanitize_argument(self, arg: str) -> str:
         """Sanitize a command argument."""
@@ -686,8 +703,7 @@ class CommandValidator:
 
     def _escape_dangerous_chars(self, command: str) -> str:
         """Escape dangerous characters (legacy behavior)."""
-        dangerous_chars = ["|", "&", ";", "$(", "`", ">", "<", "*", "?", "[", "]"]
-        return escape_shell_characters(command, dangerous_chars)
+        return escape_shell_characters(command, DANGEROUS_CHARACTERS)
 
     def _log_security_event(self, event_type: str, details: dict[str, Any]) -> None:
         """Log security event for audit purposes."""
@@ -745,6 +761,7 @@ def get_safe_execution_allowed_commands(security_level: SecurityLevel) -> set[st
 
 # Export main classes and functions
 __all__ = [
+    "DANGEROUS_CHARACTERS",
     "CommandValidationResult",
     "CommandValidator",
     "CommandWhitelist",

@@ -1,14 +1,23 @@
 """Path, error-message and command checks let safe input in and keep the rest out."""
 
 import logging
+import shlex
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 import pytest
 
 from importobot import exceptions
 from importobot.core.converter import convert_file
-from importobot.utils.command_security import CommandValidator, validate_command_safely
+from importobot.security.patterns import DEFAULT_DANGEROUS_CHARS
+from importobot.services.security_types import SecurityLevel, SecurityPolicy
+from importobot.utils.command_security import (
+    DANGEROUS_CHARACTERS,
+    CommandValidationResult,
+    CommandValidator,
+    validate_command_safely,
+)
 from importobot.utils.validation import sanitize_error_message, validate_safe_path
 
 
@@ -115,3 +124,183 @@ class TestBlockPolicy:
             CommandValidator().validate_command_args("rmdir", ["hunter2"])
         assert "hunter2" not in caplog.text
         assert "COMMAND_BLOCKED" in caplog.text
+
+
+REJECTED = CommandValidationResult.REJECTED
+ALLOWED = CommandValidationResult.ALLOWED
+MODIFIED = CommandValidationResult.MODIFIED
+
+
+class TestUnknownTypes:
+    """Only text can be checked, so nothing else counts as safe."""
+
+    @pytest.mark.parametrize("policy", list(SecurityPolicy))
+    @pytest.mark.parametrize("command", [["rm", "-rf", "/"], b"rm -rf /", 1])
+    def test_command(self, command: Any, policy: SecurityPolicy) -> None:
+        """No policy lets an unchecked command through."""
+        assert CommandValidator(policy=policy).validate_command(command) == (
+            REJECTED,
+            "",
+            [f"Command must be text, not {type(command).__name__}"],
+        )
+
+    @pytest.mark.parametrize("policy", list(SecurityPolicy))
+    @pytest.mark.parametrize("args", ["-la", [["-la"]], [b"-la"], [Path("x")], None])
+    def test_arguments(self, args: Any, policy: SecurityPolicy) -> None:
+        """A single string would be checked letter by letter."""
+        assert CommandValidator(policy=policy).validate_command_args("ls", args) == (
+            REJECTED,
+            "",
+            ["Arguments must be a list of text"],
+        )
+
+
+class TestProgramsThatRunPrograms:
+    """Some harmless looking tools start any program they are given."""
+
+    @pytest.mark.parametrize(
+        "command", ["awk 1 file", "sed -n 1p file", "tar cf a.tar b"]
+    )
+    def test_not_allowed_at_the_strict_level(self, command: str) -> None:
+        """They stay available at the other levels."""
+        allowed = {
+            level: validate_command_safely(command, security_level=level)[0]
+            for level in SecurityLevel
+        }
+        assert allowed == {
+            SecurityLevel.STRICT: False,
+            SecurityLevel.STANDARD: True,
+            SecurityLevel.PERMISSIVE: True,
+        }
+
+    @pytest.mark.parametrize(
+        ("program", "args"),
+        [
+            ("tar", ["cf", "a.tar", "b", "--checkpoint-ac=exec=id"]),
+            ("tar", ["xf", "a.tar", "--to-command=id"]),
+            ("tar", ["cf", "a.tar", "b", "--use-compress-program=id"]),
+            ("tar", ["-cIf", "id", "a.tar", "b"]),
+            ("tar", ["cIf", "id", "a.tar", "b"]),
+            ("awk", ['BEGIN{system("id")}']),
+            ("awk", ["-f", "program.awk"]),
+            ("sed", ["1e id", "file"]),
+            ("sed", ["1eid", "file"]),
+            ("sed", ["s/x/id/e", "file"]),
+            ("sed", ["s/x/id/ge", "file"]),
+            ("sed", ["-n", "/x/e id", "file"]),
+            ("sed", ["-f", "script.sed", "file"]),
+            ("sort", ["--compress-program=id", "file"]),
+            ("zip", ["a.zip", "b", "-T", "-TT", "id"]),
+            ("zip", ["a.zip", "b", "-T", "--unzip-command", "id"]),
+        ],
+    )
+    def test_arguments_that_run_a_program(self, program: str, args: list[str]) -> None:
+        """The program is found in a string and in an argument list."""
+        warning = f"Arguments of '{program}' run another program"
+        validator = CommandValidator(security_level=SecurityLevel.PERMISSIVE)
+
+        result, command, warnings = validator.validate_command_args(program, args)
+        assert (result, command) == (REJECTED, "")
+        assert warning in warnings
+
+        for text in (shlex.join([program, *args]), " ".join([program, *args])):
+            result, command, warnings = validator.validate_command(text)
+            assert (result, command) == (REJECTED, "")
+            assert warning in warnings
+
+        result, command, warnings = validator.validate_command(f"ls ; {text}")
+        assert (result, command) == (REJECTED, "")
+
+    def test_quotes_do_not_hide_an_option(self) -> None:
+        """The shell removes quotes and backslashes before the program runs."""
+        for option in ('--check"point-action"=exec=id', "--checkpoint\\-action=x"):
+            assert not validate_command_safely(f"tar cf a.tar b {option}")[0]
+
+    @pytest.mark.parametrize(
+        "command",
+        [
+            "awk -F: '{print $1}' /home/me/users.csv",
+            "sed -ne 's/name/email/p' people.txt",
+            "sed -i.bak 's/a/b/g' example.txt",
+            "sed '/^the/d' file1example",
+            "tar -czf release.tgz --exclude=IMG src",
+            "tar xf INPUT.tar -C /srv",
+            "sort -u names",
+            "zip -r a.zip TT",
+        ],
+    )
+    def test_ordinary_arguments_pass(self, command: str) -> None:
+        """Everyday use of the same tools is not affected."""
+        assert validate_command_safely(command) == (True, command, [])
+
+
+class TestChainsUnderEveryPolicy:
+    """WARN and SANITIZE see the same problems as BLOCK."""
+
+    @pytest.mark.parametrize(
+        ("command", "problem", "sanitized"),
+        [
+            ("ls ; reboot now", "'reboot' not in allowed", "ls"),
+            ("ls\nreboot now", "'reboot' not in allowed", "ls"),
+            ("ls & reboot now", "'reboot' not in allowed", "ls"),
+            ("cat a | nc host 80", "'nc' not in allowed", "cat a"),
+            ("ls || reboot now", "'reboot' not in allowed", "ls"),
+            ("cat a > /srv/x", "redirects its input or output", "cat a"),
+            ("cat a 2>> /srv/x", "redirects its input or output", "cat a"),
+            ("cat <(reboot now)", "redirects its input or output", "cat"),
+        ],
+    )
+    def test_reported(self, command: str, problem: str, sanitized: str) -> None:
+        """WARN keeps the text, SANITIZE keeps the part before the problem."""
+        expected = {
+            SecurityPolicy.WARN: (ALLOWED, command),
+            SecurityPolicy.SANITIZE: (MODIFIED, sanitized),
+            SecurityPolicy.BLOCK: (REJECTED, ""),
+        }
+        for policy, outcome in expected.items():
+            result, processed, warnings = CommandValidator(
+                policy=policy
+            ).validate_command(command)
+            assert (result, processed) == outcome
+            assert len([text for text in warnings if problem in text]) == 1
+
+    @pytest.mark.parametrize("policy", [SecurityPolicy.WARN, SecurityPolicy.SANITIZE])
+    def test_allowed_chain_has_no_warning(self, policy: SecurityPolicy) -> None:
+        """What BLOCK accepts is not reported by the weaker policies."""
+        assert CommandValidator(policy=policy).validate_command(
+            "cat a | grep b && uname"
+        ) == (ALLOWED, "cat a | grep b && uname", [])
+
+
+class TestArgumentQuoting:
+    """The returned command line means the same as the argument list."""
+
+    def test_arguments_stay_separate(self) -> None:
+        """Spaces, quotes and backslashes do not split or join arguments."""
+        args = ["it's here", 'say "hi"', "back\\slash", "", "plain"]
+        result, command, warnings = CommandValidator().validate_command_args(
+            "grep", args
+        )
+        assert (result, warnings) == (ALLOWED, [])
+        assert command == ("grep 'it'\"'\"'s here' 'say \"hi\"' 'back\\slash' '' plain")
+        assert shlex.split(command) == ["grep", *args]
+
+    def test_warn_policy_quotes_dangerous_arguments(self) -> None:
+        """An argument that gets only a warning is still one word."""
+        result, command, warnings = CommandValidator(
+            policy=SecurityPolicy.WARN
+        ).validate_command_args("cat", ["x; id"])
+        assert (result, command) == (ALLOWED, "cat 'x; id'")
+        assert warnings == ["Argument 0 contains injection character: ;"]
+
+    def test_sanitize_policy_also_cleans_the_command(self) -> None:
+        """The arguments are not appended to the original command."""
+        result, command, _ = CommandValidator(
+            policy=SecurityPolicy.SANITIZE
+        ).validate_command_args("ls ; reboot", ["a;b"])
+        assert (result, command) == (ALLOWED, "ls ab")
+
+
+def test_one_list_of_dangerous_characters() -> None:
+    """The validator and the security patterns escape the same characters."""
+    assert list(DANGEROUS_CHARACTERS) == DEFAULT_DANGEROUS_CHARS

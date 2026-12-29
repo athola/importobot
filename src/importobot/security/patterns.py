@@ -10,6 +10,7 @@ common security concerns but can be customized for your environment.
 from typing import ClassVar
 
 from importobot.services.security_types import SecurityLevel
+from importobot.utils.command_security import DANGEROUS_CHARACTERS
 
 # =============================================================================
 # DEFAULT DANGEROUS COMMAND PATTERNS
@@ -230,19 +231,7 @@ INJECTION_PATTERNS: list[str] = [
 #   sanitize_command_parameters(cmd, dangerous_chars=custom_chars)
 # =============================================================================
 
-DEFAULT_DANGEROUS_CHARS: list[str] = [
-    "|",  # Pipe - command chaining
-    "&",  # Background execution / AND operator
-    ";",  # Command separator
-    "$(",  # Command substitution start
-    "`",  # Backtick command substitution
-    ">",  # Output redirection
-    "<",  # Input redirection
-    "*",  # Glob wildcard
-    "?",  # Single char wildcard
-    "[",  # Character class start
-    "]",  # Character class end
-]
+DEFAULT_DANGEROUS_CHARS: list[str] = list(DANGEROUS_CHARACTERS)
 
 # =============================================================================
 # ERROR MESSAGE SANITIZATION PATTERNS
