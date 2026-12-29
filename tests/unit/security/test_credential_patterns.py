@@ -6,6 +6,7 @@ import re
 import tempfile
 import threading
 import time
+from dataclasses import FrozenInstanceError
 from pathlib import Path
 
 import pytest
@@ -79,7 +80,7 @@ class TestCredentialPattern:
             examples=examples,
         )
 
-        assert pattern.examples == examples
+        assert pattern.examples == tuple(examples)
 
 
 class TestCredentialPatternRegistry:
@@ -107,32 +108,36 @@ class TestCredentialPatternRegistry:
         assert all(p.confidence >= 0.7 for p in med_conf_patterns)
         assert len(med_conf_patterns) >= len(high_conf_patterns)
 
-    def test_get_patterns_by_type(self) -> None:
-        """Test filtering patterns by credential type."""
-        registry = CredentialPatternRegistry()
-
-        aws_patterns = registry.get_patterns_by_type(CredentialType.AWS)
-        assert all(p.credential_type == CredentialType.AWS for p in aws_patterns)
-        assert len(aws_patterns) >= 3
-
-        # Test AWS Access Key pattern
-        aws_key_pattern = next(
-            (p for p in aws_patterns if "Access Key" in p.description), None
+    def test_aws_access_key_pattern(self) -> None:
+        """The access key pattern is certain and critical."""
+        (pattern,) = (
+            p
+            for p in CredentialPatternRegistry().get_all_patterns()
+            if p.description == "AWS Access Key ID"
         )
-        assert aws_key_pattern is not None
-        assert aws_key_pattern.confidence == 0.95
-        assert aws_key_pattern.severity == "critical"
+        assert pattern.credential_type == CredentialType.AWS
+        assert pattern.confidence == 0.95
+        assert pattern.severity == "critical"
 
-    def test_get_patterns_by_severity(self) -> None:
-        """Test filtering patterns by severity level."""
+    def test_callers_cannot_change_the_registry(self) -> None:
+        """What the registry hands out is read-only or a copy."""
         registry = CredentialPatternRegistry()
+        text = "password: hunter2x"
+        before = registry.search_text(text)
+        patterns = registry.get_all_patterns()
 
-        critical_patterns = registry.get_patterns_by_severity("critical")
-        assert all(p.severity == "critical" for p in critical_patterns)
-        assert len(critical_patterns) > 0
+        assert isinstance(patterns, tuple)
+        assert isinstance(registry.get_patterns_by_confidence(0.9), tuple)
+        for pattern in patterns:
+            assert isinstance(pattern.examples, tuple)
+            assert isinstance(pattern.context_keywords, tuple)
+        with pytest.raises(FrozenInstanceError):
+            patterns[0].confidence = 0.0  # type: ignore[misc]
 
-        high_patterns = registry.get_patterns_by_severity("high")
-        assert all(p.severity == "high" for p in high_patterns)
+        registry.search_text(text)[0]["examples"].clear()
+        registry.get_statistics()["patterns_by_type"].clear()
+        assert registry.search_text(text) == before
+        assert registry.get_statistics()["patterns_by_type"]["password"] == 2
 
     def test_search_text_aws_credentials(self) -> None:
         """Test searching for AWS credentials."""
@@ -354,7 +359,11 @@ class TestPatternQuality:
     def test_aws_patterns_completeness(self) -> None:
         """Test that AWS patterns cover common formats."""
         registry = CredentialPatternRegistry()
-        aws_patterns = registry.get_patterns_by_type(CredentialType.AWS)
+        aws_patterns = [
+            p
+            for p in registry.get_all_patterns()
+            if p.credential_type == CredentialType.AWS
+        ]
 
         # Should have patterns for all three AWS credential types
         pattern_descriptions = [p.description.lower() for p in aws_patterns]

@@ -481,7 +481,12 @@ class TestSecurityEnhancementValidation:
         assert len(high_conf_patterns) > 0
 
         # Critical patterns should have high confidence
-        private_key_patterns = registry.get_patterns_by_type(CredentialType.PRIVATE_KEY)
+        private_key_patterns = [
+            pattern
+            for pattern in all_patterns
+            if pattern.credential_type == CredentialType.PRIVATE_KEY
+        ]
+        assert private_key_patterns
         for pattern in private_key_patterns:
             assert pattern.confidence >= 0.95  # Private keys should be high confidence
             assert pattern.severity == "critical"

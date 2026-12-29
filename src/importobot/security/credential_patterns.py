@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import re
 import threading
-from collections.abc import Generator
+from collections import Counter
+from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import Enum
@@ -65,18 +66,26 @@ class CredentialType(Enum):
     ENCRYPTION_KEY = "encryption_key"
 
 
-@dataclass
+@dataclass(frozen=True)
 class CredentialPattern:
-    """Credential detection pattern definition."""
+    """Credential detection pattern definition.
+
+    It cannot be changed, because every user of a registry shares its patterns.
+    """
 
     credential_type: CredentialType
     regex_pattern: Pattern[str]
     confidence: float  # 0.0 to 1.0
-    context_keywords: list[str]
+    context_keywords: Sequence[str]
     description: str
     remediation: str
-    examples: list[str]
+    examples: Sequence[str]
     severity: str = "high"  # low, medium, high, critical
+
+    def __post_init__(self) -> None:
+        """Keep tuples, so that a caller's list cannot change the pattern."""
+        object.__setattr__(self, "context_keywords", tuple(self.context_keywords))
+        object.__setattr__(self, "examples", tuple(self.examples))
 
     def matches(self, text: str) -> bool:
         """Check if the pattern matches the given text.
@@ -114,8 +123,13 @@ class CredentialPatternRegistry:
 
     def __init__(self) -> None:
         """Initialize the pattern registry with the full pattern set."""
-        self.patterns = self._load_modern_patterns()
-        self._build_pattern_index()
+        patterns = [
+            pattern
+            for group in self._load_modern_patterns().values()
+            for pattern in group
+        ]
+        patterns.sort(key=lambda pattern: pattern.confidence, reverse=True)
+        self._patterns = tuple(patterns)
 
     def _load_modern_patterns(self) -> dict[CredentialType, list[CredentialPattern]]:
         """Load credential detection patterns.
@@ -474,69 +488,19 @@ class CredentialPatternRegistry:
             ],
         }
 
-    def _build_pattern_index(self) -> None:
-        """Build efficient lookup structures for pattern matching."""
-        self._high_confidence_patterns = []
-        self._medium_confidence_patterns = []
-        self._all_patterns = []
-
-        for patterns in self.patterns.values():
-            for pattern in patterns:
-                self._all_patterns.append(pattern)
-                if pattern.confidence >= 0.9:
-                    self._high_confidence_patterns.append(pattern)
-                elif pattern.confidence >= 0.7:
-                    self._medium_confidence_patterns.append(pattern)
-
-        # Sort by confidence (highest first)
-        self._all_patterns.sort(key=lambda p: p.confidence, reverse=True)
-        self._high_confidence_patterns.sort(key=lambda p: p.confidence, reverse=True)
-        self._medium_confidence_patterns.sort(key=lambda p: p.confidence, reverse=True)
-
-    def get_all_patterns(self) -> list[CredentialPattern]:
-        """Get all registered patterns.
-
-        Returns:
-            List of all credential patterns sorted by confidence
-        """
-        return self._all_patterns.copy()
+    def get_all_patterns(self) -> tuple[CredentialPattern, ...]:
+        """Get all registered patterns, the most certain first."""
+        return self._patterns
 
     def get_patterns_by_confidence(
         self, min_confidence: float = 0.7
-    ) -> list[CredentialPattern]:
-        """Get patterns above confidence threshold.
+    ) -> tuple[CredentialPattern, ...]:
+        """Get the patterns with at least the given confidence.
 
         Args:
             min_confidence: Minimum confidence threshold (0.0 to 1.0)
-
-        Returns:
-            List of patterns meeting confidence requirement
         """
-        return [p for p in self._all_patterns if p.confidence >= min_confidence]
-
-    def get_patterns_by_type(
-        self, credential_type: CredentialType
-    ) -> list[CredentialPattern]:
-        """Get patterns for specific credential type.
-
-        Args:
-            credential_type: Type of credential patterns to retrieve
-
-        Returns:
-            List of patterns for the specified type
-        """
-        return self.patterns.get(credential_type, []).copy()
-
-    def get_patterns_by_severity(self, severity: str) -> list[CredentialPattern]:
-        """Get patterns by severity level.
-
-        Args:
-            severity: Severity level (low, medium, high, critical)
-
-        Returns:
-            List of patterns with specified severity
-        """
-        return [p for p in self._all_patterns if p.severity == severity]
+        return tuple(p for p in self._patterns if p.confidence >= min_confidence)
 
     def search_text(
         self,
@@ -600,7 +564,7 @@ class CredentialPatternRegistry:
                         "end_pos": match.end(),
                         "line_number": text[: match.start()].count("\n") + 1,
                         "remediation": pattern.remediation,
-                        "examples": pattern.examples,
+                        "examples": list(pattern.examples),
                     }
                 )
 
@@ -649,25 +613,16 @@ class CredentialPatternRegistry:
         Returns:
             Dictionary with pattern statistics
         """
-        stats: CredentialStatistics = {
-            "total_patterns": len(self._all_patterns),
-            "high_confidence_patterns": len(self._high_confidence_patterns),
-            "medium_confidence_patterns": len(self._medium_confidence_patterns),
-            "patterns_by_type": {},
-            "patterns_by_severity": {},
+        confidences = [pattern.confidence for pattern in self._patterns]
+        return {
+            "total_patterns": len(self._patterns),
+            "high_confidence_patterns": sum(c >= 0.9 for c in confidences),
+            "medium_confidence_patterns": sum(0.7 <= c < 0.9 for c in confidences),
+            "patterns_by_type": dict(
+                Counter(p.credential_type.value for p in self._patterns)
+            ),
+            "patterns_by_severity": dict(Counter(p.severity for p in self._patterns)),
         }
-
-        for cred_type, patterns in self.patterns.items():
-            stats["patterns_by_type"][cred_type.value] = len(patterns)
-
-        severity_counts: dict[str, int] = {}
-        for pattern in self._all_patterns:
-            severity_counts[pattern.severity] = (
-                severity_counts.get(pattern.severity, 0) + 1
-            )
-        stats["patterns_by_severity"] = severity_counts
-
-        return stats
 
     @staticmethod
     def _looks_like_placeholder(match_text: str) -> bool:
