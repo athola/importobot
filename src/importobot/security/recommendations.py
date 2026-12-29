@@ -6,8 +6,6 @@ and general test automation security.
 
 from typing import Any
 
-from importobot.utils.string_cache import data_to_lower_cached
-
 SSH_SECURITY_GUIDELINES = [
     "SSH Security Guidelines:",
     "• Use key-based authentication instead of passwords",
@@ -36,6 +34,12 @@ def get_ssh_security_guidelines() -> list[str]:
     return SSH_SECURITY_GUIDELINES
 
 
+def _mentions(value: Any, words: tuple[str, ...]) -> bool:
+    """Return whether the text of a value contains one of the words."""
+    text = str(value).lower()
+    return any(word in text for word in words)
+
+
 def generate_security_recommendations(test_data: dict[str, Any]) -> list[str]:
     """Generate security recommendations for test case.
 
@@ -52,7 +56,7 @@ def generate_security_recommendations(test_data: dict[str, Any]) -> list[str]:
 
     # Check for SSH usage
     if any(
-        "ssh" in data_to_lower_cached(value) or "ssh" in key.lower()
+        _mentions(value, ("ssh",)) or _mentions(key, ("ssh",))
         for key, value in test_data.items()
     ):
         recommendations.extend(
@@ -66,14 +70,8 @@ def generate_security_recommendations(test_data: dict[str, Any]) -> list[str]:
 
     # Check for database operations
     if any(
-        "database" in data_to_lower_cached(value)
-        or "sql" in data_to_lower_cached(value)
-        or "select" in data_to_lower_cached(value)
-        or "insert" in data_to_lower_cached(value)
-        or "update" in data_to_lower_cached(value)
-        or "delete" in data_to_lower_cached(value)
-        or "database" in key.lower()
-        or "query" in key.lower()
+        _mentions(value, ("database", "sql", "select", "insert", "update", "delete"))
+        or _mentions(key, ("database", "query"))
         for key, value in test_data.items()
     ):
         recommendations.extend(
@@ -86,10 +84,7 @@ def generate_security_recommendations(test_data: dict[str, Any]) -> list[str]:
 
     # Check for web operations
     if any(
-        "browser" in data_to_lower_cached(value)
-        or "web" in data_to_lower_cached(value)
-        or "browser" in key.lower()
-        or "url" in key.lower()
+        _mentions(value, ("browser", "web")) or _mentions(key, ("browser", "url"))
         for key, value in test_data.items()
     ):
         recommendations.extend(

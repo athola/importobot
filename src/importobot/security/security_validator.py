@@ -43,7 +43,6 @@ from importobot.utils.command_security import (
     CommandValidationResult,
     CommandValidator,
 )
-from importobot.utils.string_cache import data_to_lower_cached
 
 # Re-exports for backwards compatibility are handled by imports above:
 # - SSH_SECURITY_GUIDELINES
@@ -471,12 +470,9 @@ class SecurityValidator:
             "sanitized_errors": [],
         }
 
-        if "ssh" in data_to_lower_cached(test_case):
+        if "ssh" in str(test_case).lower():
             for step in steps:
-                if (
-                    "ssh" in data_to_lower_cached(step)
-                    or step.get("library") == "SSHLibrary"
-                ):
+                if "ssh" in str(step).lower() or step.get("library") == "SSHLibrary":
                     ssh_params = _extract_ssh_parameters(step.get("test_data", ""))
                     results["warnings"].extend(self.validate_ssh_parameters(ssh_params))
 

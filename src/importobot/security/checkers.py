@@ -19,7 +19,6 @@ from importobot.security.credential_patterns import (
 from importobot.security.patterns import SecurityPatterns
 from importobot.utils.command_security import escape_shell_characters
 from importobot.utils.logging import get_logger
-from importobot.utils.string_cache import data_to_lower_cached
 
 logger = get_logger()
 
@@ -455,7 +454,7 @@ def check_production_indicators(
         List of security warnings
     """
     warnings = []
-    found = set(_PRODUCTION_WORDS.findall(data_to_lower_cached(parameters)))
+    found = set(_PRODUCTION_WORDS.findall(str(parameters).lower()))
 
     if found:
         warning_msg = (

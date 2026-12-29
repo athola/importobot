@@ -21,6 +21,7 @@ from importobot.security.test_validation import (
     validate_test_security,
 )
 from importobot.services.security_types import SecurityPolicy
+from importobot.utils.string_cache import clear_string_cache, get_cache_info
 
 
 @pytest.fixture(name="validator")
@@ -182,3 +183,35 @@ def test_escaping_can_still_be_switched_off() -> None:
     """An empty list means the caller wants the text unchanged."""
     text = "a\\b\nc"
     assert sanitize_command_parameters(text, dangerous_chars=[]) == text
+
+
+def test_no_parameter_stays_in_a_cache() -> None:
+    """The process-wide string cache would keep a password in plain text."""
+    clear_string_cache()
+    validator = SecurityValidator()
+    validator.validate_ssh_parameters({"password": "Hunter2x", "host": "prod"})
+    validator.validate_test_security(_ssh_case("password: Hunter2x"))
+    assert get_cache_info()["cache"]["currsize"] == 0
+
+
+@pytest.mark.parametrize(
+    ("parameters", "secret_key"),
+    [
+        ({"password": "Hunter2x"}, "password"),
+        ({"db_password": "Hunter2x"}, "db_password"),
+        ({"note": "api_key=sk_live_example1234567890"}, "note"),
+    ],
+)
+def test_a_value_that_cannot_be_encrypted_is_redacted(
+    validator: SecurityValidator, parameters: dict[str, Any], secret_key: str
+) -> None:
+    """Without encryption the plaintext must not reach the generated suite."""
+    failure = MagicMock(side_effect=RuntimeError("no cipher"))
+    validator.credential_manager.encrypt_credential = failure  # type: ignore[method-assign]
+
+    warnings = validator.validate_ssh_parameters(parameters)
+
+    failure.assert_called()
+    assert parameters == {secret_key: "[REDACTED - ENCRYPTION UNAVAILABLE]"}
+    assert any("value redacted (no cipher)" in warning for warning in warnings)
+    assert not any("encrypted in memory" in warning for warning in warnings)
