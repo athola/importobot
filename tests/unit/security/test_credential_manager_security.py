@@ -512,7 +512,7 @@ class TestCredentialManagerIntegration:
             pass
 
     def test_bit_flip_in_ciphertext_is_rejected(self) -> None:
-        """PR #90 review I11: a single mid-ciphertext bit flip must fail.
+        """A single bit flip inside the ciphertext must fail.
 
         Fernet authenticates its ciphertext with an HMAC; this test
         guards against a regression that swaps Fernet for an
