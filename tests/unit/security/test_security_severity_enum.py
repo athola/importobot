@@ -26,10 +26,6 @@ class TestSecuritySeverityEnum:
         assert SecuritySeverity.WARNING in SecuritySeverity
         assert SecuritySeverity.INFO in SecuritySeverity
 
-        assert SecuritySeverity.ERROR is SecuritySeverity.ERROR
-        assert SecuritySeverity.WARNING is SecuritySeverity.WARNING
-        assert SecuritySeverity.INFO is SecuritySeverity.INFO
-
     def test_enum_ordering(self) -> None:
         """Test that enum has consistent ordering for comparison."""
         # All enums should be orderable by their string values

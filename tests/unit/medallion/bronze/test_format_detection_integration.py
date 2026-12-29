@@ -362,9 +362,9 @@ class TestFormatDetectionIntegration(unittest.TestCase):
 
         test_data = self.test_data_samples["zephyr_complete"]
 
-        start_time = time.time()
+        start_time = time.perf_counter()
         result = self.detector.detect_format(test_data)
-        end_time = time.time()
+        end_time = time.perf_counter()
 
         detection_time = end_time - start_time
 

@@ -501,12 +501,12 @@ class TestSSHKeywordIntegration:
             json.dump(large_data, f, indent=2)
 
         # Measure conversion time
-        start_time = time.time()
+        start_time = time.perf_counter()
 
         output_file = tmp_path / "large_ssh_test.robot"
         convert_file(str(test_file), str(output_file))
 
-        end_time = time.time()
+        end_time = time.perf_counter()
         conversion_time = end_time - start_time
 
         assert output_file.exists()

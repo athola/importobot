@@ -1,8 +1,6 @@
 """Tests for logging utilities."""
 
-import importlib
 import logging
-from typing import Any
 from unittest.mock import Mock
 
 from importobot.utils.logging import get_logger, log_exception
@@ -19,14 +17,10 @@ class TestGetLogger:
 
     def test_handler_added_once(self) -> None:
         """Test that a handler is added only once for the same logger name."""
-        # Reset logging to ensure a clean state
-        logging.shutdown()
-        reload(logging)
-
-        logger1 = get_logger("singleton_logger")
+        logger1 = get_logger("importobot.tests.singleton_logger")
         assert len(logger1.handlers) == 1
 
-        logger2 = get_logger("singleton_logger")
+        logger2 = get_logger("importobot.tests.singleton_logger")
         assert len(logger2.handlers) == 1
 
 
@@ -54,9 +48,3 @@ class TestLogException:
         mock_logger.exception.assert_called_once_with(
             "Exception occurred: ValueError: Test error"
         )
-
-
-# Helper to reload logging module for test isolation
-def reload(module: Any) -> None:
-    """Reload a module."""
-    importlib.reload(module)

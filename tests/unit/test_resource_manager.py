@@ -363,6 +363,7 @@ class TestGlobalResourceManager:
 class TestResourceManagerIntegration:
     """Integration tests for ResourceManager."""
 
+    @reset_resource_manager_singleton
     def test_real_file_operations(self) -> None:
         """Test ResourceManager with real file operations."""
         manager = ResourceManager()

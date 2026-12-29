@@ -2,6 +2,8 @@
 
 # pylint: disable=protected-access
 
+import pytest
+
 from importobot.core.pattern_matcher import (
     DataExtractor,
     IntentPattern,
@@ -454,12 +456,18 @@ class TestConflictProneLibrariesCache:
         except AttributeError:
             pass
 
-    def test_single_member_groups_are_excluded(self) -> None:
-        """Libraries in conflict groups with only one member must not be included."""
-        conflict_groups = RobotFrameworkLibrary.get_conflict_groups()
-        result = RobotFrameworkLibrary.get_conflict_prone_libraries()
-
-        for group in conflict_groups.values():
-            if len(group) == 1:
-                lone_member = next(iter(group))
-                assert lone_member not in result
+    def test_single_member_groups_are_excluded(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A library that conflicts with no other needs no prefix."""
+        library = RobotFrameworkLibrary
+        groups = {
+            "web": {library.SELENIUM_LIBRARY, library.APPIUM_LIBRARY},
+            "remote": {library.SSH_LIBRARY},
+        }
+        monkeypatch.setattr(library, "get_conflict_groups", lambda: groups)
+        library.get_conflict_prone_libraries.cache_clear()
+        try:
+            assert library.get_conflict_prone_libraries() == groups["web"]
+        finally:
+            library.get_conflict_prone_libraries.cache_clear()

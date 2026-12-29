@@ -583,7 +583,7 @@ class TestLocalStorageMaintenance:
 
         # Cleanup should handle corruption gracefully
         cleaned_count = storage_backend.cleanup_old_data("bronze", retention_days=5)
-        assert cleaned_count >= 0  # Should not crash
+        assert cleaned_count == 0  # The valid data is recent
 
     def test_backup_layer_success(
         self,
@@ -693,9 +693,7 @@ class TestLocalStorageInternals:
 
         # Use the private method for testing
         result = storage_backend._matches_query("data_001", metadata, query)
-        # This will depend on the implementation of matches_query_filters
-        # which should be tested separately
-        assert isinstance(result, bool)
+        assert result is True
 
     def test_load_metadata_from_file(
         self, storage_backend: LocalStorageBackend, temp_dir: Path

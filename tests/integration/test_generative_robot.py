@@ -3,12 +3,10 @@
 # pylint: disable=too-many-lines
 
 import json
-import os
 import random
-import shutil
 import subprocess
+import sys
 import tempfile
-from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +15,7 @@ import pytest
 from importobot.core.converter import convert_file
 from importobot.core.keywords_registry import RobotFrameworkKeywordRegistry
 from importobot.core.suggestions.suggestion_engine import GenericSuggestionEngine
+from importobot.exceptions import ConversionError
 from importobot.utils.test_generation.generators import TestSuiteGenerator
 from importobot.utils.test_generation.helpers import (
     generate_random_test_json,
@@ -44,134 +43,34 @@ class RobotFrameworkExecutor:
     """Execute Robot Framework files and validate results."""
 
     @staticmethod
-    def _find_local_robot() -> Path | None:
-        """Return the local Robot Framework executable if available."""
-        venv_dir = Path.cwd() / ".venv"
-        candidates = [
-            venv_dir / "bin" / "robot",
-            venv_dir / "Scripts" / "robot",
-            venv_dir / "Scripts" / "robot.exe",
-            venv_dir / "Scripts" / "robot.bat",
-        ]
-        for candidate in candidates:
-            if candidate.exists() and os.access(candidate, os.X_OK):
-                return candidate
-        return None
-
-    @staticmethod
-    def _prepare_execution_attempts(
-        common_args: list[str], env: dict[str, str]
-    ) -> list[tuple[str, list[str], dict[str, str]]]:
-        attempts: list[tuple[str, list[str], dict[str, str]]] = []
-        uv_path = shutil.which("uv")
-        if uv_path:
-            uv_env = env.copy()
-            cache_dir = uv_env.get("UV_CACHE_DIR")
-            if not cache_dir:
-                cache_dir = str(Path.cwd() / ".uv-cache")
-                uv_env["UV_CACHE_DIR"] = cache_dir
-            Path(cache_dir).mkdir(parents=True, exist_ok=True)
-            uv_env.setdefault("UV_LINK_MODE", "copy")
-            uv_env.setdefault("UV_PROJECT_ENVIRONMENT", str(Path.cwd() / ".venv"))
-            uv_env.setdefault("UV_NO_SYNC", "1")
-            attempts.append(("uv", [uv_path, "run", "robot", *common_args], uv_env))
-
-        local_robot = RobotFrameworkExecutor._find_local_robot()
-        if local_robot:
-            attempts.append(("robot", [str(local_robot), *common_args], env.copy()))
-        return attempts
-
-    @staticmethod
-    def _execute_attempt(
-        label: str, cmd: list[str], cmd_env: dict[str, str]
-    ) -> tuple[subprocess.CompletedProcess[str] | None, str | None]:
-        try:
-            result = subprocess.run(
-                cmd,
-                capture_output=True,
-                text=True,
-                timeout=30,
-                check=False,
-                env=cmd_env,
-            )
-            return result, None
-        except subprocess.TimeoutExpired:
-            return None, f"{label} execution timed out after 30 seconds."
-        except FileNotFoundError:
-            return None, f"{label} executable not found."
-        except Exception as exc:  # pylint: disable=broad-except
-            return None, f"{label} execution error: {exc}"
-
-    @staticmethod
     def execute_robot_file(
         robot_file_path: str, dry_run: bool = True
     ) -> dict[str, Any]:
         """Execute Robot Framework file and return results."""
-        env = os.environ.copy()
-        common_args: list[str] = []
-        if dry_run:
-            common_args.append("--dryrun")
         output_dir = str(Path(robot_file_path).parent)
-        common_args.extend(["--outputdir", output_dir, robot_file_path])
-
-        attempts = RobotFrameworkExecutor._prepare_execution_attempts(common_args, env)
-
-        if not attempts:
-            return {
-                "success": False,
-                "returncode": -1,
-                "stdout": "",
-                "stderr": (
-                    "No Robot Framework executable available (uv or local robot)."
-                ),
-                "syntax_valid": False,
-            }
-
-        attempt_messages: list[str] = []
-        last_result: subprocess.CompletedProcess[str] | None = None
-
-        for label, cmd, cmd_env in attempts:
-            result, error_message = RobotFrameworkExecutor._execute_attempt(
-                label, cmd, cmd_env
-            )
-            if error_message:
-                attempt_messages.append(error_message)
-                continue
-
-            if result and result.returncode == 0:
-                stderr_output = result.stderr
-                if attempt_messages:
-                    prefix = "\n".join(attempt_messages)
-                    stderr_output = f"{prefix}\n{stderr_output}".strip()
-                return {
-                    "success": True,
-                    "returncode": 0,
-                    "stdout": result.stdout,
-                    "stderr": stderr_output,
-                    "syntax_valid": True,
-                }
-
-            if result:
-                error_detail = (
-                    result.stderr.strip() or result.stdout.strip() or "no output"
-                )
-                attempt_messages.append(
-                    f"{label} execution failed with return code "
-                    f"{result.returncode}: {error_detail}"
-                )
-                last_result = result
-
-        failure_stdout = last_result.stdout if last_result else ""
-        failure_stderr = "\n".join(attempt_messages)
-        if last_result and last_result.stderr:
-            failure_stderr = f"{failure_stderr}\n{last_result.stderr}".strip()
-
+        options = ["--dryrun"] if dry_run else []
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "robot",
+                *options,
+                "--outputdir",
+                output_dir,
+                robot_file_path,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        succeeded = result.returncode == 0
         return {
-            "success": False,
-            "returncode": last_result.returncode if last_result else -1,
-            "stdout": failure_stdout,
-            "stderr": failure_stderr,
-            "syntax_valid": False,
+            "success": succeeded,
+            "returncode": result.returncode,
+            "stdout": result.stdout,
+            "stderr": result.stderr or result.stdout,
+            "syntax_valid": succeeded,
         }
 
 
@@ -881,70 +780,27 @@ def test_enhanced_library_detection(tmp_path: Path) -> None:
 @pytest.mark.parametrize("iterations", [10])
 def test_generative_fuzz_testing(tmp_path: Path, iterations: int) -> None:
     """Fuzz test with random JSON structures and keyword combinations."""
-    successful_conversions = 0
-    valid_syntax_count = 0
+    structures = get_available_structures()
 
     for i in range(iterations):
-        with suppress(Exception):
-            # Generate completely random test using the new utility
-            available_structures = get_available_structures()
-            structure = available_structures[i % len(available_structures)]
-            json_data = generate_random_test_json(structure)
+        json_data = generate_random_test_json(structures[i % len(structures)])
+        json_file = tmp_path / f"fuzz_test_{i}.json"
+        json_file.write_text(json.dumps(json_data, indent=2))
+        robot_file = tmp_path / f"fuzz_test_{i}.robot"
 
-            # Save and convert
-            json_file = tmp_path / f"fuzz_test_{i}.json"
-            json_file.write_text(json.dumps(json_data, indent=2))
+        convert_file(str(json_file), str(robot_file))
 
-            robot_file = tmp_path / f"fuzz_test_{i}.robot"
-            convert_file(str(json_file), str(robot_file))
-
-            successful_conversions += 1
-
-            # Validate syntax
-            validation_executor = RobotFrameworkExecutor()
-            validation_result = validation_executor.execute_robot_file(
-                str(robot_file), dry_run=True
-            )
-
-            if validation_result["syntax_valid"]:
-                valid_syntax_count += 1
-
-    # At least 80% of conversions should succeed
-    success_rate = successful_conversions / iterations
-    assert success_rate >= 0.8, f"Success rate too low: {success_rate:.2f}"
-
-    # At least 70% should have valid syntax
-    syntax_rate = valid_syntax_count / iterations
-    assert syntax_rate >= 0.7, f"Syntax validation rate too low: {syntax_rate:.2f}"
+        result = RobotFrameworkExecutor.execute_robot_file(str(robot_file))
+        assert result["syntax_valid"], (json_data, result["stderr"])
 
 
 def test_generative_edge_case_handling(tmp_path: Path) -> None:
     """Test edge cases and boundary conditions."""
     edge_cases = [
         # Empty structures
-        {"tests": []},
         {"steps": []},
         # Minimal structures
         {"name": "Minimal Test", "steps": [{"action": "Do something"}]},
-        # Deep nesting
-        {
-            "testSuite": {
-                "nested": {
-                    "level": {
-                        "tests": [
-                            {
-                                "name": "Deep Test",
-                                "execution": {
-                                    "steps": [
-                                        {"step": "Deep step", "testData": "Deep data"}
-                                    ]
-                                },
-                            }
-                        ]
-                    }
-                }
-            }
-        },
         # Special characters
         {
             "name": "Test with Special Characters: !@#$%^&*()",
@@ -961,16 +817,32 @@ def test_generative_edge_case_handling(tmp_path: Path) -> None:
     for i, edge_case in enumerate(edge_cases):
         json_file = tmp_path / f"edge_case_{i}.json"
         json_file.write_text(json.dumps(edge_case, indent=2))
-
         robot_file = tmp_path / f"edge_case_{i}.robot"
 
-        # Should not crash
-        try:
-            convert_file(str(json_file), str(robot_file))
-            assert robot_file.exists()
-        except Exception:
-            # Log but allow - some edge cases may legitimately fail
-            pass  # Debug print removed for cleaner test output
+        convert_file(str(json_file), str(robot_file))
+
+        result = RobotFrameworkExecutor.execute_robot_file(str(robot_file))
+        assert result["syntax_valid"], result["stderr"]
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"tests": []},
+        {"testSuite": {"nested": {"level": {"tests": [{"name": "Deep Test"}]}}}},
+    ],
+    ids=["no-tests", "tests-nested-too-deep"],
+)
+def test_input_without_a_test_is_an_error(tmp_path: Path, data: dict[str, Any]) -> None:
+    """Input in which no test is found gives an error and no output file."""
+    json_file = tmp_path / "input.json"
+    json_file.write_text(json.dumps(data))
+    robot_file = tmp_path / "output.robot"
+
+    with pytest.raises(ConversionError, match="No test cases found"):
+        convert_file(str(json_file), str(robot_file))
+
+    assert not robot_file.exists()
 
 
 if __name__ == "__main__":

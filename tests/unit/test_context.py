@@ -154,16 +154,12 @@ class TestContextVsGlobalVariable:
         assert cache1 is not cache2
 
     def test_context_explicit_dependency_injection(self) -> None:
-        """Context enables explicit dependency injection for testing."""
-        # Create custom context with test configuration
+        """The functions that read the context use the one that was set."""
         test_context = ApplicationContext()
 
-        # Use it explicitly
         set_context(test_context)
 
-        # Now all code using get_context() will use our test context
-        cache = get_performance_cache()
-        assert cache is not None
+        assert get_performance_cache() is test_context.performance_cache
 
 
 class TestContextCleanup:

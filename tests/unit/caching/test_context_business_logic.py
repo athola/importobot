@@ -16,7 +16,6 @@ from importobot.context import (
     ApplicationContext,
     clear_context,
     get_context,
-    set_context,
 )
 from importobot.services.performance_cache import (
     PerformanceCache,
@@ -212,26 +211,6 @@ class TestContextInTestingScenarios:
         clear_context()
         yield
         clear_context()
-
-    def test_test_can_inject_mock_dependencies(self) -> None:
-        """GIVEN a test that needs to mock telemetry
-        WHEN using context for dependency injection
-        THEN mock dependencies can be easily injected
-
-        Business requirement: Testable code without globals
-        """
-        # Create test context with mock telemetry
-        test_context = ApplicationContext()
-
-        # Set as current context
-        set_context(test_context)
-
-        # Code under test uses context
-
-        cache = get_performance_cache()
-
-        # Verify we got the test context's cache
-        assert cache is not None
 
     def test_integration_test_can_verify_cache_usage(self) -> None:
         """GIVEN an integration test for conversion workflow

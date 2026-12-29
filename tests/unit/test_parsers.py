@@ -4,7 +4,7 @@ Tests the test file parsing components.
 Following TDD principles with comprehensive parsing validation.
 """
 
-from typing import Any
+from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
 from importobot.core.interfaces import TestFileParser
@@ -192,17 +192,11 @@ class TestFindSteps:
 
     def test_find_steps_with_none_input(self) -> None:
         """Test find_steps with None input."""
-        parser = GenericTestFileParser()
-
-        result = parser.find_steps({})
-        assert isinstance(result, list)
+        assert GenericTestFileParser().find_steps(cast(dict[str, Any], None)) == []
 
     def test_find_steps_with_empty_dict(self) -> None:
         """Test find_steps with empty dictionary."""
-        parser = GenericTestFileParser()
-
-        result = parser.find_steps({})
-        assert isinstance(result, list)
+        assert GenericTestFileParser().find_steps({}) == []
 
 
 class TestPrivateMethods:

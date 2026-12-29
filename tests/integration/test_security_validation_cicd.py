@@ -464,10 +464,10 @@ class TestSecurityValidationCICD:
         # Load and validate
         json_data = load_json(str(test_file))
 
-        start_time = time.time()
+        start_time = time.perf_counter()
         validator = SecurityValidator()
         results = validator.validate_test_security(json_data["test_case"])
-        end_time = time.time()
+        end_time = time.perf_counter()
 
         # Should complete in reasonable time
         validation_time = end_time - start_time

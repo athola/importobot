@@ -456,9 +456,8 @@ class TestSSHKeywordCoverage:
                 assert "password:" in test_data.lower()
                 # Password should not be obvious/weak
                 assert "password123" not in test_data.lower()
-                assert (
-                    "admin" not in test_data.lower() or "root" not in test_data.lower()
-                )
+                password = test_data.lower().split("password:")[1].split()[0]
+                assert password not in {"password", "admin", "root"}
 
             elif keyword == "Login With Public Key":
                 assert "keyfile:" in test_data.lower()

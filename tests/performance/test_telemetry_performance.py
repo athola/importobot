@@ -146,7 +146,7 @@ class TestConcurrentPerformance:
         num_threads = 20
         ops_per_thread = 500
 
-        start_time = time.time()
+        start_time = time.perf_counter()
 
         def worker() -> None:
             for i in range(ops_per_thread):
@@ -159,7 +159,7 @@ class TestConcurrentPerformance:
         for thread in threads:
             thread.join()
 
-        elapsed = time.time() - start_time
+        elapsed = time.perf_counter() - start_time
 
         # Use adaptive threshold based on system performance - be much more lenient
         threshold = get_adaptive_thresholds().get_operation_threshold(200.0) * 10
@@ -394,7 +394,7 @@ class TestRealWorldScenarios:
                 else:
                     cache.get_cached_string_lower({"common": i % 10})
 
-        start_time = time.time()
+        start_time = time.perf_counter()
 
         threads = [threading.Thread(target=worker) for _ in range(num_workers)]
         for thread in threads:
@@ -402,7 +402,7 @@ class TestRealWorldScenarios:
         for thread in threads:
             thread.join()
 
-        elapsed = time.time() - start_time
+        elapsed = time.perf_counter() - start_time
         total_ops = num_workers * ops_per_worker
         ops_per_sec = total_ops / elapsed
 

@@ -109,12 +109,6 @@ class TestEnvironmentParsing:
 class TestTelemetryClientInitialization:
     """Test TelemetryClient initialization and configuration."""
 
-    def test_disabled_client_has_no_exporters(self) -> None:
-        """Test that None is returned when telemetry is disabled."""
-        # This test redundant since we tested this in test_singleton_disabled_by_default
-        # and disabled clients are no longer created - we get None instead
-        pass
-
     def test_enabled_client_registers_default_exporter(self) -> None:
         """Enabled clients should automatically register the logger exporter."""
         client = TelemetryClient(
@@ -159,12 +153,6 @@ class TestExporterManagement:
         assert len(client._exporters) == initial_count + 1
         assert custom_exporter in client._exporters
 
-    def test_register_exporter_when_disabled_does_nothing(self) -> None:
-        """Exporters should not be registered when client is disabled."""
-        # In the new architecture, all instantiated clients are enabled
-        # This test concept is no longer applicable
-        pass
-
     def test_clear_exporters_enabled(self) -> None:
         """Clearing exporters should reset to default when enabled."""
         client = TelemetryClient(
@@ -178,12 +166,6 @@ class TestExporterManagement:
 
         # Should keep only the default logger exporter
         assert len(client._exporters) == 1
-
-    def test_clear_exporters_disabled(self) -> None:
-        """Clearing exporters on disabled client should result in empty list."""
-        # In the new architecture, all instantiated clients are enabled
-        # This test concept is no longer applicable
-        pass
 
     def test_multiple_exporters_receive_events(self) -> None:
         """All registered exporters should receive emitted events."""
@@ -210,12 +192,6 @@ class TestExporterManagement:
 
 class TestCacheMetricsRecording:
     """Test cache metrics recording with rate limiting."""
-
-    def test_disabled_client_does_not_record(self) -> None:
-        """Test that no metrics are recorded when telemetry is disabled."""
-        # In the new architecture, we don't have disabled clients
-        # We either have a client or None
-        pass
 
     def test_basic_metric_recording(self) -> None:
         """Client should record metrics with correct structure."""

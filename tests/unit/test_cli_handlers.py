@@ -1,6 +1,7 @@
 """Tests for CLI handlers module."""
 
 import json
+from argparse import Namespace
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -508,57 +509,65 @@ class TestHandlePositionalArgs:
 
     def test_handle_positional_args_single_file(self) -> None:
         """Test positional args handling for single file."""
-        args = MagicMock()
-        args.input = "test.json"
-        args.output_file = "output.robot"
-        args.apply_suggestions = False
+        args = Namespace(
+            input="test.json",
+            output_file="output.robot",
+            output=None,
+            apply_suggestions=False,
+        )
         parser = MagicMock()
 
         with (
             patch(
                 "importobot.cli.handlers.detect_input_type",
                 return_value=(InputType.FILE, ["test.json"]),
-            ),
+            ) as mock_detect,
             patch("importobot.cli.handlers.validate_input_and_output"),
             patch("importobot.cli.handlers.convert_single_file") as mock_convert,
         ):
             handle_positional_args(args, parser)
 
             mock_convert.assert_called_once_with(args)
+            mock_detect.assert_called_once_with(args.input)
 
     def test_handle_positional_args_directory(self) -> None:
         """Test positional args handling for directory."""
-        args = MagicMock()
-        args.input = "/input/dir"
-        args.output_file = "/output/dir"
-        args.apply_suggestions = False
+        args = Namespace(
+            input="/input/dir",
+            output_file="/output/dir",
+            output=None,
+            apply_suggestions=False,
+        )
         parser = MagicMock()
 
         with (
             patch(
                 "importobot.cli.handlers.detect_input_type",
                 return_value=(InputType.DIRECTORY, ["/input/dir"]),
-            ),
+            ) as mock_detect,
             patch("importobot.cli.handlers.validate_input_and_output"),
             patch("importobot.cli.handlers.convert_directory_handler") as mock_convert,
         ):
             handle_positional_args(args, parser)
 
             mock_convert.assert_called_once_with(args)
+            mock_detect.assert_called_once_with(args.input)
 
     def test_handle_positional_args_with_suggestions(self) -> None:
         """Test positional args handling with suggestions."""
-        args = MagicMock()
-        args.input = "test.json"
-        args.output_file = "output.robot"
-        args.apply_suggestions = True
+        args = Namespace(
+            input="test.json",
+            output_file="output.robot",
+            output=None,
+            apply_suggestions=True,
+        )
         parser = MagicMock()
 
         with (
             patch(
                 "importobot.cli.handlers.detect_input_type",
                 return_value=(InputType.FILE, ["test.json"]),
-            ),
+            ) as mock_detect,
             patch("importobot.cli.handlers.validate_input_and_output"),
             patch(
                 "importobot.cli.handlers.apply_suggestions_single_file"
@@ -567,6 +576,7 @@ class TestHandlePositionalArgs:
             handle_positional_args(args, parser)
 
             mock_apply.assert_called_once_with(args)
+            mock_detect.assert_called_once_with(args.input)
 
 
 class TestHandleFilesConversion:

@@ -22,6 +22,7 @@ from hypothesis.strategies import DrawFn
 from importobot.medallion.bronze.format_detector import FormatDetector
 from importobot.medallion.bronze.shared_config import TESTRAIL_COMMON_FIELDS
 from importobot.medallion.interfaces.enums import SupportedFormat
+from tests.fixtures.format_detection_fixtures import FormatTestScenarios
 
 
 # Custom strategies for generating test data structures
@@ -186,42 +187,35 @@ class TestFormatDetectionInvariants:
             pytest.fail(f"Exception handling invalid input: {type(e).__name__}: {e}")
 
     @given(
-        st.dictionaries(
-            keys=st.text(min_size=1, max_size=20),
-            values=st.text(min_size=0, max_size=100),
-            min_size=1,
-            max_size=10,
-        )
+        example=st.sampled_from(
+            sorted(
+                FormatTestScenarios.get_standard_format_examples().items(),
+                key=lambda item: item[0].name,
+            )
+        ),
+        extra=st.dictionaries(
+            keys=st.text(min_size=1, max_size=20).map("custom_".__add__),
+            values=st.text(max_size=100),
+            max_size=5,
+        ),
     )
     @settings(max_examples=50)
-    def test_confidence_consistency_invariant(self, data: Any) -> None:
-        """Invariant: Higher confidence should correlate with format selection."""
+    def test_confidence_consistency_invariant(
+        self,
+        example: tuple[SupportedFormat, dict[str, Any]],
+        extra: dict[str, str],
+    ) -> None:
+        """Invariant: A known format wins with the highest confidence."""
+        expected, data = example
         detector = FormatDetector()
+        data = {**extra, **data}
 
-        try:
-            detected_format = detector.detect_format(data)
-
-            # Get confidence for the detected format
-            detected_confidence = detector.get_format_confidence(data, detected_format)
-
-            # Get confidence for all other formats
-            other_confidences = [
-                detector.get_format_confidence(data, format_type)
-                for format_type in detector.get_supported_formats()
-                if format_type != detected_format
-            ]
-
-            # If a specific format was detected (not UNKNOWN), its confidence
-            # should be among the highest (accounting for priority weights)
-            if detected_format != SupportedFormat.UNKNOWN and other_confidences:
-                # The detected format should have reasonable confidence
-                # (may not always be highest due to priority multipliers)
-                assert detected_confidence >= 0.0
-
-        except Exception as e:
-            pytest.fail(
-                f"Exception in confidence consistency test: {type(e).__name__}: {e}"
-            )
+        assert detector.detect_format(data) == expected
+        confidences = {
+            format_type: detector.get_format_confidence(data, format_type)
+            for format_type in detector.get_supported_formats()
+        }
+        assert max(confidences, key=lambda name: confidences[name]) == expected
 
     @given(management_like_data(), st.integers(min_value=1, max_value=100))
     @settings(max_examples=20, suppress_health_check=[HealthCheck.filter_too_much])

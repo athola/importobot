@@ -308,11 +308,9 @@ class TestBronzeValidationQualityScoring(unittest.TestCase):
 
         validation_result = self.validator.validate_raw_data(data_with_large_fields)
 
-        if validation_result.warning_count > 0:
-            size_details = validation_result.details.get("size_validation", {})
-            if "large_fields" in size_details:
-                large_fields = size_details["large_fields"]
-                assert len(large_fields) > 0
+        large_fields = validation_result.details["size_validation"]["large_fields"]
+        assert [name for name, _ in large_fields] == ["large_field"]
+        assert any("large fields" in issue for issue in validation_result.issues)
 
     # Test 4: Error severity classification
     def test_severity_classification_critical_errors(self) -> None:
@@ -333,18 +331,13 @@ class TestBronzeValidationQualityScoring(unittest.TestCase):
 
     def test_severity_classification_warning_levels(self) -> None:
         """Test that different warning levels are classified correctly."""
-        # High warning scenario
-        high_warning_data = {f"empty_field_{i}": "" for i in range(10)}
-        for i in range(10):
-            high_warning_data[f"null_field_{i}"] = ""
+        # Several warnings: unknown structure, a large field and a long string
+        high_warning_data = {"large_field": "x" * (15 * 1024 * 1024)}
 
         validation_result = self.validator.validate_raw_data(high_warning_data)
 
-        if validation_result.warning_count > 5:
-            assert validation_result.severity in [
-                QualitySeverity.HIGH,
-                QualitySeverity.MEDIUM,
-            ]
+        assert validation_result.warning_count == 3
+        assert validation_result.severity == QualitySeverity.MEDIUM
 
         # Low warning scenario
         low_warning_data = {
@@ -355,11 +348,8 @@ class TestBronzeValidationQualityScoring(unittest.TestCase):
 
         validation_result = self.validator.validate_raw_data(low_warning_data)
 
-        if validation_result.warning_count > 0:
-            assert validation_result.severity in [
-                QualitySeverity.LOW,
-                QualitySeverity.MEDIUM,
-            ]
+        assert validation_result.warning_count == 1
+        assert validation_result.severity == QualitySeverity.LOW
 
 
 class TestBronzeValidationContentAndPerformance(unittest.TestCase):
@@ -386,13 +376,7 @@ class TestBronzeValidationContentAndPerformance(unittest.TestCase):
 
         validation_result = self.validator.validate_raw_data(data_with_encoding_issues)
 
-        # May generate warnings about potential encoding issues
-        if validation_result.warning_count > 0:
-            issues_text = " ".join(validation_result.issues).lower()
-            encoding_keywords = ["encoding", "unicode", "character"]
-            if any(keyword in issues_text for keyword in encoding_keywords):
-                # Encoding issues were detected and reported
-                pass
+        assert "Data may contain encoding issues" in validation_result.issues
 
     def test_content_validation_null_value_analysis(self) -> None:
         """Test analysis of null and empty values."""
@@ -435,9 +419,7 @@ class TestBronzeValidationContentAndPerformance(unittest.TestCase):
             "content_validation", {}
         ).get("suspicious_patterns", [])
 
-        # Should identify at least some suspicious patterns
-        if validation_result.warning_count > 0:
-            assert len(suspicious_patterns) >= 1
+        assert suspicious_patterns == ["long_strings"]
 
     # Test 2: Performance validation
     def test_validation_performance_large_datasets(self) -> None:
@@ -477,12 +459,8 @@ class TestBronzeValidationContentAndPerformance(unittest.TestCase):
         validation_result = custom_validator.validate_raw_data(large_data)
 
         # Should respect the configured limit
-        if validation_result.error_count > 0:
-            issues_text = " ".join(validation_result.issues).lower()
-            keywords = ["size", "exceeds", "maximum"]
-            assert any(keyword in issues_text for keyword in keywords), (
-                "Should respect configured size limits"
-            )
+        assert not validation_result.is_valid
+        assert "Data size (2.00 MB) exceeds maximum (1 MB)" in validation_result.issues
 
     def test_configurable_nesting_limits(self) -> None:
         """Test that nesting depth limits can be configured."""
@@ -496,11 +474,7 @@ class TestBronzeValidationContentAndPerformance(unittest.TestCase):
         validation_result = custom_validator.validate_raw_data(deeply_nested)
 
         # Should warn about exceeding configured depth
-        if validation_result.warning_count > 0:
-            issues_text = " ".join(validation_result.issues).lower()
-            if "depth" in issues_text or "nesting" in issues_text:
-                # Correctly identified nesting issue
-                pass
+        assert "Data nesting depth (6) exceeds maximum (5)" in validation_result.issues
 
     # Test 4: Integration validation
     def test_validation_result_structure_completeness(self) -> None:

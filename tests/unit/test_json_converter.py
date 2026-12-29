@@ -122,14 +122,14 @@ class TestJsonToRobotConverterPublicAPI:
 
         # Convert all test cases - measure that it completes without degradation
         results = []
-        start_time = time.time()
+        start_time = time.perf_counter()
 
         for test_data in test_cases:
             test_json = json.dumps(test_data)
             result = converter.convert_json_string(test_json)
             results.append(result)
 
-        end_time = time.time()
+        end_time = time.perf_counter()
         conversion_time = end_time - start_time
 
         # Verify all conversions succeeded
@@ -200,14 +200,14 @@ class TestJsonToRobotConverterPublicAPI:
 
         # Convert all test cases and measure performance
         results = []
-        start_time = time.time()
+        start_time = time.perf_counter()
 
         for test_data in test_cases:
             test_json = json.dumps(test_data)
             result = converter.convert_json_string(test_json)
             results.append(result)
 
-        end_time = time.time()
+        end_time = time.perf_counter()
         conversion_time = end_time - start_time
 
         # Business Requirement: 100% conversion success rate

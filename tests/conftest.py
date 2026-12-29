@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from hypothesis import HealthCheck, settings
 from hypothesis import strategies as st
 
 from importobot import telemetry
@@ -81,6 +82,25 @@ try:
 except ImportError:
     # Fixtures module not available, skip imports
     pass
+
+
+# Hypothesis drops these two wall-clock limits on CI. Dropping them everywhere
+# keeps a busy machine from failing tests of what the code does.
+settings.register_profile(
+    "importobot", deadline=None, suppress_health_check=[HealthCheck.too_slow]
+)
+settings.load_profile("importobot")
+
+
+@pytest.fixture(scope="session", autouse=True)
+def blueprint_cache_outside_the_repository(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> Generator[None, None, None]:
+    """Keep learned templates out of the working directory."""
+    with pytest.MonkeyPatch.context() as patch:
+        cache = tmp_path_factory.mktemp("blueprints")
+        patch.setenv("IMPORTOBOT_BLUEPRINT_CACHE_DIR", str(cache))
+        yield
 
 
 @pytest.fixture

@@ -418,13 +418,13 @@ class TestFormatDetectionPerformance(unittest.TestCase):
             dataset: dict[str, "Any"],
             results_list: "list[tuple[SupportedFormat, float]]",
         ) -> None:
-            start_time = time.time()
+            start_time = time.perf_counter()
             detected_format = self.detector.detect_format(dataset)
-            detection_time = time.time() - start_time
+            detection_time = time.perf_counter() - start_time
             results_list.append((detected_format, detection_time))
 
         # Start concurrent detections (reduced for advanced algorithms)
-        start_time = time.time()
+        start_time = time.perf_counter()
         for dataset in datasets * 1:  # 3 concurrent detections (reduced from 9)
             thread = threading.Thread(
                 target=detect_format_threaded, args=(dataset, results)
@@ -436,7 +436,7 @@ class TestFormatDetectionPerformance(unittest.TestCase):
         for thread in threads:
             thread.join()
 
-        total_time = time.time() - start_time
+        total_time = time.perf_counter() - start_time
 
         # All detections should complete
         # Updated for reduced thread count

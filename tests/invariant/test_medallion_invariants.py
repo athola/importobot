@@ -164,7 +164,6 @@ class TestMedallionArchitectureInvariants:
                 # System should not leak resources (basic check)
                 # Memory usage should stabilize after processing
                 gc.collect()  # Force garbage collection
-                assert True  # If we get here, no major resource leaks
 
         except Exception as e:
             pytest.fail(
@@ -398,9 +397,9 @@ class TestMedallionArchitectureInvariants:
                 }
 
                 # Measure processing
-                start_time = time.time()
+                start_time = time.perf_counter()
                 result = processor.ingest_with_detection(large_test_data, source_info)
-                end_time = time.time()
+                end_time = time.perf_counter()
                 processing_time = end_time - start_time
 
                 # System should handle increasing load gracefully
