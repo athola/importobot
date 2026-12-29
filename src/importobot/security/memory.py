@@ -32,7 +32,7 @@ class SecureMemory:
     Security Features:
     - Multiple-pass memory zeroization (0x00, 0xFF, 0x55, 0xAA, random)
     - ctypes.memset-based zeroization for the underlying bytearray
-      (PR #90 review I6: this class does NOT pin pages via mlock or
+      (this class does NOT pin pages via mlock or
       VirtualLock - secrets can still be swapped to disk under memory
       pressure. Use a hardware-backed key store for true unswappable
       storage)
@@ -230,9 +230,8 @@ class SecureMemory:
 
         Acquires ``_mutex`` so concurrent ``reveal()`` /
         ``verify_integrity()`` calls cannot race with destructor-side
-        zeroization (PR #90 review I2). Failures escalate to ERROR -
-        leftover secrets in RAM at GC time are not a DEBUG-level event
-        (PR #90 review I3).
+        zeroization. Failures are logged as errors, because secrets
+        that stay in memory are not a debugging detail.
         """
         try:
             if hasattr(self, "_data") and not self._locked:

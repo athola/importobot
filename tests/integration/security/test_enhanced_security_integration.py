@@ -336,7 +336,7 @@ class TestErrorHandling:
     def test_scanner_handles_invalid_files(self) -> None:
         """Test that scanner handles invalid file paths gracefully.
 
-        PR #90 review C10: a failed scan now surfaces a synthetic
+        A failed scan surfaces a synthetic
         ``scan_error`` issue so ``total_issues`` stays consistent with
         ``is_safe``. Callers aggregating issues across files no longer
         treat a failure as "scanned and clean".
@@ -374,7 +374,7 @@ class TestErrorHandling:
         try:
             report = scan_template_file_for_security(invalid_path)
             assert isinstance(report, TemplateSecurityReport)
-            # PR #90 review C10: scan failures emit a synthetic
+            # Scan failures emit a synthetic
             # ``scan_error`` issue so callers can tell the scan failed
             # rather than treating empty results as "all clean".
             assert report.is_safe is False

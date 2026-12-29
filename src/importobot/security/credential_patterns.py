@@ -626,8 +626,7 @@ class CredentialPatternRegistry:
         """
         # ``errors="surrogateescape"`` preserves UTF-8-invalid bytes so
         # they can still be matched by patterns - attackers could hide
-        # credentials in raw bytes that ``errors="ignore"`` previously
-        # silently dropped (PR #90 review C9).
+        # credentials in raw bytes that ``errors="ignore"`` would drop.
         try:
             with open(file_path, encoding="utf-8", errors="surrogateescape") as f:
                 content = f.read()

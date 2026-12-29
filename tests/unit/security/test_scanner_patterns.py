@@ -45,7 +45,7 @@ class TestPatternConstants:
             assert required in SAFE_KEYWORDS
 
     def test_safe_keywords_excludes_common_substrings(self) -> None:
-        # PR #90 review B2: dictionary words that appear inside real
+        # Dictionary words that appear inside real
         # credential values must not be present, otherwise whole-word
         # matching alone is insufficient protection (an entry that's
         # both a substring of typical values and a stand-alone token

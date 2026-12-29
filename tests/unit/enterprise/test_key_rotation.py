@@ -28,7 +28,7 @@ def test_rotate_credentials_rewraps_ciphertexts() -> None:
 
 
 def test_rotate_credentials_partial_failure_propagates() -> None:
-    """PR #90 review I12: mid-iteration failure must propagate.
+    """A failure in the middle must propagate.
 
     The previous test exercised only the happy path. If the 5th of 100
     credentials fails to decrypt, callers must see the exception

@@ -124,10 +124,9 @@ def normalize_unicode_string(
     try:
         normalized = unicodedata.normalize(normalization.value, text)
     except (TypeError, ValueError) as exc:
-        # PR #90 review I4: returning the un-normalized input was a
-        # silent bypass. ``unicodedata.normalize`` only fails on input
-        # that should be treated as suspicious - propagate so the
-        # caller can decide whether to reject the value.
+        # Returning the text as it is would silently skip the check.
+        # ``unicodedata.normalize`` only fails on suspicious input, so
+        # the caller has to decide whether to reject the value.
         logger.warning("Unicode normalization failed: %s", exc)
         raise
     logger.debug(

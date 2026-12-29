@@ -65,7 +65,7 @@ class TestScanForCredentials:
         assert issues == []
 
     def test_safe_keyword_substring_does_not_suppress_real_credential(self) -> None:
-        # Regression for PR #90 review B2: substring suppression used to
+        # Regression: substring suppression used to
         # silently drop credentials whose values contained "test" / "foo" /
         # other common substring tokens. Whole-word matching now keeps the
         # detection because "TEST" is not a standalone token inside an
@@ -125,7 +125,7 @@ class TestScanForSuspiciousVariables:
     def test_safe_keyword_on_same_line_suppresses(self) -> None:
         # A safe keyword appearing on the same line as the variable
         # suppresses the issue *only* when it occurs as a whole token —
-        # PR #90 review B2 hardened the matcher so substrings inside the
+        # substrings inside the
         # credential value no longer silently suppress detection.
         content = "${PASSWORD}    real_token  # example value\n"
         issues = scan_for_suspicious_variables(

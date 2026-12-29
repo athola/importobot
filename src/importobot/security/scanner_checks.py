@@ -34,8 +34,6 @@ def scan_for_credentials(
         safe_keywords: Set of keywords indicating safe content
         get_context_fn: Function to get context around a match
         min_confidence: Minimum confidence threshold for pattern matches
-            (PR #90 review C8 - now actually forwarded to the registry
-            search rather than ignored).
 
     Returns:
         List of SecurityIssue objects

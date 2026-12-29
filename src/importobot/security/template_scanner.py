@@ -195,7 +195,7 @@ class TemplateSecurityScanner:
             )
 
         except Exception as exc:
-            # PR #90 review C10: a failed scan still emits a synthetic
+            # A failed scan still emits a synthetic
             # ``error`` issue so callers that aggregate ``total_issues``
             # across files see a non-zero count whenever ``is_safe`` is
             # False. Burying the cause in ``statistics["error"]`` left
@@ -267,8 +267,7 @@ class TemplateSecurityScanner:
             content: File content to scan
             file_path: Path to the file being scanned
             min_confidence: Minimum confidence threshold forwarded to
-                credential pattern matching (PR #90 review C8 - prior
-                versions silently ignored the caller's value).
+                credential pattern matching.
 
         Returns:
             List of SecurityIssue objects

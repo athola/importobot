@@ -138,7 +138,7 @@ class SecurityValidator:
                 for error message sanitization. Use this to redact additional
                 sensitive information from error messages.
 
-        Note (encryption key fallback - PR #90 review I9):
+        Note (encryption key fallback):
             If neither ``IMPORTOBOT_ENCRYPTION_KEY`` nor
             ``IMPORTOBOT_KEYRING_SERVICE`` is set when this validator is
             constructed, an ephemeral
@@ -373,7 +373,7 @@ class SecurityValidator:
         - ``BLOCK``: return ``""`` if the command is not safe to execute;
           otherwise return the original string. Matches the contract
           callers migrated from ``utils.security.SecurityValidator`` rely
-          on (PR #90 review C6).
+          on.
         - ``SANITIZE``: drop dangerous tokens (``rm``, ``&&``, …) via
           ``CommandValidator`` and return the residue.
         - ``ESCAPE``: escape dangerous characters and return the result.
@@ -414,9 +414,8 @@ class SecurityValidator:
 
         Note:
             The sensitive-path filter is fixed at constructor time (it
-            consults ``self.sensitive_paths``). Per-call security levels
-            are not consulted here - PR #90 review I8 corrects the
-            earlier docstring claim to that effect.
+            consults ``self.sensitive_paths``). There is no security level
+            per call.
         """
         return validate_file_operations(
             file_path, operation, self.sensitive_paths, self._audit_logger

@@ -278,11 +278,8 @@ class SecureString:
             our_normalized = normalize_unicode_string(self.value, normalization)
             their_normalized = normalize_unicode_string(other.value, normalization)
 
-            # Use hmac.compare_digest for a constant-time comparison
-            # that does not leak length via early-return (PR #90 review
-            # N5). compare_digest accepts equal-length byte sequences;
-            # on mismatched lengths it returns False without leaking
-            # length information through timing.
+            # Constant-time comparison: a mismatch does not show in the
+            # timing where the texts differ.
             return hmac.compare_digest(
                 our_normalized.encode("utf-8"),
                 their_normalized.encode("utf-8"),
@@ -328,8 +325,7 @@ class SecureString:
             return False
 
         # Use hmac.compare_digest for constant-time equality. Avoids the
-        # early-return length leak that the prior manual XOR loop had,
-        # per PR #90 review N5.
+        # early return, and with it the length leak, of a manual loop.
         try:
             return hmac.compare_digest(self._utf8(), other._utf8())
         except SecurityError:
@@ -338,8 +334,7 @@ class SecureString:
 
     # Process-local key keeps __hash__ stable for the lifetime of the
     # interpreter while preventing the plaintext from reaching Python's
-    # interner (where its lifetime would extend past zeroize()). See
-    # PR #90 review N5.
+    # interner (where its lifetime would extend past zeroize()).
     _HASH_KEY: ClassVar[bytes] = secrets.token_bytes(32)
 
     def __hash__(self) -> int:

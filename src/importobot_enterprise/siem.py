@@ -1,9 +1,8 @@
 """SIEM connector abstractions for Splunk/Elastic forwarding.
 
-PR #90 review C1: the connectors shipped here log events to stdout
-rather than performing real HTTP forwarding. They are renamed to
-``LoggingSplunkSink`` / ``LoggingElasticSink`` so callers cannot
-mistake them for production-grade exports. The previous
+The connectors shipped here log events and do not forward them over
+HTTP. ``LoggingSplunkSink`` and ``LoggingElasticSink`` are named that
+way so that callers do not mistake them for real exports. The previous
 ``SplunkHECConnector`` / ``ElasticConnector`` names remain as aliases
 for transitional compatibility but are scheduled for removal in 0.2.0.
 
@@ -81,8 +80,8 @@ class LoggingElasticSink:
         logger.info("LoggingElasticSink %s :: %s", self.endpoint, event)
 
 
-# Backwards-compatible aliases (PR #90 review C1). Scheduled for
-# removal in 0.2.0 - update callers to the explicit ``Logging*Sink``
+# Backwards-compatible aliases, scheduled for
+# removal in 0.2.0. Update callers to the explicit ``Logging*Sink``
 # names so the simulated nature is impossible to miss at a glance.
 SplunkHECConnector = LoggingSplunkSink
 ElasticConnector = LoggingElasticSink
@@ -102,8 +101,7 @@ class SIEMManager:
         """Send an enriched event to all connectors.
 
         Per-connector failures are caught and logged so a single broken
-        sink cannot prevent later sinks from receiving the event
-        (PR #90 review C1).
+        sink cannot prevent later sinks from receiving the event.
         """
         enriched = {
             **payload,
@@ -124,7 +122,7 @@ class SIEMManager:
         event_type: str,
         enriched: dict[str, Any],
     ) -> None:
-        """Deliver one event and contain failures (PR #90 review C1)."""
+        """Deliver one event and contain failures."""
         try:
             connector.send_event(enriched)
         except Exception as exc:

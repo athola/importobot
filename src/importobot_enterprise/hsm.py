@@ -1,8 +1,8 @@
 """Software-backed key store for enterprise development scenarios.
 
-PR #90 review C2: this module ships an in-memory key container, not a
-real HSM. It is renamed to :class:`InMemoryKeyStore` so deployers
-cannot mistake it for hardware-backed key storage. The previous
+This module ships an in-memory key container, not a real HSM.
+:class:`InMemoryKeyStore` is named that way so that nobody mistakes it
+for hardware-backed key storage. The previous
 ``SoftwareHSM`` alias remains for transitional compatibility and is
 scheduled for removal in 0.2.0.
 
@@ -51,9 +51,8 @@ class InMemoryKeyStore:
     def __init__(self) -> None:
         """Initialize an empty key container."""
         self._keys: dict[str, StoredKey] = {}
-        # Serialize mutating operations to remove the obvious TOCTOU
-        # window the previous implementation exposed in
-        # ``store_key`` / ``rotate_key`` (PR #90 review C2).
+        # Without the lock, two callers could both pass the alias check
+        # in ``store_key`` or ``rotate_key`` and overwrite each other.
         self._mutex = Lock()
 
     def store_key(self, alias: str, value: str) -> None:
@@ -94,5 +93,5 @@ class InMemoryKeyStore:
             logger.info("Rotated in-memory key for alias %s", alias)
 
 
-# Backwards-compatible alias (PR #90 review C2).
+# Backwards-compatible alias.
 SoftwareHSM = InMemoryKeyStore

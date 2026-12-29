@@ -95,7 +95,7 @@ class TestTemplateSecurityScanner:
         # Should have loaded hardcoded patterns
         assert len(scanner._hardcoded_patterns) > 0
 
-        # Should have loaded safe keywords. ``test`` was removed in PR #90
+        # Should have loaded safe keywords. ``test`` is not one of them,
         # because substring containment used to suppress real credentials;
         # ``example`` remains as the canonical placeholder marker.
         assert len(scanner._safe_keywords) > 0
