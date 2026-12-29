@@ -146,3 +146,4 @@ tmp.robot
 
 # Unbloat session log
 .unbloat-log
+bandit-report.json

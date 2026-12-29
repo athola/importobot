@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61.0", "wheel"]
+requires = ["setuptools>=77.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [tool.uv.workspace]
@@ -98,7 +98,7 @@ all = [
     "matplotlib>=3.10.7",
     "numpy>=2.2.6",
     "pandas>=2.3.3",
-    # Medallion architecture included in 'all'
+    "scipy>=1.15.3",
 ]
 security = [
     "cryptography>=42.0.0",
@@ -133,6 +133,7 @@ dev = [
     "hypothesis>=6.142.4",
     "mutmut>=2.4.4",
     "keyring>=24.3.0",
+    "robotframework-appiumlibrary>=2.0.0",
 ]
 
 [tool.setuptools.packages.find]
@@ -225,7 +226,7 @@ strict = true
 
 [tool.mutmut]
 paths_to_mutate = [
-    "src/importobot/medallion/bronze/mvlp_bayesian_confidence.py",
+    "src/importobot/medallion/bronze/independent_bayesian_scorer.py",
     "src/importobot/medallion/bronze/detection_cache.py",
     "src/importobot/services/optimization_service.py",
     "src/importobot/services/performance_cache.py",
@@ -233,14 +234,12 @@ paths_to_mutate = [
     "src/importobot/telemetry.py",
 ]
 tests_dir = [
-    "tests/unit/medallion/bronze/test_mvlp_bayesian_confidence.py",
+    "tests/unit/medallion/bronze/test_independent_bayesian_scorer.py",
     "tests/unit/medallion/bronze/test_detection_cache.py",
     "tests/unit/services/test_optimization_service.py",
     "tests/unit/services/test_performance_cache.py",
     "tests/unit/services/test_data_ingestion_async.py",
 ]
-runner = "python scripts/src/importobot_scripts/mutmut_pytest_runner.py"
-backup = false
 
 [tool.ty.environment]
 root = ["./", "./src", "./tests", "./scripts/src", "./scripts/tests", "./benchmarks"]

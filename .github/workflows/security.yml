@@ -2,7 +2,6 @@ name: Security Scanning
 
 permissions:
   contents: read
-  actions: write
 
 concurrency:
   group: security-${{ github.ref }}
@@ -17,8 +16,12 @@ on:
       - "examples/json/**/*.json"
       - "config/**"
       - "pyproject.toml"
+      - "uv.lock"
+      - "scripts/**"
+      - "examples/**"
+      - ".secrets.baseline"
       - "Makefile"
-      - ".github/workflows/security.yml"
+      - ".github/workflows/**"
   pull_request:
     types: [opened, synchronize]
     branches: [ main ]
@@ -28,8 +31,12 @@ on:
       - "examples/json/**/*.json"
       - "config/**"
       - "pyproject.toml"
+      - "uv.lock"
+      - "scripts/**"
+      - "examples/**"
+      - ".secrets.baseline"
       - "Makefile"
-      - ".github/workflows/security.yml"
+      - ".github/workflows/**"
 
 jobs:
   security:
@@ -56,12 +63,19 @@ jobs:
       - name: Run Bandit (Security Linter)
         run: |
           uv run bandit -r src/ -f json -o bandit-report.json --exit-zero
-          uv run bandit -r src/ -ll --exit-zero
+          uv run bandit -r src/ -ll
 
       - name: Run pip-audit (Dependency Scanner)
         run: |
-          uvx pip-audit --format json --output pip-audit-report.json || true
-          uvx pip-audit
+          # Audit what the lock file installs, not the environment of pip-audit.
+          uv export --quiet --frozen --all-extras --no-emit-workspace --no-hashes \
+            --output-file locked-requirements.txt
+          # CVE-2026-137940 (pillow, only used for charts) has no fixed release.
+          uvx --python 3.12 pip-audit --requirement locked-requirements.txt \
+            --no-deps --disable-pip --ignore-vuln CVE-2026-137940
+
+      - name: Secret Scan
+        run: ./scripts/check-secrets.sh
 
       - name: SQL Injection Pattern Check
         run: |
@@ -82,6 +96,4 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: security-reports
-          path: |
-            bandit-report.json
-            pip-audit-report.json
+          path: bandit-report.json

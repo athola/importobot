@@ -2,7 +2,6 @@ name: Lint
 
 permissions:
   contents: read # For actions/checkout to fetch code
-  actions: write # For actions/cache to save/restore cache
 
 concurrency:
   group: lint-${{ github.ref }}
@@ -18,8 +17,10 @@ on:
       - "examples/json/**/*.json"
       - "config/**"
       - "pyproject.toml"
+      - "uv.lock"
+      - "benchmarks/**/*.py"
       - "Makefile"
-      - ".github/workflows/lint.yml"
+      - ".github/workflows/**"
   pull_request:
     types: [opened, synchronize]
     branches: [ main ]
@@ -30,8 +31,10 @@ on:
       - "examples/json/**/*.json"
       - "config/**"
       - "pyproject.toml"
+      - "uv.lock"
+      - "benchmarks/**/*.py"
       - "Makefile"
-      - ".github/workflows/lint.yml"
+      - ".github/workflows/**"
 
 jobs:
   lint:

@@ -76,8 +76,6 @@ sync:
 	uv sync
 	# Install the scripts package in development mode
 	uv pip install -e ./scripts
-	# Install development dependencies required for scripts
-	uv pip install PyQt5
 
 # Run tests
 .PHONY: test
@@ -88,11 +86,11 @@ test:
 .PHONY: test-all
 test-all:
 	$(info $(NEWLINE)==================== Running full test suite ====================$(NEWLINE))
-	uv run coverage run -m pytest -n auto --junitxml=test-results.xml tests/
+	uv run pytest -n auto --cov=src --cov-report= --junitxml=test-results.xml tests/
 
 # Coverage
 .PHONY: coverage
-coverage:
+coverage: test-all
 	$(info $(NEWLINE)==================== Generating coverage report ====================$(NEWLINE))
 	uv run coverage report
 
@@ -133,7 +131,7 @@ typecheck:
 #   - pre-commit: ~20s
 #   - Total: ~130s
 .PHONY: validate
-validate: lint typecheck test
+validate: lint typecheck test scripts-test
 	$(info $(NEWLINE)==================== Validating PR readiness ====================$(NEWLINE))
 	@echo "→ [4/7] Checking for exposed secrets..."
 	@./scripts/check-secrets.sh
@@ -147,18 +145,18 @@ validate: lint typecheck test
 	@rm -f bandit-report.json
 	@echo "→ [7/7] Running pre-commit hooks..."
 	@uv run pre-commit run --all-files --show-diff-on-failure || { echo "WARNING: Pre-commit checks failed"; exit 1; }
-	$(info $(NEWLINE)All validation checks passed! Ready for PR review.$(NEWLINE))
+	@echo "All validation checks passed! Ready for PR review."
 
 # Cleanup
 .PHONY: clean
 clean:
 	$(info $(NEWLINE)==================== Cleaning temp files ====================$(NEWLINE))
-	find . -type f -name "*.pyc" -delete
-	find . -type d -name "__pycache__" -delete
+	find . -path ./.venv -prune -o -type d -name "__pycache__" -prune -exec rm -rf {} +
 	rm -rf .pytest_cache/
 	rm -rf .coverage
 	rm -rf htmlcov/
-	rm -rf *.egg-info/
+	rm -rf build/ dist/ src/*.egg-info/
+	rm -f bandit-report.json
 	rm -f examples/robot/*.robot
 	rm -f output.xml log.html report.html selenium-screenshot-*.png
 	rm -f compile.log coverage.xml test-results.xml texput.log
@@ -226,6 +224,13 @@ example-suggestions:
 	uv run importobot --apply-suggestions --robot-template examples/resources/ examples/json/mkdir.json examples/robot/mkdir_applied.robot
 	@cat examples/robot/mkdir_applied.robot
 	uv run robot --pythonpath examples/resources --dryrun examples/robot/mkdir_applied.robot
+	@printf '\n---- rm_file suggestions ----\n'
+	@cat examples/json/rm_file.json
+	uv run importobot examples/json/rm_file.json examples/robot/rm_file_example.robot
+	@cat examples/robot/rm_file_example.robot
+	uv run importobot --apply-suggestions --robot-template examples/resources/ examples/json/rm_file.json examples/robot/rm_file_applied.robot
+	@cat examples/robot/rm_file_applied.robot
+	uv run robot --pythonpath examples/resources --dryrun examples/robot/rm_file_applied.robot
 
 .PHONY: example-hash-compare
 example-hash-compare:
@@ -243,13 +248,6 @@ example-hash-compare:
 
 .PHONY: hash-compare
 hash-compare: example-hash-compare
-	@printf '\n---- rm_file suggestions ----\n'
-	@cat examples/json/rm_file.json
-	uv run importobot examples/json/rm_file.json examples/robot/rm_file_example.robot
-	@cat examples/robot/rm_file_example.robot
-	uv run importobot --apply-suggestions --robot-template examples/resources/ examples/json/rm_file.json examples/robot/rm_file_applied.robot
-	@cat examples/robot/rm_file_applied.robot
-	uv run robot --pythonpath examples/resources --dryrun examples/robot/rm_file_applied.robot
 
 .PHONY: example-user-registration
 example-user-registration:
@@ -384,7 +382,7 @@ enterprise-demo:
 	uv run generate-enterprise-tests --output-dir zephyr-tests --count 800
 	@echo "Converting to Robot Framework..."
 	uv run importobot --robot-template examples/resources/ --directory zephyr-tests --output robot-tests
-	@echo "Conversion complete: $(find robot-tests -name '*.robot' | wc -l | tr -d ' ') files generated"
+	@echo "Conversion complete: $$(find robot-tests -name '*.robot' | wc -l | tr -d ' ') files generated"
 
 # Scripts subproject commands
 .PHONY: scripts-test

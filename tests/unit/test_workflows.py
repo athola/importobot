@@ -1,5 +1,6 @@
 """Tests for GitHub Actions workflow validation."""
 
+import re
 from pathlib import Path
 
 import pytest
@@ -110,20 +111,6 @@ class TestGitHubWorkflows:
         assert len(python_versions) >= 2, "Should test multiple Python versions"
         assert "3.10" in python_versions, "Should test Python 3.10"
 
-    def test_cache_keys_include_python_version(self, workflows_dir: Path) -> None:
-        """Test that cache keys include Python version to avoid pollution."""
-        for workflow_file in workflows_dir.glob("*.yml"):
-            with open(workflow_file, encoding="utf-8") as f:
-                content = f.read()
-
-            # If workflow uses caching and has matrix python-version, check cache key
-            if "actions/cache@v" in content and "matrix.python-version" in content:
-                work_assert = (
-                    f"Workflow {workflow_file.name} should include Python "
-                    "version in cache key"
-                )
-                assert "python-${{ matrix.python-version }}" in content, work_assert
-
     def test_codecov_conditional_upload(self, workflows_dir: Path) -> None:
         """Test that Codecov upload is conditional on token availability."""
         test_workflow_file = workflows_dir / "test.yml"
@@ -181,20 +168,21 @@ class TestGitHubWorkflows:
                     assert runner == "ubuntu-latest", job_assert
 
     def test_action_versions_pinned(self, workflow_files: list[Path]) -> None:
-        """Test that GitHub Actions use pinned versions."""
+        """Every action names a release or a commit, never a branch."""
         for workflow_file in workflow_files:
-            with open(workflow_file, encoding="utf-8") as f:
-                content = f.read()
-
-            # Check for common actions that should be pinned
-            if "actions/checkout@" in content:
-                assert any(f"@v{v}" in content for v in ("3", "4", "5", "6")), (
-                    f"checkout action in {workflow_file.name} should use pinned version"
+            for used in re.findall(r"uses:\s*(\S+)", workflow_file.read_text("utf-8")):
+                assert re.search(r"@(v\d+(\.\d+)*|[0-9a-f]{40})$", used), (
+                    f"{workflow_file.name} uses {used} without a version"
                 )
 
-            if "actions/setup-python@" in content:
-                setup_assert = (
-                    f"setup-python action in {workflow_file.name} should "
-                    "use pinned version"
-                )
-                assert any(f"@v{v}" in content for v in ("4", "5", "6")), setup_assert
+    def test_scans_can_fail(self, workflows_dir: Path) -> None:
+        """The security job reports success only when the scans found nothing."""
+        steps = yaml.safe_load((workflows_dir / "security.yml").read_text("utf-8"))[
+            "jobs"
+        ]["security"]["steps"]
+        scans = "\n".join(step.get("run", "") for step in steps)
+
+        assert "bandit -r src/ -ll\n" in scans
+        assert "--requirement locked-requirements.txt" in scans
+        assert "check-secrets.sh" in scans
+        assert "|| true" not in scans

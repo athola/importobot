@@ -2,7 +2,6 @@ name: Pre-commit Checks
 
 permissions:
   contents: read
-  actions: write
 
 concurrency:
   group: pre-commit-${{ github.ref }}
@@ -16,8 +15,9 @@ on:
       - "tests/**/*.py"
       - "config/**"
       - "pyproject.toml"
+      - "uv.lock"
       - ".pre-commit-config.yaml"
-      - ".github/workflows/pre-commit.yml"
+      - ".github/workflows/**"
   pull_request:
     types: [opened, synchronize]
     branches: [ main ]
@@ -26,8 +26,9 @@ on:
       - "tests/**/*.py"
       - "config/**"
       - "pyproject.toml"
+      - "uv.lock"
       - ".pre-commit-config.yaml"
-      - ".github/workflows/pre-commit.yml"
+      - ".github/workflows/**"
 
 jobs:
   pre-commit:
@@ -36,6 +37,8 @@ jobs:
 
     steps:
     - uses: actions/checkout@v6
+      with:
+        fetch-depth: 0
 
     - name: Set up Python
       uses: actions/setup-python@v6
@@ -70,10 +73,13 @@ jobs:
       if: github.event_name == 'pull_request'
       env:
         BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        # Older commits of long-running branches carry such lines, and
+        # removing them would rewrite published history.
+        CHECK_SINCE: "2026-02-04"
       run: |
         set -e
-        git fetch --depth=1 origin "$BASE_SHA"
-        for sha in $(git rev-list "$BASE_SHA"..HEAD); do
+        for sha in $(git rev-list --since-as-filter="$CHECK_SINCE" "$BASE_SHA..$HEAD_SHA"); do
           msg_file=$(mktemp)
           git log -1 --format=%B "$sha" > "$msg_file"
           uv run pre-commit run --hook-stage commit-msg --commit-msg-filename "$msg_file"

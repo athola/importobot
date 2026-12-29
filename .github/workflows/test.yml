@@ -2,8 +2,6 @@ name: Test
 
 permissions:
   contents: read # For actions/checkout to fetch code
-  actions: write # For actions/cache to save/restore cache
-  pull-requests: write # For codecov-action to post comments
 
 concurrency:
   group: test-${{ github.ref }}
@@ -14,23 +12,35 @@ on:
     branches: [ main ]
     paths:
       - "src/**/*.py"
-      - "tests/**/*.py"
+      - "tests/**"
       - "examples/json/**/*.json"
       - "config/**"
       - "pyproject.toml"
+      - "uv.lock"
+      - "benchmarks/**"
+      - "scripts/**"
+      - "wiki/**"
+      - "*.md"
+      - ".env.example"
       - "Makefile"
-      - ".github/workflows/test.yml"
+      - ".github/workflows/**"
   pull_request:
     types: [opened, synchronize]
     branches: [ main ]
     paths:
       - "src/**/*.py"
-      - "tests/**/*.py"
+      - "tests/**"
       - "examples/json/**/*.json"
       - "config/**"
       - "pyproject.toml"
+      - "uv.lock"
+      - "benchmarks/**"
+      - "scripts/**"
+      - "wiki/**"
+      - "*.md"
+      - ".env.example"
       - "Makefile"
-      - ".github/workflows/test.yml"
+      - ".github/workflows/**"
 
 jobs:
   test:
@@ -60,6 +70,9 @@ jobs:
     - name: Run full test suite via Makefile
       run: make test-all
 
+    - name: Run scripts tests
+      run: make scripts-test
+
     - name: Upload test results
       uses: actions/upload-artifact@v6
       if: always()
@@ -82,8 +95,10 @@ jobs:
 
     - name: Check for CODECOV_TOKEN
       id: codecov-check
+      env:
+        CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
       run: |
-        if [ -z "${{ secrets.CODECOV_TOKEN }}" ]; then
+        if [ -z "$CODECOV_TOKEN" ]; then
           echo "CODECOV_TOKEN secret is not set. Codecov upload will be skipped."
           echo "codecov_available=false" >> $GITHUB_OUTPUT
         else
@@ -137,7 +152,8 @@ jobs:
       if: always()
       with:
         name: bronze-benchmark-metrics
-        path: performance-metrics/bronze_benchmark.json
+        path: scripts/performance-metrics/bronze_benchmark.json
+        if-no-files-found: error
         retention-days: 7
 
     - name: Minimize uv cache
@@ -172,7 +188,7 @@ jobs:
       env:
         BASE_REF: ${{ github.base_ref }}
       run: |
-        CHANGED=$(git diff --name-only "origin/${BASE_REF}...HEAD" -- 'src/**/*.py' | tr '\n' ',' | sed 's/,$//')
+        CHANGED=$(git diff --name-only --diff-filter=d "origin/${BASE_REF}...HEAD" -- 'src/**/*.py' | tr '\n' ',' | sed 's/,$//')
         echo "files=$CHANGED" >> "$GITHUB_OUTPUT"
         if [ -z "$CHANGED" ]; then
           echo "No Python source files modified"
@@ -187,14 +203,8 @@ jobs:
       env:
         CHANGED_FILES: ${{ steps.changed-files.outputs.files }}
       run: |
-        COV_ARGS=""
-        IFS=',' read -ra FILES <<< "$CHANGED_FILES"
-        for file in "${FILES[@]}"; do
-          module=$(echo "$file" | sed 's|src/||' | sed 's|\.py$||' | tr '/' '.')
-          COV_ARGS="$COV_ARGS --cov=${module%.}"
-        done
-        echo "Running: uv run pytest $COV_ARGS --cov-report=term-missing --cov-fail-under=60"
-        uv run pytest $COV_ARGS --cov-report=term-missing --cov-fail-under=60
+        uv run pytest -n auto --cov=src --cov-report=
+        uv run coverage report --show-missing --include="$CHANGED_FILES" --fail-under=60
 
     - name: Skip message
       if: steps.changed-files.outputs.skip == 'true'

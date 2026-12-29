@@ -1,6 +1,7 @@
 # Makefile for importobot-scripts subproject
 
-.PHONY: help test lint format clean install dev demo
+.PHONY: help install dev test test-cov lint format clean demo demo-non-interactive
+.PHONY: generate-enterprise-tests generate-zephyr-tests generate-tests all
 
 help:  ## Show this help message
 	@echo "Available commands:"

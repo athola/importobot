@@ -11,8 +11,8 @@ updates:
           - "*"
     open-pull-requests-limit: 20
 
-  # Python pip dependencies
-  - package-ecosystem: "pip"
+  # Python dependencies (pyproject.toml and uv.lock)
+  - package-ecosystem: "uv"
     directory: "/"
     schedule:
       interval: "weekly"
@@ -21,13 +21,3 @@ updates:
         patterns:
           - "*"
     open-pull-requests-limit: 20
-
-  # Update uv.lock file when pyproject.toml changes
-  - package-ecosystem: "pip"
-    directory: "/"
-    schedule:
-      interval: "weekly"
-    target-branch: "main"
-    open-pull-requests-limit: 10
-    allow:
-      - dependency-type: "all"
