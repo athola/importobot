@@ -16,6 +16,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `config.tokens[i] = "new"`) no longer work. Use the keyword form
   (`APIIngestConfig(fetch_format=..., api_url=..., tokens=[...])`)
   and rebuild the config when tokens change. See PR #90 review C4.
+- A `--robot-template` or `--input-schema` path that does not exist is an
+  error. It used to be a warning, and the conversion went on without it.
+- A batch continues after a bad file and ends with one `ConversionError`
+  that names every file that failed. It used to stop at the first one.
+- The JSON size limit (10 MB, `IMPORTOBOT_MAX_JSON_SIZE_MB`) also applies
+  to files, as documented.
+- Two inputs that would be written to the same suite, an output path equal
+  to the input, and two kinds of input at once are errors.
+- `SecureString` no longer normalises its text. Pass
+  `normalization=UnicodeNormalization.NFC` to have it normalised.
+- `--apply-suggestions` no longer writes a `.bak` file. It never changes
+  its input.
 
 ### Security
 
@@ -25,6 +37,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   name, used to start a new keyword that ran with the suite. Earlier
   versions are affected: review suites converted from exports you do not
   trust, or convert them again.
+- The `BLOCK` command policy checks every command in a chain. It only
+  looked at the first word, so `ls ; rm -r /home/x` passed.
+- Command and injection checks run before credentials are encrypted.
+  Encrypting first left them nothing to check. Severities are lower case
+  everywhere, so critical findings appear in the summary.
+- The template scanner recognises EC, DSA and encrypted private keys and
+  credentials in connection URLs, and reads `.resource` files. A missing
+  folder no longer counts as clean, and long input no longer takes minutes.
+- Secrets and command text stay out of audit logs, error messages and
+  debug logs. Tokens in custom headers or request bodies no longer follow
+  a redirect to another host.
+- Secure memory returns text exactly as it was stored and is cleared when
+  its pool closes. The key from the keyring is used; a random key used to
+  replace it.
+- Path checks compare whole folder names, and layer names and record ids
+  cannot point outside the storage folder.
+- An SSH log in a directory that every user can write to gives a warning.
+- Dependencies in the lock file are updated to releases without known
+  vulnerabilities. One pillow advisory has no fixed release yet. On
+  Python 3.10, pillow, virtualenv and filelock stay at older releases,
+  because the fixed ones need 3.11; only charts and development tools use
+  them.
 - Inline Python (`${{...}}`) and method calls (`${NAME.method()}`) in
   imported text are now literal. Robot Framework used to evaluate them
   when the converted suite ran. Plain `${NAME}` variables still work.
@@ -63,9 +97,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the YAML ships inside installed wheels. The previous
   `<repo_root>/config/intent_patterns.yaml` location crashed
   `PatternMatcher()` with `FileNotFoundError` in production installs.
+- Exports of TestRail cases, Jira/Xray issues, TestLink suites and Zephyr
+  search results convert directly, whether saved by hand or fetched.
+- `--output` works with a positional input and after a fetch.
+- `with ApplicationContext()` activates the context and restores the
+  previous one at the end.
 
 ### Changed
 
+- A value that a step does not give becomes an undefined variable, so the
+  suite fails when it runs. It used to become an invented value such as
+  `testuser` or `SELECT 1`, and the test could pass without testing the
+  case.
+- Templates from `--robot-template` apply to suites of shell commands.
+  Other suites convert as they do without a template, with a warning that
+  names the test. Convert suites again that an earlier version made with
+  this option: steps such as "Click login button" became log messages.
+- Applying suggestions only fills gaps. It no longer rewords steps or
+  invents expected results.
+- Loading local files is rate limited only if
+  `IMPORTOBOT_SECURITY_RATE_LIMIT` is set.
+- The progress callback of `fetch_all()` is optional.
+- Format detection gives the same answer at every size. Exports over
+  50,000 characters went through a separate search that often returned
+  "unknown".
+- CI: the secret scan, bandit and the commit message check could not fail.
+  They can now. pip-audit checks the lock file. Publishing runs the tests
+  first and stops if the version or the token is missing.
 - `coverage-delta` CI job now actually fails when below the 60% gate
   (PR #90 B1). The previous `|| exit 0` trap was removed.
 - SIEM stub connectors renamed to `LoggingSplunkSink` /
@@ -93,6 +151,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `utils.data_extraction`, `utils.runtime_paths`, the unused bronze
   `evidence_evaluator` and `context_searcher`, and the stub SSH test
   generators. None were part of the documented public API.
+- More code without callers: the Zephyr parsers, the context analyzer, the
+  validation decorator, context and pipeline, the progress decorators, the
+  JSON backup helpers, a second `StorageBackend`, and the field-type and
+  command generators.
 - `LazyDataLoader.load_templates` no longer runs a simulated
   preprocessing loop that only burned CPU, and no longer adds
   `__index__`/`__precomputed__` keys to its result.
@@ -107,6 +169,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A server error during a Zephyr fetch is reported. The client used to save
+  part of the suite and report success. It also stopped early on short
+  pages. `Retry-After` is honoured, requests have a timeout, and a rejected
+  token is reported as such.
+- Restoring a backup checks and copies it before replacing the layer, and a
+  failed write keeps the previous record. The bronze layer returns stored
+  records as well as those in memory.
+- Database, API and web steps use keywords and arguments that the installed
+  libraries accept. `#`, tabs and repeated spaces in imported text stay
+  part of the value.
+- Suggestions no longer ask for steps that a test has, or take a list such
+  as `[1, 2, 3]` for a missing parameter.
+- A telemetry exporter can no longer change what the next one receives.
+- Durations are no longer negative after the system clock is set back.
+- `BronzeLayer` no longer warns about its own default lifetime.
 - SSH configuration steps pass their options by name (`timeout=30`).
   SSHLibrary rejected the old form. "Set default configuration" steps now
   use `Set Default Configuration` instead of the client keyword.
@@ -164,10 +241,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Security Subsystem (`importobot.security`)**: New dedicated package consolidating credential management, scanner checks, secure memory pools, template scanning, and security validation. Replaces ad-hoc helpers previously scattered under `utils/`. Public surface includes `CredentialManager`, `TemplateSecurityScanner`, `SecurityValidator`, and `SecureString`.
 - **Encrypted Credentials**: `CredentialManager` enforces Fernet encryption via the optional `security` extra (`pip install 'importobot[security]'`) and the `IMPORTOBOT_ENCRYPTION_KEY` environment variable. OS keyring storage supported via `IMPORTOBOT_KEYRING_SERVICE` / `IMPORTOBOT_KEYRING_USERNAME`.
 - **Command Sanitization**: New `importobot.utils.command_security` module hardens shell command construction against injection.
-- **International Token Support**: Token validation handles Unicode normalization with configurable placeholder lists (`IMPORTOBOT_TOKEN_PLACEHOLDERS`, `IMPORTOBOT_TOKEN_INDICATORS`, `IMPORTOBOT_MIN_TOKEN_LENGTH`).
-- **Enterprise Add-ons (`importobot_enterprise`)**: Optional package via `pip install 'importobot[enterprise]'` exposing `SoftwareHSM`, `SIEMManager` with Splunk/Elastic/Sentinel connectors, `EnterpriseComplianceEngine` for SOC2/ISO27001 scoring, and `rotate_credentials()` for re-wrapping ciphertexts.
+- **International Token Support**: Token validation handles Unicode normalization (`IMPORTOBOT_MIN_TOKEN_LENGTH`).
+- **Enterprise Add-ons (`importobot_enterprise`)**: Optional package via `pip install 'importobot[enterprise]'` exposing `SoftwareHSM`, `SIEMManager` with stub Splunk and Elastic connectors, `EnterpriseComplianceEngine` for scoring rules that you define, and `rotate_credentials()` for re-wrapping ciphertexts.
 - **Wiki**: New [Key Rotation](wiki/Key-Rotation.md) and [SIEM Integration](wiki/SIEM-Integration.md) guides plus [ADR-0007](wiki/architecture/ADR-0007-secure-memory-pool-refactoring.md) covering the secure memory pool refactoring rationale.
-- **Security Test Coverage**: 23 new test modules under `tests/unit/security/` and `tests/unit/enterprise/` covering credential patterns, scanner checks, secure memory, template scanning, SIEM forwarding, key rotation, and SOC2 scoring (test suite total: 2,860).
+- **Security Test Coverage**: 23 new test modules under `tests/unit/security/` and `tests/unit/enterprise/` covering credential patterns, scanner checks, secure memory, template scanning, SIEM forwarding, key rotation, and compliance scoring (test suite total: 2,860).
 
 ### Removed
 - **Backwards Compatibility Code** (0.1.x has no external users):
