@@ -92,7 +92,7 @@ def _parse_custom_parameters(
 ) -> tuple[dict[str, int] | None, dict[str, float] | None]:
     """Parse custom distribution or weights parameters."""
     # Parse custom distribution if provided
-    distribution: dict[str, int] = {}
+    distribution: dict[str, int] | None = None
     if args.distribution:
         try:
             parsed_distribution = json.loads(args.distribution)

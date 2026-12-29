@@ -37,6 +37,9 @@ def main() -> int:  # pylint: disable=too-many-locals, too-many-statements
     labeled_data = load_test_data_for_learning()
     print(f"Loaded {len(labeled_data)} labeled samples")
     print()
+    if not labeled_data:
+        print("ERROR: there is no labeled data, so nothing can be learned.")
+        return 1
 
     # Initialize infrastructure
     print("Initializing evidence collection...")

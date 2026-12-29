@@ -177,41 +177,20 @@ class TestUtilityHelpers:
 class TestNewHelperFunctions:
     """Test the new helper functions we created during refactoring."""
 
-    def test_command_keyword_decision_logic(self) -> None:
-        """Test that our refactored command keyword logic works correctly."""
-        # This is an integration test to verify our intent recognition improvements
-        try:
-            generator = GenericKeywordGenerator()
-
-            # Test simple commands use OperatingSystem.Run
-            result = generator.operating_system_generator.generate_command_keyword(
-                "echo hello"
-            )
-            assert "Run    echo hello" == result
-
-            result = generator.operating_system_generator.generate_command_keyword(
-                "ls -la"
-            )
-            assert "List Directory    -la" == result
-
-            result = generator.operating_system_generator.generate_command_keyword(
-                "pwd"
-            )
-            assert "Run    pwd" == result
-
-            # Test complex commands use Process.Run Process
-            result = generator.operating_system_generator.generate_command_keyword(
-                "wget http://example.com"
-            )
-            assert "Run Process    wget    http://example.com" == result
-
-            result = generator.operating_system_generator.generate_command_keyword(
-                "python script.py"
-            )
-            assert "Run Process    python script.py    shell=True" == result
-        except ImportError:
-            # Skip this test if importobot is not available
-            pytest.skip("importobot package not available")
+    @pytest.mark.parametrize(
+        ("command", "keyword"),
+        [
+            ("echo hello", "Run    echo hello"),
+            ("ls -la", "Run    ls -la"),
+            ("pwd", "Run    pwd"),
+            ("wget http://example.com", "Run Process    wget    http://example.com"),
+            ("python script.py", "Run Process    python script.py    shell=True"),
+        ],
+    )
+    def test_command_keyword_decision_logic(self, command: str, keyword: str) -> None:
+        """Simple commands use OperatingSystem, longer-running ones use Process."""
+        generator = GenericKeywordGenerator().operating_system_generator
+        assert generator.generate_command_keyword(command) == keyword
 
 
 if __name__ == "__main__":

@@ -1,61 +1,32 @@
-#!/bin/bash
-# Example CI/CD pipeline integration for Importobot
+#!/usr/bin/env bash
+# Example CI step: convert every export in a folder and fail when one cannot be
+# converted.
+#
+# Usage: pipeline_example.sh [input-folder] [output-folder]
 
-set -e  # Exit on error
+set -uo pipefail
 
-echo "Starting automated test conversion pipeline..."
+examples=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+input=${1:-$examples/json}
+output=${2:-$examples/output/pipeline}
+report=$output/conversion_report.txt
 
-# Define directories
-INPUT_DIR="/home/alext/importobot/examples/json"
-OUTPUT_DIR="/home/alext/importobot/examples/output/pipeline"
-REPORT_FILE="/home/alext/importobot/examples/conversion_report.txt"
+mkdir -p "$output"
+echo "Importobot conversion report - $(date)" > "$report"
 
-# Create output directory
-mkdir -p "$OUTPUT_DIR"
-
-# Initialize report
-echo "Importobot Conversion Report - $(date)" > "$REPORT_FILE"
-echo "=================================" >> "$REPORT_FILE"
-
-# Counter for statistics
-SUCCESS_COUNT=0
-TOTAL_COUNT=0
-
-# Process each JSON file
-for json_file in "$INPUT_DIR"/*.json; do
-    if [ -f "$json_file" ]; then
-        filename=$(basename "$json_file" .json)
-        output_file="$OUTPUT_DIR/${filename}.robot"
-
-        echo "Processing: $json_file"
-        TOTAL_COUNT=$((TOTAL_COUNT + 1))
-
-        # Attempt conversion with uv run first, then use the secondary path
-        if cd "/home/alext/importobot" && uv run python -m importobot \
-            "$json_file" "$output_file" 2>/dev/null; then
-            echo " SUCCESS: $filename" >> \
-                "$REPORT_FILE"
-            SUCCESS_COUNT=$((SUCCESS_COUNT + 1))
-        elif cd "/home/alext/importobot" && python -m importobot \
-            "$json_file" "$output_file" 2>/dev/null; then
-            echo " SUCCESS: $filename" >> \
-                "$REPORT_FILE"
-            SUCCESS_COUNT=$((SUCCESS_COUNT + 1))
-        else
-            echo " FAILED: $filename" >> "$REPORT_FILE"
-        fi
+total=0
+failed=0
+for json_file in "$input"/*.json; do
+    [ -f "$json_file" ] || continue
+    name=$(basename "$json_file" .json)
+    total=$((total + 1))
+    if uv run importobot "$json_file" "$output/$name.robot" > /dev/null; then
+        echo "SUCCESS: $name" >> "$report"
+    else
+        echo "FAILED: $name" >> "$report"
+        failed=$((failed + 1))
     fi
 done
 
-# Generate summary
-echo "" >> "$REPORT_FILE"
-echo "Summary:" >> "$REPORT_FILE"
-echo "--------" >> "$REPORT_FILE"
-echo "Total files: $TOTAL_COUNT" >> "$REPORT_FILE"
-echo "Successful: $SUCCESS_COUNT" >> "$REPORT_FILE"
-echo "Failed: $((TOTAL_COUNT - SUCCESS_COUNT))" >> "$REPORT_FILE"
-if [ $TOTAL_COUNT -gt 0 ]; then
-    echo "Success rate: $(( SUCCESS_COUNT * 100 / TOTAL_COUNT ))%" >> "$REPORT_FILE"
-fi
-
-echo "Pipeline completed. Report saved to: $REPORT_FILE"
+echo "Converted $((total - failed)) of $total files" | tee -a "$report"
+[ "$total" -gt 0 ] && [ "$failed" -eq 0 ]

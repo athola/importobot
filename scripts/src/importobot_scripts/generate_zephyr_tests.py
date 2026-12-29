@@ -91,13 +91,13 @@ class ZephyrTestGenerator:
                         {
                             "action": "Create resource",
                             "data": "POST /api/{resource} "
-                            '{"name": "{name}", "type": "{type}"}',
+                            '{{"name": "{name}", "type": "{type}"}}',
                         },
                         {"action": "Read resource", "data": "GET /api/{resource}/{id}"},
                         {
                             "action": "Update resource",
                             "data": "PUT /api/{resource}/{id} "
-                            '\'{"name": "{updated_name}"}\'',
+                            '\'{{"name": "{updated_name}"}}\'',
                         },
                         {"action": "Verify update", "data": "GET /api/{resource}/{id}"},
                         {
@@ -112,7 +112,7 @@ class ZephyrTestGenerator:
                         {
                             "action": "Request auth token",
                             "data": "POST /auth/token "
-                            '\'{"username": "{username}", "password": "{password}"}\'',
+                            '\'{{"username": "{username}", "password": "{password}"}}\'',
                         },
                         {
                             "action": "Verify token received",
@@ -354,17 +354,18 @@ class ZephyrTestGenerator:
 
         return test_case
 
-    def generate_test_suite(self, output_dir: str) -> dict[str, int]:
-        """Generate a complete test suite with specified number of tests."""
+    def generate_test_suite(self, output_dir: str, count: int = 800) -> dict[str, int]:
+        """Generate the given number of tests, spread over the categories."""
         Path(output_dir).mkdir(parents=True, exist_ok=True)
 
-        # Distribution of tests across categories
+        # Regression takes what rounding leaves over.
         distributions = {
-            "regression": 250,
-            "smoke": 150,
-            "integration": 200,
-            "e2e": 200,
+            "regression": 0,
+            "smoke": count * 150 // 800,
+            "integration": count * 200 // 800,
+            "e2e": count * 200 // 800,
         }
+        distributions["regression"] = count - sum(distributions.values())
 
         # Test type distributions within categories
         category_types: CategoryTypes = {
@@ -446,7 +447,7 @@ def main() -> None:
         print(f"Generating {args.count} test cases in {args.output_dir}/")
 
     generator = ZephyrTestGenerator()
-    counts = generator.generate_test_suite(args.output_dir)
+    counts = generator.generate_test_suite(args.output_dir, args.count)
 
     if args.verbose:
         print()

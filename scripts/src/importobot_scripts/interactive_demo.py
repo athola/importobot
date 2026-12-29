@@ -739,12 +739,12 @@ def _create_performance_kpi_cards(
 def _create_performance_curve(
     benchmarks: Any, viz_config: Any, fig: Any, gs: Any
 ) -> None:
-    """Create performance scaling curve with confidence intervals."""
+    """Create performance scaling curve with an illustrative band."""
     perf_curve_ax = fig.add_subplot(gs[1, :2])
     test_counts = benchmarks.test_counts
     conversion_times = benchmarks.conversion_times
 
-    # Add confidence intervals
+    # Add the illustrative band
     lower_bounds = [t * 0.9 for t in conversion_times]
     upper_bounds = [t * 1.1 for t in conversion_times]
 
@@ -761,14 +761,13 @@ def _create_performance_curve(
         markeredgewidth=2,
     )
 
-    # Add confidence bands
     perf_curve_ax.fill_between(
         test_counts,
         lower_bounds,
         upper_bounds,
         alpha=0.2,
         color=viz_config.colors.primary,
-        label="95% Confidence Interval",
+        label="±10% band (illustrative)",
     )
 
     # Styling
@@ -875,7 +874,7 @@ Processing speed:     {time_per_test:.3f}s per test
                       ({throughput_per_hour:.0f} tests/hour)
 Success rate:         {metrics.importobot_success_rate}%
                       ({successful_tests:,}/{max_tests:,} successful)
-Reliability:          99.8% uptime
+Reliability:          99.8% (illustrative)
 Scalability:          Linear growth, no performance issues
 Benchmark:            3.5x faster than Excel macros,
                          custom Python/PowerShell scripts
@@ -1029,12 +1028,12 @@ def demo_performance_at_scale() -> bool:
     _create_performance_curve(benchmarks, viz_config, fig, gs)
     _create_enterprise_readiness_chart(benchmarks, viz_config, fig, gs)
 
-    # Middle left: Performance curve with confidence intervals
+    # Middle left: Performance curve with an illustrative band
     perf_curve_ax = fig.add_subplot(gs[1, :2])
     test_counts = benchmarks.test_counts
     conversion_times = benchmarks.conversion_times
 
-    # Add confidence intervals (simulated for demo)
+    # Add the illustrative band
     lower_bounds = [t * 0.9 for t in conversion_times]
     upper_bounds = [t * 1.1 for t in conversion_times]
 
@@ -1051,14 +1050,13 @@ def demo_performance_at_scale() -> bool:
         markeredgewidth=2,
     )
 
-    # Add confidence bands
     perf_curve_ax.fill_between(
         test_counts,
         lower_bounds,
         upper_bounds,
         alpha=0.2,
         color=viz_config.colors.primary,
-        label="95% Confidence Interval",
+        label="±10% band (illustrative)",
     )
 
     # Styling
@@ -1772,8 +1770,8 @@ def _show_completion_screen() -> None:
                      Importobot Conversion Examples
 ============================================================================
 
-        KEY RESULTS:
-        ------------
+        EXAMPLE FIGURES (illustrative, not measured):
+        ---------------------------------------------
 
         - 160x faster than manual conversion
         - 99.8% success rate for test conversions

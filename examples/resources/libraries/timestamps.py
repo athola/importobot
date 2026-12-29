@@ -10,15 +10,14 @@ from datetime import datetime
 
 
 def convert_timestamp(timestamp):
-    """Convert timestamp in the form %Y-%m-%d %H:%M:%S.%N %z.
+    """Convert "2025-01-31 10:20:30.123456789 +0100" to a time in UTC.
 
-    to %Y-%m-%d %H:%M:%S.
+    The nanoseconds, which some devices omit, are dropped. A time without an
+    offset is taken as UTC.
     """
-    # Embedded devices (and other archs) do not always
-    # guarantee nanoseconds
-    fmt = "%Y-%m-%d %H:%M:%S"
-    datetime_, _ = timestamp.split(".", 1)
-    return datetime.strptime(f"{datetime_}", fmt)
+    day, clock, *offset = timestamp.split()
+    text = f"{day} {clock.split('.')[0]} {offset[0] if offset else '+0000'}"
+    return datetime.strptime(text, "%Y-%m-%d %H:%M:%S %z")
 
 
 def compare_timestamps(ts1, ts2, drift):

@@ -192,13 +192,7 @@ class DirectoryConversionSuite:
         """Benchmark recursive directory conversion."""
 
         converter = importobot.JsonToRobotConverter()
-        # Assuming directory conversion method exists
-        # converter.convert_directory(str(self.input_dir), str(self.output_dir))
-
-        # Default: convert files individually
-        for json_file in self.input_dir.glob("*.json"):
-            output_file = self.output_dir / f"{json_file.stem}.robot"
-            converter.convert_file(str(json_file), str(output_file))
+        converter.convert_directory(str(self.input_dir), str(self.output_dir))
 
 
 class ValidationSuite:
@@ -260,6 +254,6 @@ class ValidationSuite:
         converter = importobot.JsonToRobotConverter()
         output = Path(self.temp_dir) / "output.robot"
 
-        with contextlib.suppress(Exception):
-            converter.convert_file(str(self.invalid_missing_file), str(output))
-            # Expected to fail validation
+        for invalid in (self.invalid_missing_file, self.invalid_malformed_file):
+            with contextlib.suppress(importobot.exceptions.ImportobotError):
+                converter.convert_file(str(invalid), str(output))
