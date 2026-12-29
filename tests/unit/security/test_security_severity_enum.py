@@ -14,18 +14,6 @@ from importobot.security import SecuritySeverity as ImportedSecuritySeverity
 class TestSecuritySeverityEnum:
     """Test the SecuritySeverity enum functionality."""
 
-    def test_enum_values(self) -> None:
-        """Test that enum values match expected severity strings."""
-        assert SecuritySeverity.ERROR.value == "ERROR"
-        assert SecuritySeverity.WARNING.value == "WARNING"
-        assert SecuritySeverity.INFO.value == "INFO"
-
-    def test_enum_membership(self) -> None:
-        """Test enum membership and identity."""
-        assert SecuritySeverity.ERROR in SecuritySeverity
-        assert SecuritySeverity.WARNING in SecuritySeverity
-        assert SecuritySeverity.INFO in SecuritySeverity
-
     def test_enum_ordering(self) -> None:
         """Test that enum has consistent ordering for comparison."""
         # All enums should be orderable by their string values

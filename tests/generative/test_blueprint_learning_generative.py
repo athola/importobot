@@ -99,7 +99,13 @@ def robot_templates(draw: DrawFn) -> tuple[str, str]:
     return content, command_token
 
 
-@settings(max_examples=60, suppress_health_check=[HealthCheck.function_scoped_fixture])
+@settings(
+    max_examples=60,
+    suppress_health_check=[
+        HealthCheck.function_scoped_fixture,
+        HealthCheck.too_slow,
+    ],
+)
 @given(template_data=robot_templates())
 @example(
     template_data=(

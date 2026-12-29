@@ -292,7 +292,9 @@ class TestResourceManager:
 
     @reset_resource_manager_singleton
     @patch("psutil.Process")
-    def test_check_operation_limits_memory(self, mock_process_class: MagicMock) -> None:
+    def test_check_operation_limits_memory(
+        self, mock_process_class: MagicMock, caplog: pytest.LogCaptureFixture
+    ) -> None:
         """Test operation memory limit checking."""
         limits = ResourceLimits(max_memory_usage_mb=100)
         manager = ResourceManager(limits)
@@ -307,6 +309,7 @@ class TestResourceManager:
         # Should log warning but not raise exception for memory
         manager.check_operation_limits(operation_id)
 
+        assert "memory usage 200.00MB exceeds limit 100MB" in caplog.text
         manager.finish_operation(operation_id)
 
 
