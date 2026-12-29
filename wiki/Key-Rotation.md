@@ -18,45 +18,46 @@ safely.
    export IMPORTOBOT_KEYRING_USERNAME="automation"
    ```
 
-3. **Generate a new key** and stage it in your HSM/keyring. You can keep using
-   system tools, or let Importobot do the work:
-
-   ```bash
-   NEW_KEY=$(openssl rand -base64 32)
-   security add-generic-password -a automation -s importobot-ci -w "$NEW_KEY"
-   ```
-
-   ```python
-   from importobot.security import CredentialManager
-
-   NEW_KEY = CredentialManager.store_key_in_keyring(
-       service="importobot-ci",
-       username="automation",
-       overwrite=True,  # replace existing key when rotating
-   )
-   ```
-
-4. **Rotate encrypted credentials** using the enterprise helper:
+3. **Rotate the credentials**. Create the manager for the old key first, and do
+   not store the new key yet. Storing it replaces the old one, and without the
+   old key the existing ciphertext cannot be decrypted.
    ```python
    from importobot.security import CredentialManager
    from importobot_enterprise.key_rotation import rotate_credentials
 
    old = CredentialManager()
-   new = CredentialManager(key=NEW_KEY)
+   new_key = CredentialManager.generate_key()
+   new = CredentialManager(key=new_key)
    rotated = rotate_credentials(existing_encrypted_items, old, new)
    ```
 
-5. **Deploy the new key**. Update `IMPORTOBOT_KEYRING_SERVICE` or the environment key
-   on every host, then restart Importobot processes.
+4. **Validate** that every rotated credential decrypts to the same text, and save
+   the rotated ciphertext together with a backup of the old one:
+   ```python
+   for before, after in zip(existing_encrypted_items, rotated, strict=True):
+       assert new.decrypt_credential(after) == old.decrypt_credential(before)
+   ```
 
-6. **Validate** using `CredentialManager.decrypt_credential` with the new key to ensure
-   stored ciphertext decrypts correctly, and remove the old key from the keyring/HSM.
+5. **Store the new key**. Keep a copy of the old key until step 6 is done:
+   ```python
+   CredentialManager.store_key_in_keyring(
+       service="importobot-ci",
+       username="automation",
+       key=new_key,
+       overwrite=True,  # replaces the old key
+   )
+   ```
+   If you use `IMPORTOBOT_ENCRYPTION_KEY` or an HSM, put `new_key` there instead.
+
+6. **Deploy**. Update the keyring or the environment key on every host, restart
+   the Importobot processes, and then destroy the copy of the old key.
 
 ## Troubleshooting
 
-- If rotation fails with `decryption failed`, verify the source manager still has
-  access to the old key.
-- For large credential inventories, process in batches and store the `RotationPlan`
-  output to disk before replacing the old key.
+- If rotation fails with `decryption failed`, the source manager does not have the
+  old key. This happens when the new key was stored before the rotation: restore
+  the old key from your copy and start again at step 3.
+- For large credential inventories, process in batches and store the rotated
+  ciphertext before replacing the old key.
 - Always keep backups of ciphertexts until you confirm the new key works across all
   services consuming Importobot.

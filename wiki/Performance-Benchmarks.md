@@ -7,7 +7,7 @@ Importobot utilizes two complementary benchmarking systems:
 
 ## ASV Performance Tracking
 
-[Airspeed Velocity (ASV)](https://asv.readthedocs.io/) tracks Importobot's performance over time. It automatically runs benchmarks on each commit and generates detailed reports to identify performance regressions.
+[Airspeed Velocity (ASV)](https://asv.readthedocs.io/) tracks Importobot's performance over time. The benchmark workflow runs on version tags, or when it is started by hand, and publishes the charts.
 
 ### Running ASV Benchmarks
 
@@ -15,8 +15,8 @@ Importobot utilizes two complementary benchmarking systems:
 # Run all benchmarks
 asv run
 
-# Compare the current commit to the previous one
-asv continuous HEAD HEAD~1
+# Compare the current commit with the previous one (base first)
+asv continuous HEAD~1 HEAD
 
 # Generate an HTML report
 asv publish

@@ -47,23 +47,20 @@ This stage executes only when Stage 1 confidence exceeds τ₁.
 
 ### 2.2 Evidence Collection and Independence Modeling
 
-We define three independent evidence types, each modeled with Beta distribution priors:
+We define three independent evidence types, each scored between 0 and 1 and mapped to a likelihood with a linear function:
 
 **Completeness Evidence C**
 ```
-P(C | format) ~ Beta(α₁=4.0, β₁=1.0)
 E[C] = field_presence_score × 0.6 + depth_score × 0.3 + breadth_score × 0.1
 ```
 
 **Quality Evidence Q**
 ```
-P(Q | format) ~ Beta(α₂=3.0, β₂=1.5)
 E[Q] = field_name_relevance × 0.7 + content_validation × 0.3
 ```
 
 **Uniqueness Evidence U**
 ```
-P(U | format) ~ Beta(α₃=3.0, β₃=1.5)
 E[U] = value_diversity × 0.8 + pattern_uniqueness × 0.2
 ```
 
@@ -122,7 +119,7 @@ Input JSON → Evidence Collection → Stage 1 Classification → [Gate Check] �
 
 **Fast Path Optimization**: If Evidence E₁ contains three or more strong test data indicators, the system bypasses full Bayesian computation and directly assigns P(is_test_data|E₁) = 1.0.
 
-**Early Termination**: If P(formatᵢ|E₂) ≥ 0.90 and unique field combinations are present, the system skips Stage 2 normalization.
+**Unique field combinations**: If a combination of fields occurs in only one format, that format's confidence is raised to at least 0.90. All formats are still scored.
 
 ### 3.2 Evidence Metrics Computation
 
@@ -200,7 +197,6 @@ The empirical evaluation yielded the following results:
 
 **Fast Path Impact**:
 - **Stage 1 Fast Path**: Achieves a 67% reduction in computation time for obvious test data.
-- **Stage 2 Fast Path**: Achieves a 23% reduction in computation time for unique format signatures.
 - **Overall Optimization**: Provides a 2.8x speedup compared to a naive Bayesian implementation.
 
 *Implementation*: [Source Code - `tests/unit/medallion/bronze/test_bayesian_ratio_constraints.py`](../tests/unit/medallion/bronze/test_bayesian_ratio_constraints.py)
@@ -237,7 +233,7 @@ The empirical evaluation yielded the following results:
 P(formatᵢ | E) ∝ P(E | formatᵢ) × P(formatᵢ)
 ```
 
-**Calibration Guarantees**: With Beta distribution priors and empirical likelihood mapping, the system converges to true posterior probabilities given sufficient training data.
+**Calibration**: The likelihood mapping uses fixed parameters. The confidence values rank formats; they have not been calibrated against real-world frequencies.
 
 **Ratio Constraint Validity**: Imposing maximum likelihood ratios prevents overconfident predictions while preserving discriminative power:
 - **Information-Theoretic Justification**: Ratio caps bound KL-divergence.

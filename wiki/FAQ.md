@@ -8,7 +8,7 @@ Frequently asked questions about Importobot.
 Importobot is a tool that converts test case exports from formats like Zephyr, Xray, and TestLink into runnable Robot Framework (`.robot`) files.
 
 ### Why should I use Importobot?
-It automates the manual work of migrating test cases, preserves metadata from the original source, and flags any steps that require manual review, preventing silent errors.
+It automates the manual work of migrating test cases, preserves metadata from the original source, and makes steps that it cannot convert fail, so that they are not mistaken for passing tests.
 
 ### What formats does Importobot support?
 Zephyr, TestRail, Xray, and TestLink formats are supported as JSON exports or through their APIs. XML exports are not read.
@@ -36,12 +36,11 @@ Run `uv run pytest` from the root of the repository. The test suite should pass.
 `uv run importobot --directory input_dir/ --output output_dir/`
 
 ### How does Importobot interpret test steps?
-It analyzes the text of a test step to map it to a known Robot Framework keyword (e.g., "Click button 'Submit'" becomes `Click Button  Submit`). If a step is ambiguous, it is flagged with a comment in the output file for manual review.
+It analyzes the text of a test step to map it to a known Robot Framework keyword (e.g., "Click the login button" becomes a `Click Button` step). The original step text stays above the keyword as a comment. A step that cannot be mapped becomes a `Fail` step that quotes it.
 
 ### Can I customize the output?
 Yes, there are several ways to customize the conversion. See the [User Guide](User-Guide.md) for more details.
 - **Templates**: Use the `--robot-template` flag to apply a custom Robot Framework structure.
-- **Schema Mapping**: Use `--input-schema` to map custom field names from your export to the names Importobot expects.
 - **Blueprint Learning**: Importobot can learn formatting and style from your existing Robot files to keep new conversions consistent.
 
 ### How does schema mapping work?
@@ -58,7 +57,7 @@ Check that the file path is correct. Using absolute paths is generally more reli
 ### My converted tests are not running correctly. What should I do?
 1.  First, ensure you have installed the Robot Framework libraries that are listed in the `*** Settings ***` section of the generated file (e.g., `SeleniumLibrary`).
 2.  Use the `--dryrun` flag with Robot Framework (`robot --dryrun your_test.robot`) to check for syntax errors.
-3.  Inspect the generated file for any `TODO` comments, which indicate steps that Importobot could not convert automatically.
+3.  Search the generated file for `Step not converted`. Each of these steps fails when the suite runs, until you replace it with the right keyword.
 
 ### How do I handle custom fields?
 Custom fields are retained in metadata but do not change the generated steps.

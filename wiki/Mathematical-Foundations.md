@@ -56,7 +56,7 @@ This strategy, implemented in `src/importobot/medallion/bronze/format_detector.p
 
 ## Empirical Validation & Benchmarks
 
-Each release includes validation against fixtures in `tests/fixtures/format_detection_fixtures.py`, with results documented in `wiki/benchmarks/format_detection_benchmark.json`. A 14/14 accuracy was maintained after the 0.1.2 rewrite, and the ambiguous ratio was capped at 1.5:1, as enforced by `tests/unit/medallion/bronze/test_bayesian_ratio_constraints.py`. The average detection time increased marginally from 53.8 ms to 55.0 ms over 200 conversions on a single core, remaining within established performance tolerances.
+The test suite checks format detection against the fixtures in `tests/fixtures/format_detection_fixtures.py`.
 
 ### Numerical Stability
 
@@ -167,35 +167,12 @@ Simulated annealing is an optimization technique adept at escaping local minima.
 
 ## Numerical Stability
 
-### Kahan Summation Algorithm
+### Exact Summation
 
-**Problem**: Floating-point precision loss in weighted averages.
-
-**Solution**:
-```python
-def stable_weighted_average(values, weights):
-    total_weight = 0.0
-    weighted_sum = 0.0
-    compensation = 0.0
-
-    for val, weight in zip(values, weights):
-        y = weight - compensation
-        t = total_weight + y
-        compensation = (t - total_weight) - y
-        total_weight = t
-
-        y = (val * weight) - compensation
-        t = weighted_sum + y
-        compensation = (t - weighted_sum) - y
-        weighted_sum = t
-
-    return weighted_sum / total_weight
-```
-
-**Benefits**:
--   **Error Bound**: The error is bounded by |error| ≤ 2ε × Σ|values|, where ε is machine epsilon.
--   **Stability**: Compensates for lost low-order bits during summation.
--   **Accuracy**: Provides significantly better accuracy compared to naive summation.
+Weighted averages lose low-order digits when values of very different sizes are
+added in turn. `stable_weighted_average` in
+`src/importobot/services/quality_assessment_service.py` uses `math.fsum`, which
+tracks the partial sums and rounds only once, at the end.
 
 ### Division by Zero Protection
 
@@ -209,24 +186,6 @@ if abs(total_weight) < 1e-10:
 -   **Numerical Safety**: Prevents division by extremely small numbers.
 -   **Threshold**: Employs a machine epsilon-scaled threshold.
 -   **Error Handling**: Generates meaningful error messages.
-
-### Floating Point Precision Management
-
-**Location**: `debug_advanced_confidence.py:134-137`
-
-**Fixed Implementation**:
-```python
-statistical_score = (
-    (math.log2(total_keys) if total_keys > 1 else 0) +
-    min(2.0, nesting_depth * 0.5) +
-    min(1.0, value_diversity * 0.3)
-)
-```
-
-**Benefits**:
--   **Operator Precedence**: Correct parentheses ensure proper evaluation order.
--   **Conditional Evaluation**: Provides safe handling of edge cases.
--   **Bounded Outputs**: All terms are bounded to prevent numerical overflow.
 
 ## Performance Characteristics
 

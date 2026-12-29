@@ -75,7 +75,7 @@ summary = converter.convert_file("zephyr_export.json", "output.robot")
 result = converter.convert_directory("./exports", "./converted")
 ```
 
-See the [User Guide](https://github.com/athola/importobot/wiki/User-Guide) for field mapping, schema overrides (`--input-schema`), and template learning (`--robot-template`).
+See the [User Guide](https://github.com/athola/importobot/wiki/User-Guide) for field mapping and template learning (`--robot-template`).
 
 ## Security
 
@@ -135,7 +135,7 @@ The full wiki lives at [github.com/athola/importobot/wiki](https://github.com/at
 
 - [How to Navigate this Codebase](https://github.com/athola/importobot/wiki/How-to-Navigate-this-Codebase): architecture and module map
 - [API Reference](https://github.com/athola/importobot/wiki/API-Reference): public API surface
-- [Contributing](https://github.com/athola/importobot/wiki/Contributing): development workflow and branch model
+- [Contributing](https://github.com/athola/importobot/wiki/Contributing): development workflow
 - [Architecture Decision Records](https://github.com/athola/importobot/blob/main/wiki/architecture/): design rationale (ADR-0001 through ADR-0007)
 
 ## Performance
@@ -162,7 +162,7 @@ See the [changelog](CHANGELOG.md) for the full history.
 
 ## Contributing
 
-Issues and pull requests are welcome. Start with the [Contributing Guide](https://github.com/athola/importobot/wiki/Contributing) for the branch model (`feature → development → main`) and local dev setup.
+Issues and pull requests are welcome. Start with the [Contributing Guide](https://github.com/athola/importobot/wiki/Contributing) for the workflow and local dev setup.
 
 ## License
 

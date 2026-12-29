@@ -48,7 +48,11 @@ for page in client.fetch_all():
 
 ## Mapping Custom Field Names
 
-If your export file uses custom field names (e.g., `Test_Title` instead of `name`), you can provide a schema file to map your custom names to the standard fields Importobot recognizes.
+If your export file uses custom field names (e.g., `Test_Title` instead of `name`), a schema file describes how your names relate to the standard fields.
+
+> **Status:** the schema files are read, but they do not change the conversion
+> yet. Importobot prints a warning when the option is used. Rename custom fields
+> in the export, for example `Test_Title` to `name`, before you convert.
 
 ### Example Schema File (`docs/field_guide.md`)
 

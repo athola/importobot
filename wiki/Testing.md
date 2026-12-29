@@ -20,8 +20,6 @@ The Importobot test suite is structured to provide comprehensive coverage:
 
 For a detailed breakdown of test types and their locations, see the [Test Structure](How-to-Navigate-this-Codebase.md#test-structure) section in the codebase navigation guide.
 
-Current status: 2,325 tests across modules with 0 skips.
-
 ## Invariant Tests
 
 Invariant tests, also known as property-based tests, are used to validate rules that must always hold true, regardless of the input. We use the [Hypothesis](https://hypothesis.readthedocs.io/) library to automatically generate a wide range of inputs and search for counterexamples that break our invariants.

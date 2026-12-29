@@ -6,8 +6,8 @@ We release patches for security vulnerabilities for the following versions:
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 1.x     | :white_check_mark: |
-| < 1.0   | :x:                |
+| 0.1.x   | :white_check_mark: |
+| < 0.1   | :x:                |
 
 ## Reporting a Vulnerability
 
@@ -20,7 +20,6 @@ If you discover a security vulnerability within Importobot, please follow these 
    - Steps to reproduce the issue
    - Potential impact of the vulnerability
    - Any possible mitigations you've identified
-4. Encrypt your message with our PGP key if possible (key details below)
 
 ### Alternative Reporting Methods
 
@@ -29,16 +28,6 @@ For critical vulnerabilities or if email is not accessible, you may also:
 - Contact project maintainers directly through coordinated disclosure platforms
 
 All reports will be acknowledged and validated within 48 hours.
-
-### PGP Key for Secure Communication
-
-For sensitive vulnerability reports, you can encrypt your message using our PGP key:
-
-```
------BEGIN PGP PUBLIC KEY BLOCK-----
-...
------END PGP PUBLIC KEY BLOCK-----
-```
 
 ### Response Expectations
 
@@ -59,8 +48,9 @@ services. When integrating Importobot with databases or directory services,
 continue to use parameterized queries and schema validation in those systems.
 
 - **DoS protection:** Set `IMPORTOBOT_SECURITY_RATE_LIMIT` to throttle gateway
-  operations. There is no limit by default. Throttling uses a token
-  bucket (`IMPORTOBOT_SECURITY_RATE_LIMIT` / `IMPORTOBOT_SECURITY_RATE_INTERVAL_SECONDS`)
+  operations. A `SecurityGateway` that you create allows 120 calls per 60
+  seconds by default; `DataIngestionService` has no limit unless the variable is
+  set. Throttling uses a sliding window (`IMPORTOBOT_SECURITY_RATE_LIMIT` / `IMPORTOBOT_SECURITY_RATE_INTERVAL_SECONDS`)
   so bursts of malicious requests surface as rate-limit errors instead of
   exhausting CPU.
 
@@ -69,9 +59,8 @@ continue to use parameterized queries and schema validation in those systems.
   ```bash
   export IMPORTOBOT_SECURITY_RATE_LIMIT=40                # max 40 guarded ops
   export IMPORTOBOT_SECURITY_RATE_INTERVAL_SECONDS=60     # per 60-second window
-  export IMPORTOBOT_SECURITY_RATE_MAX_QUEUE=20            # queued requests before drop
-  export IMPORTOBOT_SECURITY_RATE_BACKOFF_BASE=2          # exponential backoff base
-  export IMPORTOBOT_SECURITY_RATE_BACKOFF_MAX=8           # cap in seconds
+  export IMPORTOBOT_SECURITY_RATE_BACKOFF_BASE=2          # each refusal doubles the wait
+  export IMPORTOBOT_SECURITY_RATE_BACKOFF_MAX=8           # up to 8 times the window
   ```
 
   For on-prem deployments, settings can also be persisted in `.env`:
@@ -80,7 +69,6 @@ continue to use parameterized queries and schema validation in those systems.
   # security.env
   IMPORTOBOT_SECURITY_RATE_LIMIT=25
   IMPORTOBOT_SECURITY_RATE_INTERVAL_SECONDS=30
-  IMPORTOBOT_SECURITY_RATE_MAX_QUEUE=10
   IMPORTOBOT_SECURITY_RATE_BACKOFF_BASE=2
   IMPORTOBOT_SECURITY_RATE_BACKOFF_MAX=6
   ```
@@ -96,8 +84,7 @@ October&nbsp;2025, Importobot applies the following defenses:
 - **Schema parser safeguards:** Only UTF-8 text files with approved extensions
   (`.md`, `.txt`, `.rst`, `.json`, `.yaml`) are parsed. Symbolic links, binary
   samples, or files above 1&nbsp;MiB are rejected before reading. Each schema
-  payload is sanitized to strip control characters, capped at 2&nbsp;MiB of
-  content, and limited to 256 sections to contain DoS-style payloads.
+  payload is sanitized to strip control characters and limited to 256 sections to contain DoS-style payloads.
 - **Template validation:** Template sources are scanned for inline Python
   (`${{ ... }}`), `Evaluate` keywords, and placeholders that begin with `__`.
   Any offending file is skipped. Templates must reside in regular files (no
@@ -131,7 +118,7 @@ and validation strictness:
 | --- | --- | --- |
 | `strict` | Production, regulated workloads, shared environments | Blocks network/`/proc` probes, container escapes, user enumeration; widest sensitive path list; enables verbose audit logging |
 | `standard` *(default)* | CI pipelines, team development, staging | Balanced command/path blocking (rm -rf, sudo, shadow file access) without extra enterprise-only checks |
-| `permissive` | Local experiments, trusted sandboxes, demos | Eases curl/wget pipe bans and `/dev/null` redirection while keeping core filesystem guards |
+| `permissive` | Local experiments, trusted sandboxes, demos | Allows `/dev/null` redirection while keeping core filesystem guards |
 
 Pick the lowest level that satisfies policy and bump to `strict` anywhere
 untrusted input can reach the gateway. Mix levels per process by instantiating

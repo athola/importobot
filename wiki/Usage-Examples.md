@@ -32,29 +32,6 @@ converter.convert_file("input.json", "output.robot")
 converter.convert_directory("inputs", "outputs")
 ```
 
-## Schema Mapping
-
-If your test exports use custom field names, you can provide a schema file to map them to the standard names that Importobot expects. For a detailed explanation, see the [User Guide on Schema Mapping](User-Guide.md#mapping-custom-field-names).
-
-### Example Schema File (`docs/field_guide.md`)
-
-```markdown
-# Field Guide
-
-- **Title**: Maps to `name`
-- **Description**: Maps to `description`
-- **Steps**: Maps to `steps`
-```
-
-### CLI Usage
-
-```bash
-uv run importobot \
-  --input-schema docs/field_guide.md \
-  custom_export.json \
-  converted.robot
-```
-
 ## API Integration
 
 Importobot can fetch test data directly from test management systems. For more details on configuring API integration, refer to the [User Guide on Fetching Data from an API](User-Guide.md#fetching-data-from-an-api).

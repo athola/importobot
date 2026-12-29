@@ -53,7 +53,7 @@ Version 0.1.3 introduced an application context pattern to replace global variab
 - **Application Context Pattern**: Global variables were replaced with a thread-local context, improving test isolation and overall stability.
 - **Unified Caching System**: A new `importobot.caching` module was introduced, providing a unified LRU cache for various internal operations.
 - **Robot Template System**: The `--robot-template` flag was added, allowing Importobot to learn patterns from existing Robot Framework files for consistent output.
-- **Schema-Aware Parsing**: The `--input-schema` flag was introduced, enabling the extraction of field definitions from Markdown files to guide parsing.
+- **Schema-Aware Parsing**: The `--input-schema` flag was introduced, to read field definitions from Markdown files. The definitions do not change the conversion yet.
 
 ## 0.1.1 to 0.1.2
 
@@ -62,7 +62,6 @@ Version 0.1.2 removed the legacy `WeightedEvidenceBayesianScorer`. Users who dir
 This version also introduced improved rate limiting with exponential backoff. The following environment variables can be used to tune its behavior:
 
 ```bash
-export IMPORTOBOT_SECURITY_RATE_MAX_QUEUE=256
 export IMPORTOBOT_SECURITY_RATE_BACKOFF_BASE=2.0
 export IMPORTOBOT_SECURITY_RATE_BACKOFF_MAX=8.0
 ```

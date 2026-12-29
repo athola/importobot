@@ -4,7 +4,7 @@ This wiki contains all documentation for Importobot.
 
 Importobot converts Zephyr, Xray, and TestLink exports into Robot Framework test suites. It was built to automate a manual conversion process that took hours for a single export.
 
-Importobot aims to generate Robot files that require no manual edits after conversion. If a step cannot be converted reliably, it is flagged with a comment to prevent silent errors in the final test suite.
+Importobot aims to generate Robot files that require no manual edits after conversion. If a step cannot be converted reliably, it becomes a failing step that quotes the original text, so that it is not mistaken for a passing test.
 
 If you are new to the project, see the [Getting Started](Getting-Started.md) guide.
 
