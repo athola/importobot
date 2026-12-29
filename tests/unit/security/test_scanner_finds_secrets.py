@@ -162,3 +162,29 @@ def test_your_inside_a_value_is_still_a_placeholder() -> None:
     """``your-password`` is what documentation puts where a value belongs."""
     (match,) = CredentialPatternRegistry().search_text("password: your-password", 0.0)
     assert match["confidence"] == 0.3
+
+
+@pytest.mark.parametrize(
+    ("token", "description"),
+    [
+        *(
+            (f"gh{kind}_" + "a1B2" * 9, "GitHub access token")
+            for kind in ("p", "o", "u", "s", "r")
+        ),
+        ("ghs_123456_" + "a1B2" * 9 + ".x-y_z", "GitHub access token"),
+        ("github_" + "pat_" + "a1B2c3" * 13 + "_abc", "GitHub access token"),
+        ("glpat-" + "a1B2_" * 4, "GitLab personal access token"),
+        ("xoxb-" + "123456789012-abcDEF", "Slack token"),
+    ],
+)
+def test_tokens_are_found_without_a_name(token: str, description: str) -> None:
+    """The prefix is enough, whatever the variable is called."""
+    (match,) = CredentialPatternRegistry().search_text(f"Run    login {token} now")
+    assert (match["pattern"], match["match_text"]) == (description, token)
+    assert (match["credential_type"], match["severity"]) == ("token", "critical")
+
+
+@pytest.mark.parametrize("text", ["ghp_short", "xghp_" + "a1B2" * 9, "glpat-x", "xoxo"])
+def test_text_that_only_resembles_a_token(text: str) -> None:
+    """Short text and prefixes inside a word are not tokens."""
+    assert CredentialPatternRegistry().search_text(text, 0.0) == []

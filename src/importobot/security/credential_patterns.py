@@ -1,4 +1,4 @@
-"""Credential pattern registry for 2025 security standards.
+"""Credential pattern registry, last reviewed for 2026 token formats.
 
 Defines regex-based detectors for API keys, tokens, passwords, certificates,
 and other sensitive values while aiming to minimize false positives.
@@ -113,7 +113,7 @@ class CredentialPattern:
 
 
 class CredentialPatternRegistry:
-    """Registry of credential detection patterns with 2025 security standards.
+    """Registry of credential detection patterns, last reviewed in 2026.
 
     This registry contains patterns for detecting various types of credentials
     across multiple platforms and services. The patterns are designed to:
@@ -286,6 +286,42 @@ class CredentialPatternRegistry:
                         "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
                     ],
                     severity="high",
+                ),
+            ],
+            CredentialType.TOKEN: [
+                CredentialPattern(
+                    credential_type=CredentialType.TOKEN,
+                    # Installation tokens (ghs_) can also contain dots and dashes.
+                    regex_pattern=re.compile(
+                        r"\b(?:gh[pour]_[A-Za-z0-9]{36,}|ghs_[A-Za-z0-9_.-]{36,}"
+                        r"|github_pat_[A-Za-z0-9_]{82,})"
+                    ),
+                    confidence=0.95,
+                    context_keywords=["github", "gh_token"],
+                    description="GitHub access token",
+                    remediation="Revoke the token and use a CI secret instead",
+                    examples=["ghp_<36 letters and digits>"],
+                    severity="critical",
+                ),
+                CredentialPattern(
+                    credential_type=CredentialType.TOKEN,
+                    regex_pattern=re.compile(r"\bglpat-[A-Za-z0-9_.-]{20,}"),
+                    confidence=0.95,
+                    context_keywords=["gitlab"],
+                    description="GitLab personal access token",
+                    remediation="Revoke the token and use a CI variable instead",
+                    examples=["glpat-<20 letters and digits>"],
+                    severity="critical",
+                ),
+                CredentialPattern(
+                    credential_type=CredentialType.TOKEN,
+                    regex_pattern=re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}"),
+                    confidence=0.95,
+                    context_keywords=["slack"],
+                    description="Slack token",
+                    remediation="Revoke the token and use a secret store instead",
+                    examples=["xoxb-<numbers>-<secret>"],
+                    severity="critical",
                 ),
             ],
             CredentialType.PRIVATE_KEY: [
