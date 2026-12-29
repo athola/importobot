@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import re
 
+import pytest
+
 from importobot.security import patterns
 from importobot.security.patterns import (
     DEFAULT_DANGEROUS_CHARS,
@@ -43,21 +45,10 @@ class TestModuleConstants:
         for p in STRICT_DANGEROUS_PATTERN_ADDITIONS:
             assert p not in DEFAULT_DANGEROUS_PATTERNS
 
-    def test_permissive_removals_either_in_defaults_or_strict_additions(
-        self,
-    ) -> None:
-        # Each item in PERMISSIVE_PATTERN_REMOVALS only takes effect if it
-        # appears somewhere in the user's eventual pattern set. Today,
-        # some entries (curl\\s+, wget\\s+) only live in STRICT additions
-        # — so removing them at PERMISSIVE level is a silent no-op since
-        # PERMISSIVE never includes STRICT additions. The contract this
-        # test actually wants to encode is: every removal target should
-        # at minimum appear in some legitimate source list, so the
-        # configuration intent is visible.
-        all_sources = set(DEFAULT_DANGEROUS_PATTERNS) | set(
-            STRICT_DANGEROUS_PATTERN_ADDITIONS
-        )
-        assert PERMISSIVE_PATTERN_REMOVALS.issubset(all_sources)
+    def test_every_permissive_removal_removes_something(self) -> None:
+        # The permissive level starts from the defaults. An entry that is not
+        # one of them promises a relaxation that never happens.
+        assert PERMISSIVE_PATTERN_REMOVALS.issubset(DEFAULT_DANGEROUS_PATTERNS)
 
     def test_strict_path_additions_disjoint_from_defaults(self) -> None:
         for p in STRICT_SENSITIVE_PATH_ADDITIONS:
@@ -86,6 +77,72 @@ class TestModuleConstants:
             assert len(entry) == 2
             # The first element must be a compilable regex.
             re.compile(entry[0])
+
+
+def _found(patterns: list[str], text: str) -> list[str]:
+    """Return the patterns that match, in the way the checks apply them."""
+    return [p for p in patterns if re.search(p, text, re.IGNORECASE)]
+
+
+class TestSwitchingUser:
+    """``su`` is reported as a command and not as part of a word."""
+
+    @pytest.mark.parametrize(
+        "command",
+        [
+            "su",
+            "su - user",
+            "su root -c id",
+            "/bin/su -",
+            "ls; su - user",
+            "ls && su user",
+            "ls\nsu",
+            "(su -)",
+            "ssh host 'su - user'",
+        ],
+    )
+    def test_command_is_found(self, command: str) -> None:
+        assert len(_found(DEFAULT_DANGEROUS_PATTERNS, command)) == 1
+
+    @pytest.mark.parametrize(
+        "command",
+        [
+            "sum a b",
+            "summary",
+            "cat summary.txt",
+            "cksum su",
+            "ls /su/x",
+            "ls su-files",
+            "issue; subst",
+            "su-exec",
+        ],
+    )
+    def test_other_words_are_not(self, command: str) -> None:
+        assert _found(DEFAULT_DANGEROUS_PATTERNS, command) == []
+
+
+class TestSshDirectory:
+    """Every file in ``.ssh`` is sensitive, not only ``id_rsa``."""
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "~/.ssh/id_ed25519",
+            "~/.ssh/config",
+            "~/.ssh/",
+            "/home/me/.ssh",
+            "/home/me/.ssh/id_rsa",
+            "/srv/git/.ssh/authorized_keys",
+            ".ssh/id_rsa",
+            "C:\\Users\\me\\.ssh\\id_rsa",
+        ],
+    )
+    def test_path_is_found_once(self, path: str) -> None:
+        assert len(_found(DEFAULT_SENSITIVE_PATHS, path)) == 1
+
+    @pytest.mark.parametrize("path", ["docs/ssh/x", "notes.ssh", "a/.sshrc"])
+    def test_other_paths_are_not(self, path: str) -> None:
+        assert _found(DEFAULT_SENSITIVE_PATHS, path) == []
 
 
 class TestGetDangerousPatterns:

@@ -69,8 +69,8 @@ class SecurityValidator:
               compliance requirements
 
         standard: Balanced security for general development and testing.
-            - Default dangerous patterns: rm -rf, sudo, chmod 777, command substitution,
-              eval/exec, fork bombs, system file access, disk
+            - Default dangerous patterns: rm -rf, sudo, su, chmod 777, command
+              substitution, eval/exec, fork bombs, system file access, disk
               operations
             - Default sensitive paths: system files, SSH keys, AWS credentials, root
               access, Windows system
@@ -79,8 +79,8 @@ class SecurityValidator:
               testing
 
         permissive: Relaxed security for trusted development environments.
-            - Reduced dangerous patterns: removes curl, wget, and /dev/null
-              redirection
+            - Reduced dangerous patterns: allows redirection to /dev/null.
+              Piping curl or wget into a shell is still reported
             - Standard sensitive paths: maintains basic system protection
             - Recommended for: Local development, trusted environments, educational
               purposes

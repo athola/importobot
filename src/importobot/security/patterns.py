@@ -40,6 +40,8 @@ DEFAULT_DANGEROUS_PATTERNS: list[str] = [
     r";\s*rm",  # Sequential rm command
     # Privilege escalation
     r"sudo\s+",  # Sudo command
+    # su where a command starts, so not "sum" or "cat su"
+    r"(?:^|[;&|(\n`'\"])[ \t]*(?:/[\w./-]*/)?su(?=[\s;&|)`'\"]|$)",
     r"chmod\s+777",  # World-writable permissions
     # Shell piping dangers
     r">\s*/dev/null",  # Output redirection (can hide errors)
@@ -85,8 +87,7 @@ DEFAULT_SENSITIVE_PATHS: list[str] = [
     r"/etc/shadow",  # Password hashes
     r"/root/",  # Root home directory
     # SSH credentials
-    r"/home/[^/]+/\.ssh",  # User SSH directories
-    r"\.ssh/id_rsa",  # SSH private key
+    r"(?<!\w)\.ssh(?!\w)",  # Any user's SSH directory and the files in it
     # Cloud credentials
     r"\.aws/credentials",  # AWS credentials file
     # Windows system paths
@@ -143,12 +144,11 @@ STRICT_SENSITIVE_PATH_ADDITIONS: list[str] = [
 # PERMISSIVE MODE REMOVALS
 # =============================================================================
 # Patterns removed from defaults when security_level=PERMISSIVE.
-# These are commonly used in legitimate development workflows.
+# These are commonly used in legitimate development workflows. Plain curl and
+# wget are not listed, because only the strict level reports them.
 # =============================================================================
 
 PERMISSIVE_PATTERN_REMOVALS: set[str] = {
-    r"curl\s+",  # Often needed for API testing
-    r"wget\s+",  # Often needed for downloads
     r">\s*/dev/null",  # Common in scripts
     # Uncomment to allow more in permissive mode:
     # r"sudo\s+",          # If sudo is routinely needed
