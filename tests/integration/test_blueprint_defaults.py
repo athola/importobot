@@ -166,3 +166,21 @@ def test_a_command_label_is_not_a_connection(template_folder: Path) -> None:
 
     assert "Switch Connection    Remote" in suite
     assert "Execute Command    uptime" in suite
+
+
+def test_template_warning_names_the_test_and_not_its_steps(
+    template_folder: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Imported step text can hold a password, so it stays out of the log."""
+    case = {
+        "name": "Restore the backup",
+        "steps": [
+            {"step": "Run it", "testData": "command: mysql --password=hunter2 db"},
+            {"step": "Open page", "testData": "URL: https://bob:hunter2@example.com"},
+        ],
+    }
+    configure_template_sources([str(template_folder)])
+    JsonToRobotConverter().convert_json_data(case)
+
+    assert "templates were not applied to Restore the backup" in caplog.text
+    assert "hunter2" not in caplog.text

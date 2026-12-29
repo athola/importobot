@@ -76,7 +76,7 @@ def _build_command_suite(
         logger.warning(
             "The templates were not applied to %s: they only cover shell commands, "
             "and it has other steps. It was converted without them.",
-            commands[0],
+            format_test_name(test_cases[0]),
         )
         return None
 
