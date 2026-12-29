@@ -7,9 +7,15 @@ Tests cover:
 
 from __future__ import annotations
 
+from unittest.mock import Mock
+
 import pytest
 
-from importobot.security.checkers import sanitize_command_parameters
+from importobot.security.checkers import (
+    check_hardcoded_credentials,
+    sanitize_command_parameters,
+    validate_file_operations,
+)
 from importobot.security.patterns import (
     DEFAULT_DANGEROUS_CHARS,
     SecurityPatterns,
@@ -114,6 +120,38 @@ class TestSecurityPatternsGetDangerousChars:
             assert char in chars
         for char in additional:
             assert char in chars
+
+
+def test_password_is_redacted_when_encryption_fails() -> None:
+    """This check redacts by itself and does not leave it to a later one."""
+    manager = Mock()
+    manager.encrypt_credential.side_effect = RuntimeError("no cipher")
+    parameters = {"password": "Hunter2x", "host": "db1"}
+
+    warnings = check_hardcoded_credentials(parameters, manager, Mock())
+
+    assert parameters == {
+        "password": "[REDACTED - ENCRYPTION UNAVAILABLE]",
+        "host": "db1",
+    }
+    assert warnings[-1] == (
+        "ERROR: Password could not be encrypted; value redacted (no cipher)"
+    )
+
+
+@pytest.mark.parametrize(
+    ("operation", "expected"),
+    [
+        *((name, True) for name in ("delete", "remove", "truncate", "drop")),
+        ("DELETE", True),
+        *((name, False) for name in ("read", "write", "access", "undelete", "")),
+    ],
+)
+def test_destructive_operations_get_a_warning(operation: str, expected: bool) -> None:
+    """Any text is accepted, and the four destructive names are reported."""
+    warnings = validate_file_operations("notes.txt", operation, [], Mock())
+    warning = f"Destructive operation '{operation}' - ensure proper safeguards"
+    assert warnings == ([warning] if expected else [])
 
 
 if __name__ == "__main__":

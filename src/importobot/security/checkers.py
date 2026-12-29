@@ -17,12 +17,14 @@ from importobot.security.credential_patterns import (
     CredentialPatternRegistry,
 )
 from importobot.security.patterns import SecurityPatterns
+from importobot.security.types import DestructiveOperation
 from importobot.utils.command_security import escape_shell_characters
 from importobot.utils.logging import get_logger
 
 logger = get_logger()
 
 _PRODUCTION_WORDS = re.compile(r"(?<![a-z0-9])(production|prod|live)(?![a-z])")
+_DESTRUCTIVE_OPERATIONS = {operation.value for operation in DestructiveOperation}
 _SHARED_DIRECTORIES = re.compile(r"/(?:(?:var/)?tmp|dev/shm)(?:/|$)")
 
 
@@ -95,10 +97,8 @@ def check_hardcoded_credentials(
                     SecuritySeverity.INFO,
                 )
             except Exception as exc:
-                # PR #90 review C11: never leave the plaintext password
-                # in ``parameters`` when encryption fails - downstream
-                # code would otherwise write it straight to the Robot
-                # output file. Redact and surface a loud warning.
+                # Never leave the plaintext password in ``parameters``:
+                # later code would write it straight to the Robot file.
                 parameters["password"] = "[REDACTED - ENCRYPTION UNAVAILABLE]"
                 warnings.append(
                     f"ERROR: Password could not be encrypted; value redacted ({exc})"
@@ -236,8 +236,8 @@ def _encrypt_parameter(
         warnings.append(warning_message)
         return True
     except Exception as exc:
-        # PR #90 review C11: redact and surface a high-severity warning
-        # rather than leaving the plaintext value in ``parameters``.
+        # Never leave the plaintext in ``parameters``: later code would
+        # write it straight to the Robot file.
         parameters[key] = "[REDACTED - ENCRYPTION UNAVAILABLE]"
         logger.error("Failed to encrypt credential parameter %s: %s", key, exc)
         warnings.append(
@@ -541,7 +541,7 @@ def validate_file_operations(
             )
 
     # Warn about destructive operations
-    if operation.lower() in ["delete", "remove", "truncate", "drop"]:
+    if operation.lower() in _DESTRUCTIVE_OPERATIONS:
         warning_msg = f"Destructive operation '{operation}' - ensure proper safeguards"
         warnings.append(warning_msg)
 

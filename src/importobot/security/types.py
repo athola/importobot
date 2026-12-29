@@ -3,6 +3,7 @@
 This module provides foundational types for secure memory operations:
 - StringEncoding: Supported text encodings for SecureString
 - UnicodeNormalization: Unicode normalization forms
+- DestructiveOperation: File operations that lose data
 - SecurityError: Exception for security operation failures
 """
 
@@ -11,6 +12,15 @@ from __future__ import annotations
 from enum import Enum
 
 from importobot.exceptions import SecurityError
+
+
+class DestructiveOperation(Enum):
+    """File operations that lose data."""
+
+    DELETE = "delete"
+    REMOVE = "remove"
+    TRUNCATE = "truncate"
+    DROP = "drop"
 
 
 class StringEncoding(Enum):
@@ -41,6 +51,7 @@ class UnicodeNormalization(Enum):
 
 
 __all__ = [
+    "DestructiveOperation",
     "SecurityError",
     "StringEncoding",
     "UnicodeNormalization",
