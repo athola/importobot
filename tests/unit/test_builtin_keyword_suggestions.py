@@ -175,10 +175,12 @@ class TestBuiltInKeywordSuggestions:
 
         suggestions = self.suggestion_engine.get_suggestions(test_data)
 
-        # Should provide suggestions for multiple issues
-        assert isinstance(suggestions, list)
-        # Each step might generate suggestions
-        assert len(suggestions) >= 0  # May or may not have suggestions currently
+        text = "\n".join(suggestions)
+        assert "step 2: Conversion operation mixed with verification" in text
+        assert "step 3: Length operation could map to 'Get Length'" in text
+        # The test has steps, and a list of numbers is not a parameter
+        assert "Add test steps" not in text
+        assert "parameter" not in text
 
     def test_well_structured_test_minimal_suggestions(self) -> None:
         """Test that well-structured tests generate minimal suggestions."""

@@ -10,7 +10,7 @@ class SSHAuthenticationTestGenerator:
     def generate_login_test(self) -> dict[str, Any]:
         """Generate test for Login keyword."""
         usernames = ["admin", "deploy", "testuser", "developer"]
-        passwords = ["secure123", "password", "admin", "test123"]
+        passwords = ["secure123", "deploy123", "test123"]
 
         username = random.choice(usernames)
         password = random.choice(passwords)

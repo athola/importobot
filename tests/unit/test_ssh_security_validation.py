@@ -382,10 +382,18 @@ class TestSSHSecurityValidation:
             if "log" in w.lower()
             and any(word in w.lower() for word in ["secure", "permission", "location"])
         ]
-        # Validate that warnings were generated (if applicable)
-        _ = log_warnings  # Mark as intentionally unused
-        # Note: This might not trigger warnings depending on current implementation
-        # But the test establishes the expectation
+        assert len(log_warnings) == 1
+
+    @pytest.mark.parametrize("path", ["/var/log/ssh.log", "logs/tmp/ssh.log"])
+    def test_ssh_log_in_a_private_place_is_fine(
+        self, security_validator: SecurityValidator, path: str
+    ) -> None:
+        """Only directories that every user can write to give a warning."""
+        step = {"step": "Enable SSH logging", "test_data": f"logfile: {path}"}
+
+        result = security_validator.validate_test_security({"steps": [step]})
+
+        assert result["warnings"] == []
 
     def test_ssh_connection_validation_comprehensive(
         self, security_validator: SecurityValidator

@@ -73,6 +73,7 @@ def _extract_ssh_parameters(test_data: Any) -> dict[str, Any]:
         "source_path": r"source:\s*([^,\n]+)",
         "destination_path": r"destination:\s*([^,\n]+)",
         "parameter": r"parameter:\s*([^,\n]+)",
+        "logfile": r"logfile:\s*([^,\n]+)",
     }
 
     for param_name, pattern in parameter_patterns.items():

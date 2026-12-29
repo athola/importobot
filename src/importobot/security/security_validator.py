@@ -18,6 +18,7 @@ from importobot.security.checkers import (
     check_dangerous_commands,
     check_hardcoded_credentials,
     check_injection_patterns,
+    check_log_location,
     check_production_indicators,
     check_sensitive_paths,
     sanitize_command_parameters,
@@ -333,6 +334,8 @@ class SecurityValidator:
                 parameters, self._audit_logger, self.injection_patterns
             )
         )
+
+        warnings.extend(check_log_location(parameters, self._audit_logger))
 
         # Check for production indicators
         warnings.extend(check_production_indicators(parameters, self._audit_logger))

@@ -200,7 +200,8 @@ class ParameterAnalyzer:
                     if clean_param and len(clean_param) > 1:
                         if pattern_type == "robot":
                             detected_params.add(clean_param)
-                        else:
+                        elif re.search(r"[^\W\d_]", clean_param):
+                            # A name has letters; "[1, 2, 3]" is a value
                             incomplete_params.add(clean_param)
 
         return detected_params, incomplete_params

@@ -24,6 +24,7 @@ from importobot.utils.string_cache import data_to_lower_cached
 logger = get_logger()
 
 _PRODUCTION_WORDS = re.compile(r"(?<![a-z0-9])(production|prod|live)(?![a-z])")
+_SHARED_DIRECTORIES = re.compile(r"/(?:(?:var/)?tmp|dev/shm)(?:/|$)")
 
 
 def check_hardcoded_credentials(
@@ -412,6 +413,32 @@ def check_sensitive_paths(
                     )
 
     return warnings
+
+
+def check_log_location(
+    parameters: dict[str, Any], audit_logger: SecurityAuditLogger
+) -> list[str]:
+    """Warn when an SSH log goes to a directory that every user can write to.
+
+    Args:
+        parameters: Dictionary of parameters to check
+        audit_logger: Logger for audit events
+
+    Returns:
+        List of security warnings
+    """
+    if not _SHARED_DIRECTORIES.match(str(parameters.get("logfile", ""))):
+        return []
+
+    audit_logger.log_security_event(
+        "SHARED_LOG_LOCATION",
+        {
+            "risk_level": "LOW",
+            "recommendation": "Write SSH logs to a directory with limited access",
+        },
+        SecuritySeverity.WARNING,
+    )
+    return ["WARNING: SSH log location is writable by every user - limit its access"]
 
 
 def check_production_indicators(

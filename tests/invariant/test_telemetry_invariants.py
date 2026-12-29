@@ -41,7 +41,7 @@ class TestEnvironmentParsingInvariants:
         try:
             os.environ["TEST_VAR_HYPOTHESIS"] = value
             result = flag_from_env("TEST_VAR_HYPOTHESIS")
-            assert isinstance(result, bool)
+            assert result is (value.strip().lower() in {"1", "true", "yes", "on"})
         finally:
             if old_value is None:
                 os.environ.pop("TEST_VAR_HYPOTHESIS", None)
@@ -476,8 +476,8 @@ class TestMetricConsistencyInvariants:
 class TestExporterInvariants:
     """Invariants for exporter behavior."""
 
-    def test_exporter_called_with_immutable_semantics(self) -> None:
-        """Exporters should not be able to mutate shared state."""
+    def test_exporters_cannot_change_what_others_receive(self) -> None:
+        """Each exporter gets its own copy of the event."""
         client = TelemetryClient(min_emit_interval=0.0, min_sample_delta=0)
         client.clear_exporters()
 
@@ -496,9 +496,7 @@ class TestExporterInvariants:
 
         client.record_cache_metrics("cache", hits=10, misses=5)
 
-        # Both exporters should see the mutated value
-        # (current implementation shares mutable dict)
-        # If isolation is desired, implementation should copy payload
+        assert [payload["hits"] for _, payload in payloads_received] == [999, 10]
 
     def test_exporter_exceptions_isolated(self) -> None:
         """Exceptions in one exporter must not affect others."""

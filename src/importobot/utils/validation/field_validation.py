@@ -10,6 +10,7 @@ from importobot.core.field_definitions import (
     TEST_DESCRIPTION_FIELDS,
     TEST_NAME_FIELDS,
     TEST_SCRIPT_FIELDS,
+    TEST_STEP_FIELDS,
     has_field,
 )
 from importobot.utils.logging import get_logger
@@ -123,11 +124,11 @@ class FieldValidator:
     @staticmethod
     def _get_steps(test_case: dict[str, Any]) -> list[dict[str, Any]]:
         """Return a normalized list of steps for a test case."""
-        script_field, script_data = TEST_SCRIPT_FIELDS.find_first(test_case)
-        if not script_field or not isinstance(script_data, dict):
-            return []
-
-        steps = script_data.get(STEPS_FIELD_NAME, [])
+        _, script_data = TEST_SCRIPT_FIELDS.find_first(test_case)
+        if isinstance(script_data, dict):
+            steps = script_data.get(STEPS_FIELD_NAME)
+        else:
+            _, steps = TEST_STEP_FIELDS.find_first(test_case)
         if not isinstance(steps, list):
             return []
 

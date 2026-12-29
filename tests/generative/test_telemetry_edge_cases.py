@@ -514,6 +514,6 @@ class TestRegressionCases:
 
         client.record_cache_metrics("cache", hits=10, misses=5)
 
-        # Both should see the modification (shared dict)
-        # This documents current behavior - isolation would require copying
-        assert all(p[1].get("modified") for p in payloads_received)
+        received = dict(payloads_received)
+        assert received["mutating"]["modified"] is True
+        assert "modified" not in received["observing"]

@@ -110,7 +110,7 @@ class TelemetryClient:
     ) -> None:
         """Invoke a single exporter while isolating failure handling."""
         try:
-            exporter(event_name, payload)
+            exporter(event_name, dict(payload))
         except Exception:  # pragma: no cover - telemetry failures shouldn't crash
             logger.exception("Telemetry exporter %s failed", exporter)
 
