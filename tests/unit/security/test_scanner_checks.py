@@ -14,7 +14,6 @@ import pytest
 from importobot.security import scanner_checks
 from importobot.security.credential_patterns import CredentialPatternRegistry
 from importobot.security.scanner_checks import (
-    _get_variable_severity,
     _is_false_positive,
     _is_placeholder_context,
     _is_suspicious_variable,
@@ -311,11 +310,6 @@ class TestHelperPredicates:
         assert _is_suspicious_variable("user_password", set()) is True
         assert _is_suspicious_variable("api_token_v2", set()) is True
         assert _is_suspicious_variable("foo", set()) is False
-
-    def test_variable_severity_for_critical_token(self) -> None:
-        # Variables in the CRITICAL set return "critical"; others "high"
-        # or "medium" based on the lookup tables in scanner_patterns.
-        assert _get_variable_severity("foo_unmapped") == "medium"
 
 
 class TestModulePrivacy:

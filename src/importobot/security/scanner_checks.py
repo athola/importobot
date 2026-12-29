@@ -7,9 +7,11 @@ hardcoded patterns, and Robot Framework-specific security issues.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from importobot.security.credential_patterns import reads_as_words
+from importobot.security.scanner_patterns import ScannerPatterns
 from importobot.security.scanner_types import SecurityIssue
 
 if TYPE_CHECKING:
@@ -84,6 +86,7 @@ def scan_for_suspicious_variables(
     suspicious_variables: set[str],
     safe_keywords: set[str],
     placeholder_indicators: tuple[str, ...],
+    get_severity: Callable[[str], str] = ScannerPatterns.get_variable_severity,
 ) -> list[SecurityIssue]:
     """Scan for suspicious variable names.
 
@@ -94,6 +97,7 @@ def scan_for_suspicious_variables(
         suspicious_variables: Set of suspicious variable names
         safe_keywords: Set of keywords indicating safe content
         placeholder_indicators: Tuple of strings indicating placeholder content
+        get_severity: Gives the severity for a variable name
 
     Returns:
         List of SecurityIssue objects
@@ -125,7 +129,7 @@ def scan_for_suspicious_variables(
 
                     issue = SecurityIssue(
                         issue_type="suspicious_variable",
-                        severity=_get_variable_severity(var_name),
+                        severity=get_severity(var_name),
                         file_path=file_path,
                         line_number=line_num,
                         column_number=match.start(),
@@ -355,30 +359,6 @@ def _is_suspicious_variable(var_name: str, suspicious_variables: set[str]) -> bo
     return var_name in suspicious_variables or any(
         substring in var_name for substring in substrings
     )
-
-
-def _get_variable_severity(var_name: str) -> str:
-    """Get severity level for a suspicious variable.
-
-    Args:
-        var_name: Variable name to assess
-
-    Returns:
-        Severity level string ("low", "medium", "high", "critical")
-    """
-    # Import here to avoid circular dependency
-    from importobot.security.scanner_patterns import (  # noqa: PLC0415
-        CRITICAL_SEVERITY_VARIABLES,
-        HIGH_SEVERITY_VARIABLES,
-    )
-
-    var_name_lower = var_name.lower()
-    if var_name_lower in CRITICAL_SEVERITY_VARIABLES:
-        return "critical"
-    elif var_name_lower in HIGH_SEVERITY_VARIABLES:
-        return "high"
-    else:
-        return "medium"
 
 
 # Internal utility - not part of public API

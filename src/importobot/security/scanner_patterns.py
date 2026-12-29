@@ -211,7 +211,10 @@ SAFE_KEYWORDS: set[str] = {
 # =============================================================================
 # PLACEHOLDER CONTEXT INDICATORS
 # =============================================================================
-# Indicators that suggest content is placeholder/example data.
+# Indicators that suggest content is placeholder/example data. The credential
+# registry and the template scanner share them, for values and for the text
+# around a value. "your" is missing, because "# your prod password" describes a
+# real one. Inside a value it is covered by SAFE_KEYWORDS and by the registry.
 # =============================================================================
 
 PLACEHOLDER_INDICATORS: tuple[str, ...] = (
@@ -236,13 +239,7 @@ PLACEHOLDER_INDICATORS: tuple[str, ...] = (
     "placeholder",
     "replace_with",
     "your_",
-    "placeholder_key",
     "use_env_variable_for",
-    "# example",
-    "# test",
-    "# demo",
-    "example only",
-    "replace_with_actual",
 )
 
 # =============================================================================
@@ -281,7 +278,8 @@ class ScannerPatterns:
     You can either:
     1. Pass custom patterns to TemplateSecurityScanner constructor
     2. Modify the module-level constants before creating scanners
-    3. Subclass ScannerPatterns and override the class variables
+    3. Subclass ScannerPatterns, override the class variables, and pass the
+       class to TemplateSecurityScanner as ``patterns``
     """
 
     SUSPICIOUS_VARIABLES: ClassVar[set[str]] = SUSPICIOUS_VARIABLE_NAMES

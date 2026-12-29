@@ -66,7 +66,8 @@ class TemplateSecurityScanner:
     All pattern sets are configurable. You can either:
     1. Pass custom patterns to the constructor
     2. Modify the module-level constants in scanner_patterns.py
-    3. Subclass ScannerPatterns and override the class variables
+    3. Subclass ScannerPatterns, override the class variables, and pass the
+       class as ``patterns``
 
     Attributes:
         credential_registry: Registry for credential patterns.
@@ -84,6 +85,7 @@ class TemplateSecurityScanner:
         additional_hardcoded_patterns: list[dict[str, Any]] | None = None,
         additional_robot_patterns: list[dict[str, Any]] | None = None,
         additional_safe_keywords: set[str] | None = None,
+        patterns: type[ScannerPatterns] = ScannerPatterns,
     ):
         """Initialize the template security scanner.
 
@@ -101,6 +103,7 @@ class TemplateSecurityScanner:
                 Robot Framework patterns list.
             additional_safe_keywords: Extra keywords to add to the default
                 safe keywords set for false positive reduction.
+            patterns: Source of the default pattern sets.
 
         Example:
             # Use defaults:
@@ -126,19 +129,16 @@ class TemplateSecurityScanner:
         self.max_critical_issues = max_critical_issues
 
         # Load configurable patterns
-        self._suspicious_variables = ScannerPatterns.get_suspicious_variables(
+        self._suspicious_variables = patterns.get_suspicious_variables(
             additional_suspicious_variables
         )
-        self._hardcoded_patterns = ScannerPatterns.get_hardcoded_patterns(
+        self._hardcoded_patterns = patterns.get_hardcoded_patterns(
             additional_hardcoded_patterns
         )
-        self._robot_patterns = ScannerPatterns.get_robot_patterns(
-            additional_robot_patterns
-        )
-        self._safe_keywords = ScannerPatterns.get_safe_keywords(
-            additional_safe_keywords
-        )
-        self._placeholder_indicators = ScannerPatterns.PLACEHOLDER_INDICATORS
+        self._robot_patterns = patterns.get_robot_patterns(additional_robot_patterns)
+        self._safe_keywords = patterns.get_safe_keywords(additional_safe_keywords)
+        self._placeholder_indicators = patterns.PLACEHOLDER_INDICATORS
+        self._get_severity = patterns.get_variable_severity
 
     def scan_template_file(
         self, file_path: Path | str, min_confidence: float = 0.7
@@ -294,6 +294,7 @@ class TemplateSecurityScanner:
             self._suspicious_variables,
             self._safe_keywords,
             self._placeholder_indicators,
+            self._get_severity,
         )
         issues.extend(variable_issues)
 

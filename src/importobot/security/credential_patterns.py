@@ -18,10 +18,12 @@ from typing import Any, TypedDict
 
 from importobot import config as importobot_config
 from importobot.exceptions import SecurityError
+from importobot.security.scanner_patterns import PLACEHOLDER_INDICATORS
 from importobot.utils.logging import get_logger
 
 logger = get_logger()
 
+_YOUR_VALUE = re.compile(r"your[- ]", re.IGNORECASE)
 _WORDS = re.compile(r"[A-Za-z]?[a-z]+|[A-Z]+|[0-9]+")
 
 
@@ -540,7 +542,10 @@ class CredentialPatternRegistry:
                 # Placeholder values, and values marked as placeholders on
                 # the same line, are reported with low confidence.
                 if (
-                    self._looks_like_placeholder(match_text)
+                    (
+                        self._looks_like_placeholder(match_text)
+                        or _YOUR_VALUE.search(match_text)
+                    )
                     and any(map(reads_as_words, match_text.split()))
                 ) or self._looks_like_placeholder(context):
                     confidence = min(confidence, 0.3)
@@ -625,39 +630,10 @@ class CredentialPatternRegistry:
         }
 
     @staticmethod
-    def _looks_like_placeholder(match_text: str) -> bool:
-        """Return True when the matched text resembles placeholder content."""
-        text = match_text.lower()
-        placeholder_tokens = (
-            "example_",
-            "example-",
-            "example ",
-            "sample_",
-            "sample-",
-            "sample ",
-            "fake_",
-            "fake-",
-            "fake ",
-            "dummy_",
-            "dummy-",
-            "dummy ",
-            "test_",
-            "test-",
-            "test ",
-            "demo ",
-            "demo_",
-            "demo-",
-            "placeholder",
-            "your_",
-            "your-",
-            "your ",
-            "replace_with",
-            "replace_with_actual",
-            "placeholder_key",
-            "placeholder_key_value",
-            "use_env_variable_for",
-        )
-        return any(token in text for token in placeholder_tokens)
+    def _looks_like_placeholder(text: str) -> bool:
+        """Return True when the text resembles placeholder content."""
+        lowered = text.lower()
+        return any(token in lowered for token in PLACEHOLDER_INDICATORS)
 
     @staticmethod
     def _is_robot_framework_variable(match_text: str, preceding_text: str) -> bool:

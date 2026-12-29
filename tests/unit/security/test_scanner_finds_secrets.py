@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import time
 from pathlib import Path
+from typing import Any, ClassVar
 
 import pytest
 
 from importobot.security.credential_patterns import CredentialPatternRegistry
+from importobot.security.scanner_patterns import ScannerPatterns
 from importobot.security.scanner_types import TemplateSecurityReport
 from importobot.security.template_scanner import TemplateSecurityScanner
 
@@ -122,3 +124,41 @@ def test_scan_time_does_not_explode(tmp_path: Path, content: str) -> None:
     start = time.thread_time()
     _scan(tmp_path, content)
     assert time.thread_time() - start < 1.5
+
+
+def test_a_subclass_changes_what_the_scanner_uses() -> None:
+    """Every class variable of ScannerPatterns can be overridden."""
+
+    class StrictPatterns(ScannerPatterns):
+        CRITICAL_SEVERITY_VARS: ClassVar[set[str]] = {"my_token"}
+        ROBOT_PATTERNS: ClassVar[list[dict[str, Any]]] = []
+
+    text = "${MY_TOKEN}    abc\nLibrary    SeleniumLibrary\n"
+    severities = [
+        [(issue.rule_id, issue.severity) for issue in scanner._scan_content(text, "x")]
+        for scanner in (
+            TemplateSecurityScanner(),
+            TemplateSecurityScanner(patterns=StrictPatterns),
+        )
+    ]
+    assert severities == [
+        [
+            ("SUSPICIOUS_VAR_MY_TOKEN", "medium"),
+            ("ROBOT_INSECURE_LIBRARY_IMPORT", "low"),
+        ],
+        [("SUSPICIOUS_VAR_MY_TOKEN", "critical")],
+    ]
+
+
+@pytest.mark.parametrize("comment", ["your prod password", "your-prod login"])
+def test_your_in_a_comment_describes_a_real_value(comment: str) -> None:
+    """The registry and the scanner agree on what marks a placeholder."""
+    line = f"password: Xk9mQ27LpZ  # {comment}"
+    (match,) = CredentialPatternRegistry().search_text(line, 0.0)
+    assert match["confidence"] == 0.95
+
+
+def test_your_inside_a_value_is_still_a_placeholder() -> None:
+    """``your-password`` is what documentation puts where a value belongs."""
+    (match,) = CredentialPatternRegistry().search_text("password: your-password", 0.0)
+    assert match["confidence"] == 0.3
