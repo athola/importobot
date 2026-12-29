@@ -19,7 +19,6 @@ on:
       - "uv.lock"
       - "scripts/**"
       - "examples/**"
-      - ".secrets.baseline"
       - "Makefile"
       - ".github/workflows/**"
   pull_request:
@@ -34,7 +33,6 @@ on:
       - "uv.lock"
       - "scripts/**"
       - "examples/**"
-      - ".secrets.baseline"
       - "Makefile"
       - ".github/workflows/**"
 
@@ -73,9 +71,6 @@ jobs:
           # CVE-2026-137940 (pillow, only used for charts) has no fixed release.
           uvx --python 3.12 pip-audit --requirement locked-requirements.txt \
             --no-deps --disable-pip --ignore-vuln CVE-2026-137940
-
-      - name: Secret Scan
-        run: ./scripts/check-secrets.sh
 
       - name: SQL Injection Pattern Check
         run: |

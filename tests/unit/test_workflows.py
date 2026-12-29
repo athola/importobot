@@ -190,8 +190,23 @@ class TestGitHubWorkflows:
         assert "bandit -r src/ -ll\n" in scans
         assert "--requirement locked-requirements.txt" in scans
 
-        assert "./scripts/check-secrets.sh" in scans.splitlines()
-        assert "|| true" not in scans
+        secret_scan = _commands(workflows_dir / "secret-scan.yml", "secret-scan")
+        assert "./scripts/check-secrets.sh" in secret_scan.splitlines()
+        assert "|| true" not in scans + secret_scan
+
+    def test_secret_scan_runs_for_every_change(self, workflows_dir: Path) -> None:
+        """A secret can be in a document or in a file nobody thought of."""
+        workflow = yaml.safe_load(
+            (workflows_dir / "secret-scan.yml").read_text("utf-8")
+        )
+        # YAML 1.1 reads the key "on" as True.
+        assert workflow[True] == {
+            "push": {"branches": ["main"]},
+            "pull_request": {
+                "types": ["opened", "synchronize"],
+                "branches": ["main"],
+            },
+        }
 
     def test_commit_list_failure_is_not_ignored(self, workflows_dir: Path) -> None:
         """The shell drops the exit status of a command in a "for" list."""
