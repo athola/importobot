@@ -34,6 +34,10 @@ _REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
 ProgressCallback = Callable[..., None]
 
 
+def ignore_progress(**_info: Any) -> None:
+    """Report progress to nobody."""
+
+
 class _KeyBatch(NamedTuple):
     """Container for key batches in Zephyr two-stage fetches."""
 
@@ -55,7 +59,9 @@ def _default_user_agent() -> str:
 class APISource(Protocol):
     """Defines the protocol for platform-specific API clients."""
 
-    def fetch_all(self, progress_cb: ProgressCallback) -> Iterator[dict[str, Any]]:
+    def fetch_all(
+        self, progress_cb: ProgressCallback = ignore_progress
+    ) -> Iterator[dict[str, Any]]:
         """Retrieve paginated payloads while reporting progress."""
         ...
 
@@ -418,4 +424,5 @@ __all__ = [
     "ProgressCallback",
     "_KeyBatch",
     "_default_user_agent",
+    "ignore_progress",
 ]

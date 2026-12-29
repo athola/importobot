@@ -2,7 +2,9 @@
 
 ## Status
 
-Implemented – November 2025
+Partly implemented – November 2025
+
+> **Implementation status (December 2026):** The number of mocks went down, but the protocols, result objects and modules proposed below (`FileReader`, `CacheStorage`, `LoadResult`) were not added. Read those sections as the original proposal.
 
 ## Context
 

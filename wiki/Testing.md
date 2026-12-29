@@ -88,7 +88,7 @@ def test_json_to_robot_selenium_execution(tmp_path, mock_server):
 make test
 
 # Run all tests with a coverage report
-make test-coverage
+make coverage
 
 # Run linting and tests together
 make lint && make test
@@ -107,13 +107,13 @@ pytest tests/integration/ -v
 pytest tests/invariant/ -v
 
 # Run a specific test file
-pytest tests/unit/core/test_converter.py -v
+pytest tests/unit/test_json_converter.py -v
 
 # Run a single test class
-pytest tests/unit/core/test_converter.py::TestConverter -v
+pytest tests/unit/test_json_converter.py::TestJsonToRobotConverterPublicAPI -v
 
 # Run a single test method
-pytest tests/unit/core/test_converter.py::TestConverter::test_convert_file -v
+pytest tests/unit/test_json_converter.py::TestJsonToRobotConverterPublicAPI::test_convert_json_string_invalid_json -v
 
 # Run tests with a name matching a keyword
 pytest -k "security" -v

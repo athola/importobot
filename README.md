@@ -20,9 +20,9 @@ Convert Zephyr, TestRail, Xray, and TestLink test case exports into runnable Rob
 - **Source-readable output**: preserves test names, priorities, and comments so reviewers can trace generated steps back to the original case
 - **Multiple input formats**: Zephyr (JSON), TestRail, Xray, TestLink, plus direct API ingest via `--fetch-format`
 - **Encrypted credentials**: optional Fernet encryption for API tokens via `importobot[security]`, with OS keyring support
-- **Enterprise observability**: optional `importobot[enterprise]` ships SOC2/ISO27001 scoring, HSM adapters, and SIEM connectors (Splunk, Elastic, Sentinel)
+- **Enterprise observability**: optional `importobot[enterprise]` has building blocks for forwarding security events and scoring your own compliance rules. The Splunk, Elastic and key-store classes are stand-ins that log or keep data in memory
 - **Library or CLI**: drive conversions from Python via `JsonToRobotConverter`, or from the shell via the `importobot` command
-- **Fail-fast validation**: schema and security checks run before long conversions; bad input never silently produces broken Robot output
+- **Fail-fast validation**: unreadable or unrecognised input stops the run with an error that names the file
 
 ## Installation
 
@@ -38,7 +38,7 @@ Optional extras for security and enterprise features:
 
 ```sh
 pip install 'importobot[security]'    # Fernet encryption + keyring support
-pip install 'importobot[enterprise]'  # HSM, SIEM connectors, compliance scoring
+pip install 'importobot[enterprise]'  # Key rotation, SIEM interface, compliance scoring
 ```
 
 For local development, see the [Getting Started](https://github.com/athola/importobot/wiki/Getting-Started#project-setup) guide in the wiki.
@@ -55,8 +55,10 @@ importobot zephyr_export.json output.robot
 importobot --directory ./exports --output ./converted
 
 # Fetch from a TestRail instance and convert in one step
-importobot --fetch-format testrail --api-url https://example.testrail.io \
-  --tokens "$TESTRAIL_TOKEN" --project 12 --output ./converted
+importobot --fetch-format testrail \
+  --api-url "https://example.testrail.io/index.php?/api/v2/get_cases/12" \
+  --api-user "$TESTRAIL_USER" --tokens "$TESTRAIL_TOKEN" --project 12 \
+  --output converted.robot
 ```
 
 ### Python API
@@ -77,7 +79,7 @@ See the [User Guide](https://github.com/athola/importobot/wiki/User-Guide) for f
 
 ## Security
 
-Importobot's security features are opt-in via the `security` and `enterprise` extras. The CLI scans Robot templates automatically when `--robot-template` is passed and aborts on credential leaks.
+Importobot's security features are opt-in via the `security` and `enterprise` extras. Robot templates are not scanned for you: call `TemplateSecurityScanner`, as below, before passing them to `--robot-template`.
 
 ```sh
 pip install 'importobot[security]'
@@ -106,13 +108,16 @@ Common environment variables:
 | `IMPORTOBOT_ENCRYPTION_KEY` | Fernet key (32-byte base64) for credential encryption |
 | `IMPORTOBOT_KEYRING_SERVICE` / `IMPORTOBOT_KEYRING_USERNAME` | Load the encryption key from the OS keyring |
 | `IMPORTOBOT_MIN_TOKEN_LENGTH` | Token length floor (default 12, hard floor 8) |
-| `IMPORTOBOT_TOKEN_PLACEHOLDERS` | Comma-separated tokens to reject as placeholders |
-| `IMPORTOBOT_SKIP_TOKEN_VALIDATION` | Set to `1` for trusted benchmarks only |
+| `IMPORTOBOT_MAX_JSON_SIZE_MB` | Largest JSON input accepted, from a file or a string (default 10) |
+| `IMPORTOBOT_SECURITY_RATE_LIMIT` | Ingestion operations allowed per interval (default: no limit) |
+| `IMPORTOBOT_ALLOW_EXTERNAL_TEMPLATES` | Set to `1` to read templates from outside the working directory |
+| `IMPORTOBOT_DISABLE_BLUEPRINTS` | Set to `1` to ignore Robot templates |
+| `IMPORTOBOT_ENABLE_TELEMETRY` | Set to `1` to log cache statistics (off by default) |
 
 Deeper guides:
 
 - [Key Rotation](https://github.com/athola/importobot/wiki/Key-Rotation): rotate `IMPORTOBOT_ENCRYPTION_KEY` and re-wrap stored ciphertexts
-- [SIEM Integration](https://github.com/athola/importobot/wiki/SIEM-Integration): Splunk, Elastic, and Microsoft Sentinel connectors
+- [SIEM Integration](https://github.com/athola/importobot/wiki/SIEM-Integration): write a connector that forwards security events
 - [Security Standards](https://github.com/athola/importobot/wiki/Security-Standards): coding standards and review process
 
 ## Documentation
@@ -139,7 +144,7 @@ Numbers from the in-tree benchmark suite ([wiki/Performance-Benchmarks](https://
 
 - **Conversion throughput**: ~6 seconds for 1,000 Zephyr test cases
 - **Format detection**: ~55 ms average across the supported input formats
-- **Import time**: ~56 ms for `import importobot` (target: <100 ms)
+- **Import time**: ~170 ms for `import importobot` (Python 3.12 on a laptop)
 - **Token validation**: ~18 µs per `APIIngestConfig` creation
 
 ASV charts publish on tagged releases; the workflow is in `.github/workflows/`.
@@ -149,7 +154,7 @@ ASV charts publish on tagged releases; the workflow is in `.github/workflows/`.
 **0.1.5** (Feb 2026):
 
 - New `importobot.security` subsystem with `CredentialManager`, `TemplateSecurityScanner`, and `SecurityValidator`
-- New `importobot[enterprise]` extra: HSM, SIEM connectors, SOC2/ISO27001 scoring
+- New `importobot[enterprise]` extra: key rotation, a SIEM connector interface, compliance scoring
 - CI: `actions/checkout@v6`, PR coverage-delta gate (60% on modified files), pre-commit workflow
 - Test suite: about 2,800 tests
 

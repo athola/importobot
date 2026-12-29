@@ -13,6 +13,7 @@ from importobot.integrations.clients.base import (
     BaseAPIClient,
     ProgressCallback,
     _KeyBatch,
+    ignore_progress,
 )
 from importobot.utils.logging import get_logger
 
@@ -255,7 +256,9 @@ class ZephyrClient(BaseAPIClient):
 
         return default_value
 
-    def fetch_all(self, progress_cb: ProgressCallback) -> Iterator[dict[str, Any]]:
+    def fetch_all(
+        self, progress_cb: ProgressCallback = ignore_progress
+    ) -> Iterator[dict[str, Any]]:
         """Retrieve test cases using auto-discovered API pattern and authentication."""
         if not self._discover_working_configuration():
             raise RuntimeError("Unable to establish working connection to Zephyr API")

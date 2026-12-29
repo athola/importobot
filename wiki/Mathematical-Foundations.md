@@ -43,7 +43,7 @@ Rather than employing a complex rule-based system for format identification, we 
 - `P(Format)` signifies the **prior probability**: our initial assessment of the prevalence of a particular `Format`.
 - `P(Evidence)` serves as a **normalization factor**.
 
-This framework is implemented in `src/importobot/medallion/bronze/confidence_calculator.py`, where the `calculate_confidence()` method computes the posterior probability for each supported format based on collected evidence.
+This framework is implemented in `src/importobot/medallion/bronze/independent_bayesian_scorer.py`, where the `calculate_all_format_likelihoods()` method computes a likelihood for each supported format from the collected evidence.
 
 ### Two-Stage Classification
 
@@ -98,7 +98,7 @@ The lock prevents race conditions, and the automatic cleanup mechanism mitigates
 
 The previous Bayesian confidence scoring system (2025 Q2-Q3) employed a simplified approach:
 
-```python
+```text
 P(Format|Evidence) = P(Evidence|Format) × P(Format) / P(Evidence)
 ```
 

@@ -9,16 +9,11 @@ Version 0.1.4 focused on improving code quality, refactoring internal module arc
 ### Breaking Changes
 
 #### Logging API
-**Before:**
-```python
-from importobot.utils.logging import setup_logger
-logger = setup_logger(__name__)
-```
-
-**After:**
-```python
-from importobot.utils.logging import get_logger
-logger = get_logger(__name__)
+```diff
+-from importobot.utils.logging import setup_logger
+-logger = setup_logger(__name__)
++from importobot.utils.logging import get_logger
++logger = get_logger(__name__)
 ```
 
 #### Cache Statistics API

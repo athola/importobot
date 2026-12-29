@@ -66,7 +66,7 @@ uv run pytest
 # Run specific test categories
 uv run pytest tests/unit/        # Fast, isolated component tests
 uv run pytest tests/integration/ # End-to-end conversion validation
-uv run pytest tests/cli/         # Command-line interface tests
+uv run pytest tests/unit/ -k cli # Command-line interface tests
 
 # Run tests with coverage
 uv run pytest --cov=src --cov-report=html
@@ -84,7 +84,6 @@ uv run ruff format .
 
 # Clean generated artifacts
 make clean
-make deep-clean  # For more thorough cleanup
 ```
 
 
@@ -139,7 +138,7 @@ def convert_test_case(test_data: dict) -> str:
 
 ## Artifact management
 
-- Run `make clean` during development; use `make deep-clean` before publishing branches.
+- Run `make clean` during development; run it again before publishing branches.
 - Review `git status` to ensure generated files are not committed.
 
 ## Reporting Issues

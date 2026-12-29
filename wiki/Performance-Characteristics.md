@@ -13,14 +13,14 @@ These metrics were captured on a standard CI runner (Ubuntu 22.04, Python 3.12).
 
 ## Performance Regressions
 
-Performance regressions are tracked using the following thresholds:
+Treat a change beyond these limits as a regression:
 
 -   **Single conversion time**: Greater than a 10% increase.
 -   **Bulk conversion throughput**: Greater than a 15% decrease.
 -   **Memory usage**: Greater than a 5 MB sustained increase.
 -   **Cache hit rate**: Below 70%.
 
-These thresholds are enforced in CI to prevent performance regressions from being introduced into the codebase.
+CI does not enforce these. Compare `make bench` results before and after a change to performance-sensitive code.
 
 ## Performance Optimizations
 

@@ -43,7 +43,7 @@ This stage executes only when Stage 1 confidence exceeds τ₁.
 - **Conditional Likelihood**: P(E₂ | formatᵢ, is_test_data) accounts for the conditioning on test data.
 - **Multi-class Normalization**: Ensures that the sum of all format probabilities Σⱼ P(formatⱼ | E₂, is_test_data) equals 1.0.
 
-*Implementation*: [Source Code - `src/importobot/medallion/bronze/hierarchical_classifier.py`](src/importobot/medallion/bronze/hierarchical_classifier.py)
+*Implementation*: [Source Code - `src/importobot/medallion/bronze/hierarchical_classifier.py`](../src/importobot/medallion/bronze/hierarchical_classifier.py)
 
 ### 2.2 Evidence Collection and Independence Modeling
 
@@ -74,7 +74,7 @@ P(E | format) = P(C | format) × P(Q | format) × P(U | format)
 
 The independence assumption simplifies computation while preserving accuracy across our test corpus.
 
-*Implementation*: [Source Code - `src/importobot/medallion/bronze/evidence_metrics.py`](src/importobot/medallion/bronze/evidence_metrics.py)
+*Implementation*: [Source Code - `src/importobot/medallion/bronze/evidence_metrics.py`](../src/importobot/medallion/bronze/evidence_metrics.py)
 
 ### 2.3 Numerical Stability Framework
 
@@ -108,7 +108,7 @@ ratio ≤ {
 ```
 These constraints cap the ratio between the highest and second-highest format probabilities, preventing overconfident predictions, especially with weak evidence.
 
-*Implementation*: [Source Code - `src/importobot/medallion/bronze/independent_bayesian_scorer.py`](src/importobot/medallion/bronze/independent_bayesian_scorer.py)
+*Implementation*: [Source Code - `src/importobot/medallion/bronze/independent_bayesian_scorer.py`](../src/importobot/medallion/bronze/independent_bayesian_scorer.py)
 
 ## 3. System Architecture
 
@@ -127,7 +127,7 @@ Input JSON → Evidence Collection → Stage 1 Classification → [Gate Check] �
 ### 3.2 Evidence Metrics Computation
 
 **Structural Analysis**
-```python
+```text
 depth_score = min(2.0, log₂(nesting_level + 1))
 breadth_score = min(3.0, log₂(top_level_fields + 1))
 field_density = present_fields / total_schema_fields
@@ -145,7 +145,7 @@ pattern_density = pattern_matches / total_patterns
 ```
 
 **Statistical Uniqueness**
-```python
+```text
 field_entropy = -Σᵢ p(xᵢ) × log₂(p(xᵢ))
 value_uniqueness = unique_values / total_values
 ```
@@ -203,7 +203,7 @@ The empirical evaluation yielded the following results:
 - **Stage 2 Fast Path**: Achieves a 23% reduction in computation time for unique format signatures.
 - **Overall Optimization**: Provides a 2.8x speedup compared to a naive Bayesian implementation.
 
-*Implementation*: [Source Code - `tests/unit/medallion/bronze/test_bayesian_ratio_constraints.py`](tests/unit/medallion/bronze/test_bayesian_ratio_constraints.py)
+*Implementation*: [Source Code - `tests/unit/medallion/bronze/test_bayesian_ratio_constraints.py`](../tests/unit/medallion/bronze/test_bayesian_ratio_constraints.py)
 
 ## 5. Performance Analysis
 

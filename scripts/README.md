@@ -34,8 +34,8 @@ make scripts-install
 Run the business benefits demonstration:
 
 ```bash
-make demo                      # Interactive mode
-make demo-non-interactive     # Non-interactive mode
+make scripts-demo                  # Interactive mode
+make scripts-demo-non-interactive  # Non-interactive mode
 ```
 
 ### Test Generation

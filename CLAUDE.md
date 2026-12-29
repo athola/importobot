@@ -139,7 +139,7 @@ Following pandas model:
 1. Run all tests: `make test`
 2. Check code quality: `make lint` (runs ruff, ruff format check, and pydocstyle)
 3. Format code: `make format`
-4. Clean artifacts: `make clean` or `make deep-clean`
+4. Clean artifacts: `make clean`
 5. Verify no regressions were introduced
 6. Smoke-test the public API: `uv run python -c "import importobot; print('api ok')"`
 7. Validate API boundaries: Ensure new utilities have proper `__all__` declarations

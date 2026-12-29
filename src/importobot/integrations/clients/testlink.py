@@ -5,7 +5,11 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import Any
 
-from importobot.integrations.clients.base import BaseAPIClient, ProgressCallback
+from importobot.integrations.clients.base import (
+    BaseAPIClient,
+    ProgressCallback,
+    ignore_progress,
+)
 
 
 class TestLinkClient(BaseAPIClient):
@@ -13,7 +17,9 @@ class TestLinkClient(BaseAPIClient):
 
     __test__ = False
 
-    def fetch_all(self, progress_cb: ProgressCallback) -> Iterator[dict[str, Any]]:
+    def fetch_all(
+        self, progress_cb: ProgressCallback = ignore_progress
+    ) -> Iterator[dict[str, Any]]:
         """Retrieve all test suites from the TestLink API, handling pagination."""
         next_cursor: str | None = None
         page = 1

@@ -13,7 +13,7 @@ uv run importobot zephyr_export.json converted_tests.robot
 ### Convert a directory of files
 
 ```bash
-uv run importobot --batch ./exports ./robot-output
+uv run importobot --directory ./exports --output ./robot-output
 ```
 
 ## Python API

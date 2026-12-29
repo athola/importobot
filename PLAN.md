@@ -25,8 +25,6 @@ Shipped work is recorded in [CHANGELOG.md](CHANGELOG.md).
 - Plugin architecture research. The goal is to let us snap in new source formats without rewriting the core converter. Need to prove abstraction on a format other than Zephyr.
 - Quality reporting. Lightweight analytics (success/error counts, skipped fields) so operations teams can spot regressions without perusing logs.
 
-- TODO: Refactor `src/importobot/core/templates/blueprints/cli_builder.py` into smaller helper modules
-  - Explore table-driven rendering / class-based builders after current release
 
 ### Later — stays on the backlog until we learn more
 - Converters targeting frameworks beyond Robot Framework.
@@ -155,7 +153,7 @@ Gold Layer (Consumption): Optimization → Organization → Export
 
 #### Integration Strategy:
 - **Backward Compatibility**: Existing `JsonToRobotConverter` API unchanged
-- **Opt-in Enhancement**: Medallion features accessible via `importobot.api.medallion`
+- **Opt-in Enhancement**: Medallion features will be accessible via `importobot.api.medallion`, which does not exist yet
 - **Progressive Migration**: Current users can adopt layers incrementally
 
 #### Quality Gates:

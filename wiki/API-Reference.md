@@ -21,8 +21,9 @@ The main `importobot` package provides the following core components:
 
 -   **`JsonToRobotConverter`**: The central class for converting test exports. Key methods include:
     -   `convert_json_string(json_string: str) -> str`: Converts a JSON string to a Robot Framework string.
-    -   `convert_file(input_path: str, output_path: str) -> None`: Converts a single input file to a Robot Framework file.
-    -   `convert_directory(input_dir: str, output_dir: str) -> Dict[str, Any]`: Converts all supported files within a directory.
+    -   `convert_json_data(json_data: dict) -> str`: Converts already parsed JSON to a Robot Framework string.
+    -   `convert_file(input_file: str, output_file: str) -> dict[str, Any]`: Converts one file. Returns `success`, `input_file` and `output_file`.
+    -   `convert_directory(input_dir: str, output_dir: str) -> dict[str, Any]`: Converts every `.json` file below a directory. Returns `success`, `input_dir` and `output_dir`. Files that fail do not stop the others; one `ConversionError` at the end names them all.
 
 ### `importobot.config`
 
@@ -30,7 +31,7 @@ This module provides access to global configuration settings:
 
 -   `MAX_JSON_SIZE_MB`: Defines the maximum size (in MB) of a JSON file that can be processed.
 -   `TEST_SERVER_URL`: Specifies the URL of the test server used for validation.
--   `TEST_SERVER_PORT`: Specifies the port of the test server.
+-   `TEST_SERVER_PORT`: The default port, 8000. It does not follow a changed URL.
 -   `CHROME_OPTIONS`: A set of options for configuring the headless Chrome browser, primarily used in testing.
 
 ### `importobot.exceptions`
@@ -56,7 +57,7 @@ from importobot.api import converters
 
 # Access to advanced conversion engine
 engine = converters.GenericConversionEngine()
-result = engine.convert(test_data, config=custom_config)
+robot_text = engine.convert(test_data)
 
 # Direct access to main converter
 converter = converters.JsonToRobotConverter()
@@ -65,8 +66,7 @@ converter = converters.JsonToRobotConverter()
 #### Classes
 
 **`GenericConversionEngine`**
--   A low-level conversion engine offering extensive configuration options.
--   Supports custom keyword mapping and various format options.
+-   Takes parsed JSON and returns Robot Framework text.
 -   Used internally by `JsonToRobotConverter`.
 
 ### `importobot.api.validation`
@@ -85,10 +85,9 @@ validation.validate_safe_path(output_path)
 
 #### Functions
 
-**`validate_json_dict(data: dict) -> None`**
--   Validates the structure and content of JSON data.
--   Raises `ValidationError` upon failure.
--   Checks for required fields and correct data types.
+**`validate_json_dict(data: Any) -> dict[str, Any]`**
+-   Checks that the data is a dictionary and returns it.
+-   Raises `ValidationError` otherwise. It does not look for test case fields.
 
 **`validate_safe_path(path: str) -> str`**
 -   Prevents directory traversal attacks.
@@ -149,7 +148,7 @@ client = get_api_client(
 )
 
 try:
-    for page in client.fetch_all(progress_cb=lambda **kw: None):
+    for page in client.fetch_all():
         process_page(page)
 except requests.HTTPError as err:
     logger.error(
@@ -224,7 +223,7 @@ engine: suggestions.GenericSuggestionEngine = ...
 ## Performance Considerations
 
 -   **Bulk Operations**: For processing hundreds or thousands of files, use `convert_directory()`.
--   **Memory Management**: Large files are processed within defined size limits to prevent excessive memory consumption.
--   **Parallel Processing**: Directory conversion leverages efficient batching for parallel processing.
+-   **Memory Management**: Input larger than `IMPORTOBOT_MAX_JSON_SIZE_MB` is refused.
+-   **Sequential Processing**: `convert_directory()` converts one file at a time. Start several processes to use more cores.
 -   **Error Recovery**: Individual file failures do not halt batch processing, ensuring robust operation.
 -   **Bayesian Calculations**: Confidence scoring is O(1) per evaluation, with optional Monte Carlo sampling available for uncertainty quantification.

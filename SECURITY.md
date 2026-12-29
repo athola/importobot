@@ -50,13 +50,16 @@ When you report a vulnerability, our security team typically acknowledges report
 Importobot processes data from external test management systems. Keep your systems secure by validating imported test data, applying updates promptly, and reviewing permissions for any imported Robot Framework files.
 
 ### Security Gateway Scope
-The `SecurityGateway` hardens API inputs against XSS and path traversal as data
-enters Importobot. It does not execute SQL, LDAP, or XML payloads, so injection
+The `SecurityGateway` hardens data against XSS and path traversal when a program
+passes it to `DataIngestionService`. The command line converter and
+`JsonToRobotConverter` do not use it: they limit the input size, check the JSON
+and escape imported text for Robot Framework. The gateway does not execute SQL, LDAP, or XML payloads, so injection
 defenses for those vectors are expected in downstream storage or directory
 services. When integrating Importobot with databases or directory services,
 continue to use parameterized queries and schema validation in those systems.
 
-- **DoS protection:** Security-sensitive operations are throttled via a token
+- **DoS protection:** Set `IMPORTOBOT_SECURITY_RATE_LIMIT` to throttle gateway
+  operations. There is no limit by default. Throttling uses a token
   bucket (`IMPORTOBOT_SECURITY_RATE_LIMIT` / `IMPORTOBOT_SECURITY_RATE_INTERVAL_SECONDS`)
   so bursts of malicious requests surface as rate-limit errors instead of
   exhausting CPU.

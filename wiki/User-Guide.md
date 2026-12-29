@@ -8,7 +8,7 @@ Importobot can process files or API responses from:
 
 - Zephyr (JSON)
 - JIRA/Xray (JSON)
-- TestLink (XML, JSON)
+- TestLink (JSON)
 - TestRail (API Payloads)
 - Custom formats via Python dictionaries
 
@@ -22,7 +22,7 @@ Instead of using a local file, Importobot can fetch test data directly from a te
 # Fetch from TestRail and convert
 uv run importobot \
     --fetch-format testrail \
-    --api-url https://testrail.example/api/v2/get_runs/42 \
+    --api-url "https://testrail.example/index.php?/api/v2/get_cases/42" \
     --api-user automation@example.com \
     --tokens api-token-value \
     --project QA \

@@ -120,7 +120,7 @@ def _client(cls: type[BaseAPIClient], url: str, **overrides: Any) -> Any:
 
 
 def _fetch(client: Any) -> list[Any]:
-    return list(client.fetch_all(lambda **_info: None))
+    return list(client.fetch_all())
 
 
 def _zephyr_keys(client: Any) -> list[str]:

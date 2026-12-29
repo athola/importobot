@@ -12,12 +12,9 @@ The Importobot project adheres to Test-Driven Development (TDD) principles, guid
 - **All tests must pass before proceeding.** Never commit broken tests.
 - **Minimize mocking.** Use dependency injection instead of patches.
 
-## Current State
+## Mocks in the Existing Tests
 
-- **250 mock instances** across 57 test files (34% of test files)
-- **Primary issues**: Logger mocking (34 instances) and module-level patching (120+ instances)
-
-Our goal is to reduce mocking by 80% through better architecture.
+Older tests still patch loggers and module-level functions. Do not copy them. Replace a patch with an injected collaborator when you change such a test. [ADR-0005](architecture/ADR-0005-mock-reduction.md) has the background.
 
 ## Dependency Injection Pattern
 
@@ -211,7 +208,7 @@ with patch.object(loader.logger, "warning") as mock_warning:
 @patch("importobot.cli.handlers.load_json_file")
 @patch("importobot.cli.handlers.get_conversion_suggestions")
 def test_conversion(mock_load_json, mock_get_suggestions):
-    # Tests implementation details, not behavior
+    ...  # Tests implementation details, not behavior
 ```
 
 ### Good Patterns (Prefer)

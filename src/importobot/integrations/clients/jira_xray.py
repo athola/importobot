@@ -5,7 +5,11 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import Any
 
-from importobot.integrations.clients.base import BaseAPIClient, ProgressCallback
+from importobot.integrations.clients.base import (
+    BaseAPIClient,
+    ProgressCallback,
+    ignore_progress,
+)
 from importobot.utils.logging import get_logger
 
 logger = get_logger()
@@ -25,7 +29,9 @@ class JiraXrayClient(BaseAPIClient):
         escaped = value.replace("\\", "\\\\").replace('"', '\\"')
         return f'"{escaped}"'
 
-    def fetch_all(self, progress_cb: ProgressCallback) -> Iterator[dict[str, Any]]:
+    def fetch_all(
+        self, progress_cb: ProgressCallback = ignore_progress
+    ) -> Iterator[dict[str, Any]]:
         """Retrieve all issues from the Jira/Xray API, handling pagination."""
         start_at = 0
         total: int | None = None

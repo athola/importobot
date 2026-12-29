@@ -11,7 +11,7 @@ Importobot is a tool that converts test case exports from formats like Zephyr, X
 It automates the manual work of migrating test cases, preserves metadata from the original source, and flags any steps that require manual review, preventing silent errors.
 
 ### What formats does Importobot support?
-Zephyr, TestRail, Xray, and TestLink formats are supported with JSON and XML inputs.
+Zephyr, TestRail, Xray, and TestLink formats are supported as JSON exports or through their APIs. XML exports are not read.
 
 ### What does Importobot generate?
 Runnable Robot Framework `.robot` files.
@@ -33,7 +33,7 @@ Run `uv run pytest` from the root of the repository. The test suite should pass.
 `uv run importobot input.json output.robot`
 
 ### How do I convert multiple test cases?
-`uv run importobot --batch input_dir/ output_dir/`
+`uv run importobot --directory input_dir/ --output output_dir/`
 
 ### How does Importobot interpret test steps?
 It analyzes the text of a test step to map it to a known Robot Framework keyword (e.g., "Click button 'Submit'" becomes `Click Button  Submit`). If a step is ambiguous, it is flagged with a comment in the output file for manual review.

@@ -58,9 +58,9 @@ To convert a single file, provide the input and output paths:
 uv run importobot zephyr_export.json converted_tests.robot
 ```
 
-To convert all files in a directory, use the `--batch` flag:
+To convert all files in a directory, use `--directory` and name the output folder:
 ```bash
-uv run importobot --batch input_dir/ output_dir/
+uv run importobot --directory input_dir/ --output output_dir/
 ```
 
 ## Example Workflow
@@ -104,12 +104,11 @@ export IMPORTOBOT_KEYRING_USERNAME="importobot"
 Importobot can also be configured with environment variables for other settings:
 
 ```bash
-# Override server settings for API-based formats
+# Address used in generated browser steps that name no URL
 export IMPORTOBOT_TEST_SERVER_URL="https://test.example.com"
-export IMPORTOBOT_TEST_SERVER_PORT="8080"
 
-# Run browser tests in headless mode
-export IMPORTOBOT_HEADLESS_BROWSER="True"
+# Accept JSON input up to 50 MB (default 10)
+export IMPORTOBOT_MAX_JSON_SIZE_MB="50"
 ```
 
 Run `uv run importobot --help` to see all available options.

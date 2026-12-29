@@ -93,12 +93,11 @@ clients/
 
 ### Positive
 
-1.  **Improved Maintainability**: Each module is now under 400 lines, simplifying navigation.
+1.  **Improved Maintainability**: Each client has its own module. `zephyr.py` and `base.py` are still over 400 lines.
 2.  **Better Separation of Concerns**: Platform-specific logic is clearly separated from shared base infrastructure.
-3.  **Faster Imports**: Only necessary client implementations are loaded, reducing import times.
-4.  **Easier Testing**: Test files can import only the specific components they need.
-5.  **Clearer Git History**: Changes to one client (e.g., `ZephyrClient`) do not appear in diffs for unrelated clients (e.g., `TestRailClient`).
-6.  **Lower Review Burden**: Pull requests affecting a single client do not require reviewing unrelated client logic.
+3.  **Easier Testing**: Test files can import only the specific components they need.
+4.  **Clearer Git History**: Changes to one client (e.g., `ZephyrClient`) do not appear in diffs for unrelated clients (e.g., `TestRailClient`).
+5.  **Lower Review Burden**: Pull requests affecting a single client do not require reviewing unrelated client logic.
 
 ### Negative
 

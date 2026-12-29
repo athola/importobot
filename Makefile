@@ -28,7 +28,7 @@ help:
 	@echo "  example-suggestions     - Hash file example with suggestions"
 	@echo "  example-hash-compare    - Hash compare example showing auto-added comparison step"
 	@echo "  hash-compare            - Alias for example-hash-compare"
-	@echo "  example-parameters      - Parameter mapping example with cat_file.json"
+	@echo "  example-parameters      - Parameter mapping example with cat_small_file.json"
 	@echo "  example-user-registration   - Web form automation example"
 	@echo "  example-file-transfer       - SSH file transfer example"
 	@echo "  example-database-api        - Database and API testing example"
@@ -278,10 +278,10 @@ example-database-api:
 .PHONY: example-parameters
 example-parameters:
 	$(info $(NEWLINE)==================== Running parameter mapping example ====================$(NEWLINE))
-	@cat examples/json/cat_file.json
-	uv run importobot --robot-template examples/resources/ examples/json/cat_file.json examples/robot/cat_file.robot
-	@cat examples/robot/cat_file.robot
-	uv run robot --dryrun examples/robot/cat_file.robot
+	@cat examples/json/cat_small_file.json
+	uv run importobot --robot-template examples/resources/ examples/json/cat_small_file.json examples/robot/cat_small_file.robot
+	@cat examples/robot/cat_small_file.robot
+	uv run robot --dryrun examples/robot/cat_small_file.robot
 
 .PHONY: example-usage-basic
 example-usage-basic:

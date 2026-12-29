@@ -1,70 +1,97 @@
-# Blueprint Tutorial: Template Learning System
+# Blueprint Tutorial
 
-This tutorial explains how to use Importobot's blueprint system to extract patterns from your existing Robot Framework files and apply them consistently during new conversions.
+Blueprints make converted command suites look like the Robot Framework suites you already have. You pass existing suites with `--robot-template`. Importobot learns how they run commands and uses the same layout.
 
-For detailed examples and guidelines on creating effective templates, see the [Blueprint Templates Examples and Guidelines](../examples/robot/templates/README.md).
+## What is learned
 
-## Overview
+- **Command blocks.** A block starts with `Switch Connection` and runs a command with `Write` or `Execute Command`. Importobot stores its lines under the first word of the command. A later step that runs the same command gets the same lines.
+- **Suite setup and teardown.**
+- **`Resource` imports.** A `.resource` file in the template folder is imported as well.
 
-When you provide template files using the `--robot-template` flag, Importobot analyzes them to identify common step patterns, variable naming conventions, and overall test structure. It then uses these identified patterns to guide the generation of new Robot Framework files. For example, if your templates consistently use `${TEST_USER}` for login credentials, Importobot will prioritize using that variable in new conversions rather than generating a generic one.
+When the export holds one test, a template named after its command (`sha256sum.robot` or `sha256sum_task.robot`) or named `command_execution.robot` replaces the whole suite layout.
 
-## Step 1: Prepare Your Template Files
+Templates only apply when every step of the test runs a shell command. If a step uses a browser, an API or a database, Importobot converts the suite without the template and logs a warning.
 
-Gather existing Robot Framework files that represent your desired testing style and conventions. These template files should be clean, use consistent naming, and ideally include common setup and teardown steps.
+Variables, page checks and teardown steps of single tests are not learned.
 
-## Step 2: Run Conversion with Templates
+## Example
 
-Use the `--robot-template` flag to specify a directory or a list of files to learn from.
+`templates/hash.robot`:
+
+```robotframework
+*** Settings ***
+Library    SSHLibrary
+Suite Setup    Open Connection    ${HOST}    alias=Host
+
+*** Test Cases ***
+Check Hash
+    Switch Connection    Host
+    Write    sha256sum report.txt
+    ${out}=    Read Until Prompt
+```
+
+`input.json`:
+
+```json
+{
+  "testCases": [
+    {
+      "name": "Hash the file",
+      "testScript": {
+        "steps": [
+          {
+            "description": "Hash the report",
+            "testData": "command: sha256sum notes.txt",
+            "expectedResult": "a digest is printed"
+          }
+        ]
+      }
+    }
+  ]
+}
+```
+
+Run the conversion from the folder that contains `templates/`. Templates outside the current folder are refused unless `IMPORTOBOT_ALLOW_EXTERNAL_TEMPLATES=1` is set.
 
 ```bash
-# Learn from a directory of templates
-uv run importobot \
-    --robot-template templates/ \
-    input.json output.robot
-
-# Combine with schema-driven parsing
-uv run importobot \
-    --robot-template templates/ \
-    --input-schema docs/field_guide.md \
-    input.json output.robot
+uv run importobot --robot-template templates/ input.json output.robot
 ```
 
-## Step 3: Verify Template Application
-
-Check the generated Robot Framework file to ensure it uses patterns from your templates.
-
-### Before Template Learning
+Without the template, the step runs on the local machine:
 
 ```robotframework
-*** Test Cases ***
-Login Test
-    Input Text    id=username    testuser
-    Input Text    id=password    pass123
-    Click Button    id=login-button
+Hash the file
+    # Step: Hash the report
+    # Test Data: command: sha256sum notes.txt
+    # Expected Result: a digest is printed
+    Run    sha256sum notes.txt
 ```
 
-### After Template Learning
+With it, the step uses the connection from the template:
 
 ```robotframework
+Suite Setup    Open Connection    ${HOST}    alias=Host
+
 *** Test Cases ***
-Login Test
-    [Documentation]    Verify user can login
-    Input Text    id=username    ${TEST_USER}
-    Input Text    id=password    ${TEST_PASSWORD}
-    Click Button    id=login-button
-    Page Should Contain    Welcome, ${TEST_USER}
-    [Teardown]    Logout User
+Hash the file
+    [Documentation]    Hash the file
+
+    # Hash the report
+    Switch Connection    Host
+    Write    sha256sum notes.txt
+    ${out}=    Read Until Prompt
+    Log    Expected: a digest is printed
 ```
 
-Observe how the blueprint system applied patterns from your templates, such as variable usage, a validation step, and a teardown.
+The expected result is only logged. Add an assertion where the test needs one.
 
 ## Troubleshooting
 
-- **If you encounter warnings during template loading**: Use `robot --dryrun` to validate the syntax of your template files.
-- **If no patterns are learned**: Ensure your templates have `*** Test Cases ***` sections and recognizable test steps. Use `--verbose` to see detailed ingestion logs.
+- **The output did not change.** Look for the warning "The templates were not applied". If there is none, check that the template contains a `Switch Connection` block with the same command.
+- **A template was skipped.** The log gives the reason, for example a file outside the current folder, a binary file or one above the size limit.
+- **The template itself is broken.** Run `robot --dryrun` on it.
 
 ## Related Documentation
 
 - [User Guide](User-Guide.md)
 - [Blueprint Learning Architecture](architecture/Blueprint-Learning.md)
-- [API Examples](API-Examples.md)

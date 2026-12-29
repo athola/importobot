@@ -6,7 +6,11 @@ import re
 from collections.abc import Iterator
 from typing import Any
 
-from importobot.integrations.clients.base import BaseAPIClient, ProgressCallback
+from importobot.integrations.clients.base import (
+    BaseAPIClient,
+    ProgressCallback,
+    ignore_progress,
+)
 
 _OFFSET_PATTERN = re.compile(r"[?&]offset=(\d+)")
 
@@ -36,7 +40,9 @@ class TestRailClient(BaseAPIClient):
         """
         return {}
 
-    def fetch_all(self, progress_cb: ProgressCallback) -> Iterator[dict[str, Any]]:
+    def fetch_all(
+        self, progress_cb: ProgressCallback = ignore_progress
+    ) -> Iterator[dict[str, Any]]:
         """Retrieve all test runs from the TestRail API, handling pagination."""
         offset = 0
         page = 1
