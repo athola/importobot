@@ -189,7 +189,8 @@ def test_no_parameter_stays_in_a_cache() -> None:
     """The process-wide string cache would keep a password in plain text."""
     clear_string_cache()
     validator = SecurityValidator()
-    validator.validate_ssh_parameters({"password": "Hunter2x", "host": "prod"})
+    parameters = {"password": "Hunter2x", "host": "prod"}  # pragma: allowlist secret
+    validator.validate_ssh_parameters(parameters)
     validator.validate_test_security(_ssh_case("password: Hunter2x"))
     assert get_cache_info()["cache"]["currsize"] == 0
 
@@ -197,8 +198,8 @@ def test_no_parameter_stays_in_a_cache() -> None:
 @pytest.mark.parametrize(
     ("parameters", "secret_key"),
     [
-        ({"password": "Hunter2x"}, "password"),
-        ({"db_password": "Hunter2x"}, "db_password"),
+        ({"password": "Hunter2x"}, "password"),  # pragma: allowlist secret
+        ({"db_password": "Hunter2x"}, "db_password"),  # pragma: allowlist secret
         ({"note": "api_key=sk_live_example1234567890"}, "note"),
     ],
 )

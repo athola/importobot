@@ -126,7 +126,7 @@ def test_password_is_redacted_when_encryption_fails() -> None:
     """This check redacts by itself and does not leave it to a later one."""
     manager = Mock()
     manager.encrypt_credential.side_effect = RuntimeError("no cipher")
-    parameters = {"password": "Hunter2x", "host": "db1"}
+    parameters = {"password": "Hunter2x", "host": "db1"}  # pragma: allowlist secret
 
     warnings = check_hardcoded_credentials(parameters, manager, Mock())
 
