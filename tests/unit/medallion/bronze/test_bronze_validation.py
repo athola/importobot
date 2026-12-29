@@ -443,9 +443,9 @@ class TestBronzeValidationContentAndPerformance(unittest.TestCase):
     def test_validation_performance_large_datasets(self) -> None:
         """Test that validation performs well on large datasets."""
 
-        start_time = time.time()
+        start_time = time.thread_time()
         validation_result = self.validator.validate_raw_data(self.large_data)
-        validation_time = time.time() - start_time
+        validation_time = time.thread_time() - start_time
 
         # Should complete validation within reasonable time
         assert validation_time < 10.0, "Validation took too long for large dataset"

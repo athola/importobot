@@ -89,6 +89,11 @@ class TestEnumBasedSeverityLogging:
         self.validator.audit_logger.setLevel(logging.DEBUG)
         self.validator.audit_logger.propagate = False
 
+    def teardown_method(self) -> None:
+        """Undo the changes: every validator shares this logger."""
+        self.validator.audit_logger.removeHandler(self.mock_handler)
+        self.validator.audit_logger.propagate = True
+
     def get_log_messages(self) -> list[str]:
         """Get all logged messages from the StringIO stream."""
         self.log_stream.seek(0)

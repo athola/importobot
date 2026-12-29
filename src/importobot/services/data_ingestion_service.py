@@ -743,7 +743,8 @@ class DataIngestionService:
             validation_errors=1,
         )
 
-        processing_time_ms = (datetime.now() - start_time).total_seconds() * 1000
+        elapsed = (datetime.now() - start_time).total_seconds()
+        processing_time_ms = max(0.0, elapsed) * 1000
 
         result = ProcessingResult(
             status=ProcessingStatus.FAILED,

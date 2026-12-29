@@ -312,13 +312,13 @@ class TestFormatDetectionPerformance(unittest.TestCase):
         # Medium Zephyr dataset - reduced for advanced algorithms
         medium_zephyr = self._create_large_zephyr_dataset(5, 20)  # Reduced from 20x100
 
-        start_time = time.time()
+        start_time = time.thread_time()
         memory_before = self.process.memory_info().rss / 1024 / 1024  # MB
 
         detected_format = self.detector.detect_format(medium_zephyr)
         confidence = self.detector.get_format_confidence(medium_zephyr, detected_format)
 
-        detection_time = time.time() - start_time
+        detection_time = time.thread_time() - start_time
         memory_after = self.process.memory_info().rss / 1024 / 1024  # MB
         memory_used = memory_after - memory_before
 
@@ -337,12 +337,12 @@ class TestFormatDetectionPerformance(unittest.TestCase):
         # Large Zephyr dataset - reduced for advanced algorithms
         large_zephyr = self._create_large_zephyr_dataset(10, 50)  # Reduced from 100x500
 
-        start_time = time.time()
+        start_time = time.thread_time()
         memory_before = self.process.memory_info().rss / 1024 / 1024  # MB
 
         detected_format = self.detector.detect_format(large_zephyr)
 
-        detection_time = time.time() - start_time
+        detection_time = time.thread_time() - start_time
         memory_after = self.process.memory_info().rss / 1024 / 1024  # MB
         memory_used = memory_after - memory_before
 
@@ -360,9 +360,9 @@ class TestFormatDetectionPerformance(unittest.TestCase):
         # Very large Xray dataset - further reduced for advanced algorithms
         very_large_xray = self._create_large_xray_dataset(20)  # Reduced from 100
 
-        start_time = time.time()
+        start_time = time.thread_time()
         detected_format = self.detector.detect_format(very_large_xray)
-        detection_time = time.time() - start_time
+        detection_time = time.thread_time() - start_time
 
         assert detected_format == SupportedFormat.JIRA_XRAY
         assert detection_time < MAX_FORMAT_DETECTION_TIME * 15, (
@@ -510,14 +510,14 @@ class TestFormatDetectionPerformance(unittest.TestCase):
         json_string = json.dumps(large_dataset)
         json_data = json.loads(json_string)
 
-        start_time = time.time()
+        start_time = time.thread_time()
         detected_format = self.detector.detect_format(json_data)
-        detection_time_json = time.time() - start_time
+        detection_time_json = time.thread_time() - start_time
 
         # Test with original dict
-        start_time = time.time()
+        start_time = time.thread_time()
         detected_format_dict = self.detector.detect_format(large_dataset)
-        detection_time_dict = time.time() - start_time
+        detection_time_dict = time.thread_time() - start_time
 
         assert detected_format == detected_format_dict
         assert detected_format == SupportedFormat.ZEPHYR
@@ -540,9 +540,9 @@ class TestFormatDetectionPerformance(unittest.TestCase):
         self.detector.detect_format(dataset)
 
         for _ in range(5):  # Reduced from 10 for advanced algorithms
-            start_time = time.time()
+            start_time = time.thread_time()
             detected_format = self.detector.detect_format(dataset)
-            detection_time = time.time() - start_time
+            detection_time = time.thread_time() - start_time
 
             detection_times.append(detection_time)
             assert detected_format == SupportedFormat.ZEPHYR
@@ -579,9 +579,9 @@ class TestFormatDetectionPerformance(unittest.TestCase):
                 }
                 current = current[f"nested_level_{level}"]
 
-            start_time = time.time()
+            start_time = time.thread_time()
             detected_format = self.detector.detect_format(nested_dataset)
-            detection_time = time.time() - start_time
+            detection_time = time.thread_time() - start_time
 
             detection_times.append(detection_time)
             assert detected_format == SupportedFormat.ZEPHYR

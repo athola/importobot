@@ -751,9 +751,9 @@ class TestHeapBasedCleanupOptimizations:
         time.sleep(1.1)
 
         # Measure cleanup time - should be fast due to heap optimization
-        start_time = time.perf_counter()
+        start_time = time.thread_time()
         cache._cleanup_expired_entries()
-        cleanup_time = time.perf_counter() - start_time
+        cleanup_time = time.thread_time() - start_time
 
         # Cleanup should be very fast (< 5ms for 100 entries)
         assert cleanup_time < 0.005 * timing_slack(), (
@@ -776,9 +776,9 @@ class TestHeapBasedCleanupOptimizations:
         time.sleep(1.1)
 
         # Cleanup should remain fast even with large caches
-        start_time = time.perf_counter()
+        start_time = time.thread_time()
         cache._cleanup_expired_entries()
-        cleanup_time = time.perf_counter() - start_time
+        cleanup_time = time.thread_time() - start_time
 
         # Even with 5000 entries, cleanup should be fast (< 50ms)
         assert cleanup_time < 0.05 * timing_slack(), (

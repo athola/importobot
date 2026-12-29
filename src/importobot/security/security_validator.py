@@ -299,7 +299,7 @@ class SecurityValidator:
             standard: Balanced validation with coverage
             permissive: Reduced pattern matching, fewer false positives
         """
-        start_time = time.time()
+        start_time = time.perf_counter()
         self.log_validation_start(
             "SSH_PARAMETERS", {"parameter_count": len(parameters)}
         )
@@ -354,7 +354,7 @@ class SecurityValidator:
             )
         )
 
-        duration_ms = (time.time() - start_time) * 1000
+        duration_ms = (time.perf_counter() - start_time) * 1000
         self.log_validation_complete("SSH_PARAMETERS", len(warnings), duration_ms)
 
         return warnings
@@ -451,7 +451,7 @@ class SecurityValidator:
             standard: Balanced validation suitable for most environments
             permissive: Reduced validation to minimize false positives
         """
-        start_time = time.time()
+        start_time = time.perf_counter()
         steps = test_case.get("steps") or []
         self.log_validation_start(
             "TEST_CASE_SECURITY",
@@ -479,7 +479,7 @@ class SecurityValidator:
 
         results["recommendations"].extend(generate_security_recommendations(test_case))
 
-        duration_ms = (time.time() - start_time) * 1000
+        duration_ms = (time.perf_counter() - start_time) * 1000
         self.log_validation_complete(
             "TEST_CASE_SECURITY", len(results["warnings"]), duration_ms
         )

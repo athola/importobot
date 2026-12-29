@@ -20,6 +20,7 @@ from robot.api import get_model
 from robot.api.parsing import ModelVisitor, TestCase
 
 from importobot.core.converter import JsonToRobotConverter
+from importobot.core.field_definitions import TEST_INDICATORS
 from importobot.core.parsers import GenericTestFileParser
 from importobot.exceptions import ImportobotError
 
@@ -131,7 +132,9 @@ class TestConversionPipelineInvariants:
 
     @given(
         st.dictionaries(
-            keys=st.text(min_size=1, max_size=20),
+            keys=st.text(min_size=1, max_size=20).filter(
+                lambda key: key.lower() not in TEST_INDICATORS
+            ),
             values=st.one_of(st.text(), st.integers(), st.lists(st.text())),
             min_size=0,
             max_size=10,

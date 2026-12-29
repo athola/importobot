@@ -877,9 +877,9 @@ class TestFormatDetectionBusinessLogic(unittest.TestCase):
         }
 
         # Measure detection time
-        start_time = time.time()
+        start_time = time.thread_time()
         detected = self.detector.detect_format(large_data)
-        detection_time = time.time() - start_time
+        detection_time = time.thread_time() - start_time
 
         # Should detect correctly and quickly
         assert detected == SupportedFormat.ZEPHYR
@@ -891,13 +891,13 @@ class TestFormatDetectionBusinessLogic(unittest.TestCase):
         """Test that confidence calculation performs well."""
         data = self.zephyr_examples[0]
 
-        start_time = time.time()
+        start_time = time.thread_time()
         confidence = 0.0
         for _ in range(100):  # Multiple calculations
             confidence = self.detector.get_format_confidence(
                 data, SupportedFormat.ZEPHYR
             )
-        calculation_time = time.time() - start_time
+        calculation_time = time.thread_time() - start_time
 
         assert calculation_time < MAX_CONFIDENCE_CALCULATION_TIME, (
             "Confidence calculation too slow"

@@ -152,7 +152,8 @@ class TemplateSecurityScanner:
         Returns:
             TemplateSecurityReport with all found issues
         """
-        start_time = time.time()
+        scan_timestamp = time.time()
+        start_time = time.perf_counter()
         file_path = Path(file_path)
 
         try:
@@ -163,7 +164,7 @@ class TemplateSecurityScanner:
 
             issues = self._scan_content(content, str(file_path), min_confidence)
 
-            scan_duration = time.time() - start_time
+            scan_duration = time.perf_counter() - start_time
 
             # Build report statistics
             issues_by_severity, issues_by_type = build_report_statistics(issues)
@@ -173,7 +174,7 @@ class TemplateSecurityScanner:
 
             return TemplateSecurityReport(
                 file_path=str(file_path),
-                scan_timestamp=start_time,
+                scan_timestamp=scan_timestamp,
                 scan_duration=scan_duration,
                 issues=issues,
                 total_issues=len(issues),
@@ -215,8 +216,8 @@ class TemplateSecurityScanner:
             )
             return TemplateSecurityReport(
                 file_path=str(file_path),
-                scan_timestamp=start_time,
-                scan_duration=time.time() - start_time,
+                scan_timestamp=scan_timestamp,
+                scan_duration=time.perf_counter() - start_time,
                 issues=[error_issue],
                 total_issues=1,
                 issues_by_severity={"error": 1},

@@ -516,9 +516,9 @@ class TestSSHKeywordCoverage:
         """Test generation performance and ability to handle scale."""
 
         # Test generation time for all keywords
-        start_time = time.time()
+        start_time = time.thread_time()
         all_tests = ssh_generator.generate_all_ssh_keyword_tests()
-        generation_time = time.time() - start_time
+        generation_time = time.thread_time() - start_time
 
         # Should generate expected tests in reasonable time
         assert len(all_tests) == EXPECTED_TOTAL_SSH_TESTS

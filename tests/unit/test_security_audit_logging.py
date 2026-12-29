@@ -292,7 +292,7 @@ class TestSecurityAuditLogging:  # pylint: disable=attribute-defined-outside-ini
         parameters = {"command": "echo 'test'"}
 
         # Mock time to ensure consistent timing
-        with patch("time.time") as mock_time:
+        with patch("time.perf_counter") as mock_time:
             mock_time.side_effect = [1000.0, 1000.1]  # 100ms difference
 
             self.validator.validate_ssh_parameters(parameters)

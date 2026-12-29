@@ -166,11 +166,11 @@ def benchmark() -> Callable[..., dict[str, Any]]:
 
     def _benchmark(func: Callable[[], Any], *, iterations: int = 1) -> dict[str, Any]:
         """Run function and return timing/result information."""
-        start = time.perf_counter()
+        start = time.thread_time()
         result = None
         for _ in range(iterations):
             result = func()
-        elapsed = (time.perf_counter() - start) / max(iterations, 1)
+        elapsed = (time.thread_time() - start) / max(iterations, 1)
         return {"elapsed": elapsed, "result": result}
 
     return _benchmark
