@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import sys
 from collections.abc import Iterable
 from datetime import datetime, timezone
 from pathlib import Path
@@ -139,7 +140,7 @@ details pre {{ background: #212529; color: #f8f9fa; padding: 1rem;
 
 
 def load_results(paths: list[Path]) -> list[tuple[Path, dict[str, Any]]]:
-    """Load benchmark results from JSON files.
+    """Load benchmark results from JSON files, naming the files left out.
 
     Args:
         paths: List of paths to JSON benchmark result files
@@ -149,14 +150,14 @@ def load_results(paths: list[Path]) -> list[tuple[Path, dict[str, Any]]]:
     """
     run_results: list[tuple[Path, dict[str, Any]]] = []
     for path in paths:
-        if not path.exists():
-            continue
         try:
-            with open(path, encoding="utf-8") as handle:
-                data = json.load(handle)
-            run_results.append((path, data))
-        except (OSError, json.JSONDecodeError):
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                raise ValueError("not a JSON object")
+        except (OSError, ValueError) as error:
+            print(f"ERROR: {path} left out: {error}", file=sys.stderr)
             continue
+        run_results.append((path, data))
     return run_results
 
 
@@ -167,7 +168,7 @@ def main(argv: list[str] | None = None) -> int:
         argv: Command line arguments
 
     Returns:
-        Exit code (0 for success, 1 when there are no results)
+        Exit code (0 for success, 1 when a result file is missing or unreadable)
     """
     parser = argparse.ArgumentParser(description="Generate benchmark dashboard")
     parser.add_argument(
@@ -193,7 +194,7 @@ def main(argv: list[str] | None = None) -> int:
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(html_output, encoding="utf-8")
     print(f"Benchmark dashboard written to {args.output}")
-    return 0
+    return 0 if len(run_results) == len(args.input) else 1
 
 
 if __name__ == "__main__":

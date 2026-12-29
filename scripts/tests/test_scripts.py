@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from importobot_scripts import train_bayesian_parameters
+from importobot_scripts import generate_enterprise_tests, train_bayesian_parameters
 from importobot_scripts.benchmarks import benchmark_dashboard, generate_asv_charts
 from importobot_scripts.generate_enterprise_tests import _parse_custom_parameters
 from importobot_scripts.generate_zephyr_tests import ZephyrTestGenerator
@@ -30,6 +30,34 @@ def test_weights_do_not_come_with_an_empty_distribution() -> None:
     args = argparse.Namespace(distribution=None, weights='{"smoke": 1}', verbose=False)
 
     assert _parse_custom_parameters(args) == (None, {"smoke": 1})
+
+
+def _generate(monkeypatch: pytest.MonkeyPatch, output_dir: Path, count: int) -> int:
+    arguments = ["generate", "--output-dir", str(output_dir), "--count", str(count)]
+    monkeypatch.setattr("sys.argv", arguments)
+    return generate_enterprise_tests.main()
+
+
+def test_enterprise_generator_reports_success(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """All files are there, so the exit code is 0."""
+    assert _generate(monkeypatch, tmp_path, 20) == 0
+    assert len(list(tmp_path.rglob("*.json"))) == 20
+    assert capsys.readouterr().out == "Successfully generated 20 test cases\n"
+
+
+def test_enterprise_generator_fails_when_files_are_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The generator logs a failed write and goes on, so the count tells."""
+    # A directory with the name of the first file makes that write fail.
+    (tmp_path / "regression" / "test_regression_0001.json").mkdir(parents=True)
+
+    assert _generate(monkeypatch, tmp_path, 20) == 1
+    output = capsys.readouterr()
+    assert "Successfully" not in output.out
+    assert "Error: only 19 of 20 test cases were written" in output.err
 
 
 def test_training_without_data_fails(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -69,6 +97,23 @@ def test_dashboard_without_results_fails(tmp_path: Path) -> None:
 
     assert benchmark_dashboard.main(args) == 1
     assert not page.exists()
+
+
+@pytest.mark.parametrize("content", [None, b"{", b"[]", b"\xff"])
+def test_dashboard_names_the_results_it_leaves_out(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], content: bytes | None
+) -> None:
+    """The page is still written, but the exit code says it is incomplete."""
+    good, bad, page = (tmp_path / name for name in ("good.json", "bad.json", "page"))
+    good.write_text("{}")
+    if content is not None:
+        bad.write_bytes(content)
+    args = ["--input", str(good), str(bad), "--output", str(page)]
+
+    assert benchmark_dashboard.main(args) == 1
+    assert str(good) in page.read_text()
+    assert str(bad) not in page.read_text()
+    assert f"ERROR: {bad} left out: " in capsys.readouterr().err
 
 
 def _asv_data() -> dict[str, dict[str, object]]:
