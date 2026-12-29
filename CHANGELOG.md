@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.1.5] - Unreleased
 
 ### Breaking Changes
 
@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and direct list mutation (`config.tokens.append(...)`,
   `config.tokens[i] = "new"`) no longer work. Use the keyword form
   (`APIIngestConfig(fetch_format=..., api_url=..., tokens=[...])`)
-  and rebuild the config when tokens change. See PR #90 review C4.
+  and rebuild the config when tokens change.
 - A `--robot-template` or `--input-schema` path that does not exist is an
   error. It used to be a warning, and the conversion went on without it.
 - A batch continues after a bad file and ends with one `ConversionError`
@@ -28,237 +28,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `normalization=UnicodeNormalization.NFC` to have it normalised.
 - `--apply-suggestions` no longer writes a `.bak` file. It never changes
   its input.
-
-### Security
-
-- Imported text can no longer add keywords to a converted suite. A line
-  break (including `\r`, `U+0085` and `U+2028`) in a step, test data,
-  expected result, tag or metadata field, or a run of spaces in a test
-  name, used to start a new keyword that ran with the suite. Earlier
-  versions are affected: review suites converted from exports you do not
-  trust, or convert them again.
-- The `BLOCK` command policy checks every command in a chain. It only
-  looked at the first word, so `ls ; rm -r /home/x` passed.
-- Command and injection checks run before credentials are encrypted.
-  Encrypting first left them nothing to check. Severities are lower case
-  everywhere, so critical findings appear in the summary.
-- The template scanner recognises EC, DSA and encrypted private keys and
-  credentials in connection URLs, and reads `.resource` files. A missing
-  folder no longer counts as clean, and long input no longer takes minutes.
-- Secrets and command text stay out of audit logs, error messages and
-  debug logs. Tokens in custom headers or request bodies no longer follow
-  a redirect to another host.
-- Secure memory returns text exactly as it was stored and is cleared when
-  its pool closes. The key from the keyring is used; a random key used to
-  replace it.
-- Path checks compare whole folder names, and layer names and record ids
-  cannot point outside the storage folder.
-- An SSH log in a directory that every user can write to gives a warning.
-- Dependencies in the lock file are updated to releases without known
-  vulnerabilities. One pillow advisory has no fixed release yet. On
-  Python 3.10, pillow, virtualenv and filelock stay at older releases,
-  because the fixed ones need 3.11; only charts and development tools use
-  them.
-- Inline Python (`${{...}}`) and method calls (`${NAME.method()}`) in
-  imported text are now literal. Robot Framework used to evaluate them
-  when the converted suite ran. Plain `${NAME}` variables still work.
-- `Get Variable Value` and the scoped `Set ... Variable` keywords now take
-  the variable as `$name`. With `${name}`, Robot Framework evaluated the
-  variable's value; a bare `name` was rejected as invalid.
-- Values in generated SSH file commands are passed literally when they
-  contain `%{ENV}`, `@{...}`, `&{...}`, automatic variables such as
-  `${TEST NAME}`, or whitespace other than plain spaces.
-- Whole-word safe-keyword matching (PR #90 B2): the credential scanner
-  no longer suppresses real credential values whose names happen to
-  contain dictionary substrings like `test`, `foo`, `bar`.
-  `test`/`foo`/`bar`/`baz`/`qux`/`xxx`/`yyy`/`zzz` are removed from
-  `SAFE_KEYWORDS`; `example`/`placeholder`/`demo`/`mock`/etc. remain.
-- `SecurityError` consolidated to a single class in
-  `importobot.exceptions` (PR #90 B3/C5). Imports from
-  `importobot.security`, `importobot.security.types`, and
-  `importobot.services.security_gateway` now resolve to the same
-  class - `except SecurityError` works regardless of import path.
-- `SecurityValidator` and `CredentialManager` unified (PR #90 C6/C7).
-  `importobot.utils.security` and `importobot.utils.credential_manager`
-  remain importable but now re-export the canonical classes from
-  `importobot.security`.
-- `SecureString.__eq__` uses `hmac.compare_digest`; `__hash__` returns
-  an HMAC-SHA256 derived value under a process-local key (PR #90 N5).
-- `SecureString` no longer keeps an unused second plaintext copy, and
-  `zeroize()` clears `_normalized_value` so plaintext does not survive
-  zeroization (PR #90 I1).
-- Failed credential encryption now redacts the parameter value and
-  raises a high-severity warning rather than leaving plaintext in the
-  output (PR #90 C11).
-
-### Added
-
-- Packaged `src/importobot/data/intent_patterns.yaml` (PR #90 C3) so
-  the YAML ships inside installed wheels. The previous
-  `<repo_root>/config/intent_patterns.yaml` location crashed
-  `PatternMatcher()` with `FileNotFoundError` in production installs.
-- Exports of TestRail cases, Jira/Xray issues, TestLink suites and Zephyr
-  search results convert directly, whether saved by hand or fetched.
-- `--output` works with a positional input and after a fetch.
-- `with ApplicationContext()` activates the context and restores the
-  previous one at the end.
-
-### Changed
-
-- A value that a step does not give becomes an undefined variable, so the
-  suite fails when it runs. It used to become an invented value such as
-  `testuser` or `SELECT 1`, and the test could pass without testing the
-  case.
-- Templates from `--robot-template` apply to suites of shell commands.
-  Other suites convert as they do without a template, with a warning that
-  names the test. Convert suites again that an earlier version made with
-  this option: steps such as "Click login button" became log messages.
-- Applying suggestions only fills gaps. It no longer rewords steps or
-  invents expected results.
-- Loading local files is rate limited only if
-  `IMPORTOBOT_SECURITY_RATE_LIMIT` is set.
-- The progress callback of `fetch_all()` is optional.
-- Format detection gives the same answer at every size. Exports over
-  50,000 characters went through a separate search that often returned
-  "unknown".
-- CI: the secret scan, bandit and the commit message check could not fail.
-  They can now. pip-audit checks the lock file. Publishing runs the tests
-  first and stops if the version or the token is missing.
-- `coverage-delta` CI job now actually fails when below the 60% gate
-  (PR #90 B1). The previous `|| exit 0` trap was removed.
-- SIEM stub connectors renamed to `LoggingSplunkSink` /
-  `LoggingElasticSink` to make the simulated nature explicit
-  (PR #90 C1). Old `SplunkHECConnector` / `ElasticConnector` names
-  remain as aliases through 0.1.x and are scheduled for removal in
-  0.2.0. Per-connector failures are now caught and logged so a single
-  broken sink no longer prevents later sinks from receiving events.
-- `SoftwareHSM` renamed to `InMemoryKeyStore` with explicit
-  "NOT A REAL HSM" guidance and per-operation mutex (PR #90 C2).
-  `SoftwareHSM` remains as an alias through 0.1.x.
-
-### Removed
-
-- `pyright` removed from dev dependencies (PR #90 N8). `make typecheck`
-  uses `ty` + `mypy`; install pyright manually if you want to run it
-  ad-hoc.
-- `asv` no longer a production install dependency (PR #90 N1). It now
-  lives only in the `dev` group.
-- `pycodestyle` removed from `make lint` (PR #90 N3). `ruff`'s `E`/`W`
-  rules cover the same checks at ~50x the speed.
-- Dead code: about 4,000 lines of unreferenced modules, functions, and
-  tests that only exercised them. Includes `core.conversion_strategies`
-  (a duplicate of `cli.handlers`), `utils.error_handling`,
-  `utils.data_extraction`, `utils.runtime_paths`, the unused bronze
-  `evidence_evaluator` and `context_searcher`, and the stub SSH test
-  generators. None were part of the documented public API.
-- More code without callers: the Zephyr parsers, the context analyzer, the
-  validation decorator, context and pipeline, the progress decorators, the
-  JSON backup helpers, a second `StorageBackend`, and the field-type and
-  command generators.
-- `LazyDataLoader.load_templates` no longer runs a simulated
-  preprocessing loop that only burned CPU, and no longer adds
-  `__index__`/`__precomputed__` keys to its result.
-- `core.keyword_loader` and `data/keywords/*.json`, which only tests used.
-  The 19 real SSH keywords that were missing from `keywords_registry`
-  moved there first, along with the login security guidance.
-- `PerformanceCache` object cache, which nothing wrote to. Its
-  `object_cache_size` field, always 0, is gone from `get_stats()` and
-  from the telemetry extras.
-- Dev dependencies `black`, `pycodestyle`, `seaborn`, and the
-  `importobot-mcp` script entry, which pointed at a missing module.
-
-### Fixed
-
-- A server error during a Zephyr fetch is reported. The client used to save
-  part of the suite and report success. It also stopped early on short
-  pages. `Retry-After` is honoured, requests have a timeout, and a rejected
-  token is reported as such.
-- Restoring a backup checks and copies it before replacing the layer, and a
-  failed write keeps the previous record. The bronze layer returns stored
-  records as well as those in memory.
-- Database, API and web steps use keywords and arguments that the installed
-  libraries accept. `#`, tabs and repeated spaces in imported text stay
-  part of the value.
-- Suggestions no longer ask for steps that a test has, or take a list such
-  as `[1, 2, 3]` for a missing parameter.
-- A telemetry exporter can no longer change what the next one receives.
-- Durations are no longer negative after the system clock is set back.
-- `BronzeLayer` no longer warns about its own default lifetime.
-- SSH configuration steps pass their options by name (`timeout=30`).
-  SSHLibrary rejected the old form. "Set default configuration" steps now
-  use `Set Default Configuration` instead of the client keyword.
-- Templates from `--robot-template` no longer affect later calls to the
-  CLI entry point in the same process.
-- `pip install importobot` now works without dev dependencies: `pyyaml`,
-  `requests`, and `typing-extensions` are imported at runtime but were
-  not declared, so `import importobot` raised `ModuleNotFoundError`.
-- Template JSON files now ship in the wheel.
-- The SSH keyword registry listed `Create Directory` and `Enable Logging`,
-  which SSHLibrary does not have. Logging now maps to `Enable Ssh Logging`
-  and directory creation to `Execute Command`. A test compares the SSH
-  entries with the installed library.
-- Converted SSH steps now run on the remote host. The converter wrote
-  `Create Directory`, `Remove Directory`, `Create File`, and `Remove File`,
-  which SSHLibrary does not have, so Robot Framework used the
-  OperatingSystem keywords and changed the local machine. They are now
-  `Execute Command` calls followed by an SSHLibrary check.
-- SSH logins now use `Open Connection` followed by `Login`. The password
-  used to be passed as the port, which raised `ValueError`. A username
-  without a password is no longer passed as the connection alias.
-- The converter no longer emits `Disable Ssh Logging`, which does not exist.
-- `make bench` and `make perf-test` called a benchmark module that does
-  not exist. `perf-test` now runs only the `tests/performance` suite.
-- Nine positional-argument tests were misnamed and never collected.
-
-## [0.1.5] - 2026-02-18
-
-### Changed
-- **Client Module Refactoring**: Split `importobot.integrations.clients` into focused modules for better maintainability
-  - `base.py` - Shared API client functionality (BaseAPIClient, APISource protocol)
-  - `jira_xray.py` - JIRA/Xray platform client
-  - `testlink.py` - TestLink platform client
-  - `testrail.py` - TestRail platform client
-  - `zephyr.py` - Zephyr platform client
-- **API Client Modularity**: Implemented lazy loading for API clients, resulting in a 3x improvement in import speed while preserving all existing import paths.
-- **Test Quality Improvements**:
-  - Added 55 named constants in `tests/test_constants.py` to eliminate magic numbers, organized into 9 logical categories with clear section markers
-  - Replaced `tempfile` usage with pytest's `tmp_path` fixture (modern pattern)
-  - Added type annotations (`-> None`) to all test functions
-  - Added Arrange-Act-Assert comments to integration tests for clarity
-  - Documented growth strategy: single-file approach until 200 constants, then split into sub-modules
-- **Type Safety**: Removed mypy test override to enforce type checking across entire test suite
-- **Documentation Cleanup**: Removed subjective marketing terms ("enterprise", "professional") in favor of factual descriptions
-- **CI/CD Modernization**: Upgraded all workflows from `actions/checkout@v5` to `@v6`, added `config/**` to trigger paths
-- **Security Workflow**: Migrated from pip to uv with top-level permissions block
-- **Lint Target**: `make lint` now runs `ruff format --check` and `pycodestyle` in addition to `ruff check` and `pydocstyle`
-- **Typecheck Target**: Removed `pyright` from `make typecheck` (mypy and ty remain)
-- **CHANGELOG**: Consolidated duplicate `[Unreleased]` sections into one
-
-### Added
-- **Coverage Delta CI Job**: New `coverage-delta` workflow job measures test coverage on modified source files during PRs (60% minimum threshold)
-- **Pre-commit**: Added `.pre-commit-config.yaml`, `pre-commit` dev dependency, and `.github/workflows/pre-commit.yml` CI workflow
-- **Validate Target**: `make validate` now runs `pre-commit run --all-files` as a final check
-- **Security Subsystem (`importobot.security`)**: New dedicated package consolidating credential management, scanner checks, secure memory pools, template scanning, and security validation. Replaces ad-hoc helpers previously scattered under `utils/`. Public surface includes `CredentialManager`, `TemplateSecurityScanner`, `SecurityValidator`, and `SecureString`.
-- **Encrypted Credentials**: `CredentialManager` enforces Fernet encryption via the optional `security` extra (`pip install 'importobot[security]'`) and the `IMPORTOBOT_ENCRYPTION_KEY` environment variable. OS keyring storage supported via `IMPORTOBOT_KEYRING_SERVICE` / `IMPORTOBOT_KEYRING_USERNAME`.
-- **Command Sanitization**: New `importobot.utils.command_security` module hardens shell command construction against injection.
-- **International Token Support**: Token validation handles Unicode normalization (`IMPORTOBOT_MIN_TOKEN_LENGTH`).
-- **Enterprise Add-ons (`importobot_enterprise`)**: Optional package via `pip install 'importobot[enterprise]'` exposing `SoftwareHSM`, `SIEMManager` with stub Splunk and Elastic connectors, `EnterpriseComplianceEngine` for scoring rules that you define, and `rotate_credentials()` for re-wrapping ciphertexts.
-- **Wiki**: New [Key Rotation](wiki/Key-Rotation.md) and [SIEM Integration](wiki/SIEM-Integration.md) guides plus [ADR-0007](wiki/architecture/ADR-0007-secure-memory-pool-refactoring.md) covering the secure memory pool refactoring rationale.
-- **Security Test Coverage**: 23 new test modules under `tests/unit/security/` and `tests/unit/enterprise/` covering credential patterns, scanner checks, secure memory, template scanning, SIEM forwarding, key rotation, and compliance scoring (test suite total: 2,860).
-
-### Removed
-- **Backwards Compatibility Code** (0.1.x has no external users):
-  - Removed `importlib_metadata` fallback for Python < 3.8 (project requires Python 3.10+)
-  - Removed `setup_logger()` function - use `get_logger()` instead
-  - Removed `get_cache_stats()` alias - use `get_stats()` instead
-
-### Fixed
-- Fixed 24 syntax errors from incorrect type annotation replacements in test files
-- Fixed missing `Any` import in `tests/unit/test_hash_file_example.py`
-- Fixed environmental test failure in `test_resource_manager.py` by using pytest's `tmp_path` fixture instead of `/tmp`
-- Corrected missing `Any` imports and standardized import patterns across test files
-
-### Breaking Changes
 
 #### API Client Module Structure
 **Old import paths:**
@@ -337,9 +106,218 @@ stats = detection_cache.get_stats()
 
 **Migration:** Replace all `.get_cache_stats()` calls with `.get_stats()`. Return value structure is unchanged.
 
+### Security
+
+- Imported text can no longer add keywords to a converted suite. A line
+  break (including `\r`, `U+0085` and `U+2028`) in a step, test data,
+  expected result, tag or metadata field, or a run of spaces in a test
+  name, used to start a new keyword that ran with the suite. Earlier
+  versions are affected: review suites converted from exports you do not
+  trust, or convert them again.
+- The `BLOCK` command policy checks every command in a chain. It only
+  looked at the first word, so `ls ; rm -r /home/x` passed.
+- Command and injection checks run before credentials are encrypted.
+  Encrypting first left them nothing to check. Severities are lower case
+  everywhere, so critical findings appear in the summary.
+- The template scanner recognises EC, DSA and encrypted private keys and
+  credentials in connection URLs, and reads `.resource` files. A missing
+  folder no longer counts as clean, and long input no longer takes minutes.
+- Secrets and command text stay out of audit logs, error messages and
+  debug logs. Tokens in custom headers or request bodies no longer follow
+  a redirect to another host.
+- Secure memory returns text exactly as it was stored and is cleared when
+  its pool closes. The key from the keyring is used; a random key used to
+  replace it.
+- Path checks compare whole folder names, and layer names and record ids
+  cannot point outside the storage folder.
+- An SSH log in a directory that every user can write to gives a warning.
+- Dependencies in the lock file are updated to releases without known
+  vulnerabilities. One pillow advisory has no fixed release yet. On
+  Python 3.10, pillow, virtualenv and filelock stay at older releases,
+  because the fixed ones need 3.11; only charts and development tools use
+  them.
+- Inline Python (`${{...}}`) and method calls (`${NAME.method()}`) in
+  imported text are now literal. Robot Framework used to evaluate them
+  when the converted suite ran. Plain `${NAME}` variables still work.
+- `Get Variable Value` and the scoped `Set ... Variable` keywords now take
+  the variable as `$name`. With `${name}`, Robot Framework evaluated the
+  variable's value; a bare `name` was rejected as invalid.
+- Values in generated SSH file commands are passed literally when they
+  contain `%{ENV}`, `@{...}`, `&{...}`, automatic variables such as
+  `${TEST NAME}`, or whitespace other than plain spaces.
+- Whole-word safe-keyword matching: the credential scanner
+  no longer suppresses real credential values whose names happen to
+  contain dictionary substrings like `test`, `foo`, `bar`.
+  `test`/`foo`/`bar`/`baz`/`qux`/`xxx`/`yyy`/`zzz` are removed from
+  `SAFE_KEYWORDS`; `example`/`placeholder`/`demo`/`mock`/etc. remain.
+- `SecurityError` consolidated to a single class in
+  `importobot.exceptions`. Imports from
+  `importobot.security`, `importobot.security.types`, and
+  `importobot.services.security_gateway` now resolve to the same
+  class - `except SecurityError` works regardless of import path.
+- `SecurityValidator` and `CredentialManager` unified.
+  `importobot.utils.security` and `importobot.utils.credential_manager`
+  remain importable but now re-export the canonical classes from
+  `importobot.security`.
+- `SecureString.__eq__` uses `hmac.compare_digest`; `__hash__` returns
+  an HMAC-SHA256 derived value under a process-local key.
+- `SecureString` no longer keeps an unused second plaintext copy, and
+  `zeroize()` clears `_normalized_value` so plaintext does not survive
+  zeroization.
+- Failed credential encryption now redacts the parameter value and
+  raises a high-severity warning rather than leaving plaintext in the
+  output.
+
+### Added
+
+- Packaged `src/importobot/data/intent_patterns.yaml` so
+  the YAML ships inside installed wheels. The previous
+  `<repo_root>/config/intent_patterns.yaml` location crashed
+  `PatternMatcher()` with `FileNotFoundError` in production installs.
+- Exports of TestRail cases, Jira/Xray issues, TestLink suites and Zephyr
+  search results convert directly, whether saved by hand or fetched.
+- `--output` works with a positional input and after a fetch.
+- `with ApplicationContext()` activates the context and restores the
+  previous one at the end.
+- **Coverage Delta CI Job**: New `coverage-delta` workflow job measures test coverage on modified source files during PRs (60% minimum threshold)
+- **Pre-commit**: Added `.pre-commit-config.yaml`, `pre-commit` dev dependency, and `.github/workflows/pre-commit.yml` CI workflow
+- **Validate Target**: `make validate` now runs `pre-commit run --all-files` as a final check
+- **Security Subsystem (`importobot.security`)**: New dedicated package consolidating credential management, scanner checks, secure memory pools, template scanning, and security validation. Replaces ad-hoc helpers previously scattered under `utils/`. Public surface includes `CredentialManager`, `TemplateSecurityScanner`, `SecurityValidator`, and `SecureString`.
+- **Encrypted Credentials**: `CredentialManager` enforces Fernet encryption via the optional `security` extra (`pip install 'importobot[security]'`) and the `IMPORTOBOT_ENCRYPTION_KEY` environment variable. OS keyring storage supported via `IMPORTOBOT_KEYRING_SERVICE` / `IMPORTOBOT_KEYRING_USERNAME`.
+- **Command Sanitization**: New `importobot.utils.command_security` module hardens shell command construction against injection.
+- **International Token Support**: Token validation handles Unicode normalization (`IMPORTOBOT_MIN_TOKEN_LENGTH`).
+- **Enterprise Add-ons (`importobot_enterprise`)**: Optional package via `pip install 'importobot[enterprise]'` exposing `InMemoryKeyStore`, `SIEMManager` with stub Splunk and Elastic sinks, `EnterpriseComplianceEngine` for scoring rules that you define, and `rotate_credentials()` for re-wrapping ciphertexts.
+- **Wiki**: New [Key Rotation](wiki/Key-Rotation.md) and [SIEM Integration](wiki/SIEM-Integration.md) guides plus [ADR-0007](wiki/architecture/ADR-0007-secure-memory-pool-refactoring.md) covering the secure memory pool refactoring rationale.
+- **Security Test Coverage**: 23 new test modules under `tests/unit/security/` and `tests/unit/enterprise/` covering credential patterns, scanner checks, secure memory, template scanning, SIEM forwarding, key rotation, and compliance scoring.
+
+### Changed
+
+- A value that a step does not give becomes an undefined variable, so the
+  suite fails when it runs. It used to become an invented value such as
+  `testuser` or `SELECT 1`, and the test could pass without testing the
+  case.
+- Templates from `--robot-template` apply to suites of shell commands.
+  Other suites convert as they do without a template, with a warning that
+  names the test. Convert suites again that an earlier version made with
+  this option: steps such as "Click login button" became log messages.
+- Applying suggestions only fills gaps. It no longer rewords steps or
+  invents expected results.
+- Loading local files is rate limited only if
+  `IMPORTOBOT_SECURITY_RATE_LIMIT` is set.
+- The progress callback of `fetch_all()` is optional.
+- Format detection gives the same answer at every size. Exports over
+  50,000 characters went through a separate search that often returned
+  "unknown".
+- CI: the secret scan, bandit and the commit message check could not fail.
+  They can now. pip-audit checks the lock file. Publishing runs the tests
+  first and stops if the version or the token is missing.
+- SIEM stub connectors renamed to `LoggingSplunkSink` /
+  `LoggingElasticSink` to make the simulated nature explicit. Old `SplunkHECConnector` / `ElasticConnector` names
+  remain as aliases through 0.1.x and are scheduled for removal in
+  0.2.0. Per-connector failures are now caught and logged so a single
+  broken sink no longer prevents later sinks from receiving events.
+- `SoftwareHSM` renamed to `InMemoryKeyStore` with explicit
+  "NOT A REAL HSM" guidance and per-operation mutex.
+  `SoftwareHSM` remains as an alias through 0.1.x.
+- **Client Module Refactoring**: Split `importobot.integrations.clients` into focused modules for better maintainability
+  - `base.py` - Shared API client functionality (BaseAPIClient, APISource protocol)
+  - `jira_xray.py` - JIRA/Xray platform client
+  - `testlink.py` - TestLink platform client
+  - `testrail.py` - TestRail platform client
+  - `zephyr.py` - Zephyr platform client
+- **API Client Modularity**: Implemented lazy loading for API clients, resulting in a 3x improvement in import speed while preserving all existing import paths.
+- **Test Quality Improvements**:
+  - Added 55 named constants in `tests/test_constants.py` to eliminate magic numbers, organized into 9 logical categories with clear section markers
+  - Replaced `tempfile` usage with pytest's `tmp_path` fixture (modern pattern)
+  - Added type annotations (`-> None`) to all test functions
+  - Added Arrange-Act-Assert comments to integration tests for clarity
+  - Documented growth strategy: single-file approach until 200 constants, then split into sub-modules
+- **Type Safety**: Removed mypy test override to enforce type checking across entire test suite
+- **Documentation Cleanup**: Removed subjective marketing terms ("enterprise", "professional") in favor of factual descriptions
+- **CI/CD Modernization**: Upgraded all workflows from `actions/checkout@v5` to `@v6`, added `config/**` to trigger paths
+- **Security Workflow**: Migrated from pip to uv with top-level permissions block
+- **Lint Target**: `make lint` now runs `ruff format --check` in addition to `ruff check` and `pydocstyle`
+
+### Removed
+
+- `pyright` removed from dev dependencies. `make typecheck`
+  uses `ty` + `mypy`; install pyright manually if you want to run it
+  ad-hoc.
+- `asv` no longer a production install dependency. It now
+  lives only in the `dev` group.
+- Dead code: about 4,000 lines of unreferenced modules, functions, and
+  tests that only exercised them. Includes `core.conversion_strategies`
+  (a duplicate of `cli.handlers`), `utils.error_handling`,
+  `utils.data_extraction`, `utils.runtime_paths`, the unused bronze
+  `evidence_evaluator` and `context_searcher`, and the stub SSH test
+  generators. None were part of the documented public API.
+- More code without callers: the Zephyr parsers, the context analyzer, the
+  validation decorator, context and pipeline, the progress decorators, the
+  JSON backup helpers, a second `StorageBackend`, and the field-type and
+  command generators.
+- `LazyDataLoader.load_templates` no longer runs a simulated
+  preprocessing loop that only burned CPU, and no longer adds
+  `__index__`/`__precomputed__` keys to its result.
+- `core.keyword_loader` and `data/keywords/*.json`, which only tests used.
+  The 19 real SSH keywords that were missing from `keywords_registry`
+  moved there first, along with the login security guidance.
+- `PerformanceCache` object cache, which nothing wrote to. Its
+  `object_cache_size` field, always 0, is gone from `get_stats()` and
+  from the telemetry extras.
+- Dev dependencies `black`, `pycodestyle`, `seaborn`, and the
+  `importobot-mcp` script entry, which pointed at a missing module.
+- **Backwards Compatibility Code** (0.1.x has no external users):
+  - Removed `importlib_metadata` fallback for Python < 3.8 (project requires Python 3.10+)
+  - Removed `setup_logger()` function - use `get_logger()` instead
+  - Removed `get_cache_stats()` alias - use `get_stats()` instead
+
+### Fixed
+
+- A server error during a Zephyr fetch is reported. The client used to save
+  part of the suite and report success. It also stopped early on short
+  pages. `Retry-After` is honoured, requests have a timeout, and a rejected
+  token is reported as such.
+- Restoring a backup checks and copies it before replacing the layer, and a
+  failed write keeps the previous record. The bronze layer returns stored
+  records as well as those in memory.
+- Database, API and web steps use keywords and arguments that the installed
+  libraries accept. `#`, tabs and repeated spaces in imported text stay
+  part of the value.
+- Suggestions no longer ask for steps that a test has, or take a list such
+  as `[1, 2, 3]` for a missing parameter.
+- A telemetry exporter can no longer change what the next one receives.
+- Durations are no longer negative after the system clock is set back.
+- `BronzeLayer` no longer warns about its own default lifetime.
+- SSH configuration steps pass their options by name (`timeout=30`).
+  SSHLibrary rejected the old form. "Set default configuration" steps now
+  use `Set Default Configuration` instead of the client keyword.
+- Templates from `--robot-template` no longer affect later calls to the
+  CLI entry point in the same process.
+- `pip install importobot` now works without dev dependencies: `pyyaml`,
+  `requests`, and `typing-extensions` are imported at runtime but were
+  not declared, so `import importobot` raised `ModuleNotFoundError`.
+- Template JSON files now ship in the wheel.
+- The SSH keyword registry listed `Create Directory` and `Enable Logging`,
+  which SSHLibrary does not have. Logging now maps to `Enable Ssh Logging`
+  and directory creation to `Execute Command`. A test compares the SSH
+  entries with the installed library.
+- Converted SSH steps now run on the remote host. The converter wrote
+  `Create Directory`, `Remove Directory`, `Create File`, and `Remove File`,
+  which SSHLibrary does not have, so Robot Framework used the
+  OperatingSystem keywords and changed the local machine. They are now
+  `Execute Command` calls followed by an SSHLibrary check.
+- SSH logins now use `Open Connection` followed by `Login`. The password
+  used to be passed as the port, which raised `ValueError`. A username
+  without a password is no longer passed as the connection alias.
+- The converter no longer emits `Disable Ssh Logging`, which does not exist.
+- `make bench` and `make perf-test` called a benchmark module that does
+  not exist. `perf-test` now runs only the `tests/performance` suite.
+- Nine positional-argument tests were misnamed and never collected.
+- Fixed environmental test failure in `test_resource_manager.py` by using pytest's `tmp_path` fixture instead of `/tmp`
+
 ### Technical Details
+
 - Blueprint storage classes moved to `blueprints/storage.py` (StepPattern, SuiteSettings, etc.)
-- Test suite: **1541/1541 tests passing (100% pass rate)** at time of this work
 - Mypy enforcement now applies to tests (removed `[[tool.mypy.overrides]]` for `tests.*`)
 - Architecture Decision Record: `wiki/architecture/ADR-0006-client-module-refactoring.md`
 - Performance validation: No regression detected, lazy loading provides 3x import speed improvement

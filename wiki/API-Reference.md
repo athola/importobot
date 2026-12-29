@@ -42,9 +42,11 @@ This module defines all custom exceptions raised by Importobot:
 -   `ValidationError`: Raised when input data fails validation checks.
 -   `ConversionError`: Raised when an error occurs during the conversion process.
 -   `ParseError`: Raised when an input file cannot be parsed.
--   `FileNotFound`: Raised when a specified file does not exist.
+-   `FileNotFound`: Raised when a specified file does not exist. It is also a built-in `FileNotFoundError`, so either name catches it.
 -   `FileAccessError`: Raised when a file cannot be accessed due to permissions or other issues.
 -   `SuggestionError`: Raised when an error occurs within the suggestion engine.
+-   `ConfigurationError`: Raised when the application's configuration is invalid.
+-   `SecurityError`: Raised when a security check fails, such as an invalid credential.
 
 ## Advanced API Utilities (`importobot.api`)
 

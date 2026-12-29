@@ -17,7 +17,7 @@ class ConversionError(ImportobotError):
     """Indicate an error during the conversion process."""
 
 
-class FileNotFound(ImportobotError):
+class FileNotFound(ImportobotError, FileNotFoundError):
     """Indicate that a required file could not be found."""
 
 
