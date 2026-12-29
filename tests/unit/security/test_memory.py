@@ -65,6 +65,17 @@ class TestLargeBufferChecksumPath:
             mem.zeroize()
 
 
+class TestTamperCheck:
+    """Bytes that changed behind the class are not handed out."""
+
+    def test_changed_bytes_are_detected(self) -> None:
+        mem = SecureMemory(b"hello")
+        mem._data[0] ^= 1
+        assert mem.verify_integrity() is False
+        with pytest.raises(SecurityError, match="integrity check failed"):
+            mem.reveal()
+
+
 class TestReprPrivacy:
     """repr/str must never reveal protected bytes."""
 
