@@ -105,7 +105,7 @@ Common environment variables:
 
 | Variable | Purpose |
 | --- | --- |
-| `IMPORTOBOT_ENCRYPTION_KEY` | Fernet key (32-byte base64) for credential encryption |
+| `IMPORTOBOT_ENCRYPTION_KEY` | Fernet key (32-byte base64) for credential encryption, or a passphrase longer than 32 bytes |
 | `IMPORTOBOT_KEYRING_SERVICE` / `IMPORTOBOT_KEYRING_USERNAME` | Load the encryption key from the OS keyring |
 | `IMPORTOBOT_MIN_TOKEN_LENGTH` | Token length floor (default 12, hard floor 8) |
 | `IMPORTOBOT_MAX_JSON_SIZE_MB` | Largest JSON input accepted, from a file or a string (default 10) |

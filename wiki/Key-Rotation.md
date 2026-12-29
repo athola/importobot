@@ -61,3 +61,18 @@ safely.
   ciphertext before replacing the old key.
 - Always keep backups of ciphertexts until you confirm the new key works across all
   services consuming Importobot.
+
+## Passphrases
+
+A key can also be a passphrase longer than 32 bytes. Importobot derives the
+encryption key from it with scrypt and a random salt, which it stores in front
+of the ciphertext. Prefer a generated key where you can: deriving one takes a
+fraction of a second for each manager.
+
+## Credentials from 0.1.4
+
+Data that 0.1.4 encrypted with a URL-safe Fernet key can be read. With any other
+key, enter the credentials again and encrypt them anew: 0.1.4 used only the
+first 32 bytes of a passphrase. Without a key, and with a key containing `+` or
+`/`, as `openssl rand -base64 32` often produces, it only encoded the
+credentials in base64. Treat credentials stored that way as exposed.
