@@ -76,8 +76,7 @@ class ApplicationContext:
 
     def __enter__(self) -> ApplicationContext:
         """Make this the context of the current thread for the block."""
-        previous = getattr(_context_storage, "context", None)
-        self._replaced.append(None if previous is self else previous)
+        self._replaced.append(getattr(_context_storage, "context", None))
         set_context(self)
         return self
 
@@ -87,10 +86,16 @@ class ApplicationContext:
         exc_val: BaseException | None,
         exc_tb: object,
     ) -> Literal[False]:
-        """Clean up and return to the context that was active before."""
-        self.reset()
+        """Clean up and return to the context that was active before.
+
+        A block inside another block of the same context leaves the cleanup to
+        the outer one, which is still using it.
+        """
         previous = self._replaced.pop()
-        if previous is None:
+        outermost = not self._replaced
+        if outermost:
+            self.reset()
+        if previous is None or (outermost and previous is self):
             clear_context()
         else:
             set_context(previous)

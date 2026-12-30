@@ -405,6 +405,25 @@ class TestContextManager:
         with pytest.raises(ValueError, match="Test exception"), context:
             raise ValueError("Test exception")
 
+    def test_entering_the_active_context_again(self) -> None:
+        """Only the outermost block cleans up."""
+        with ApplicationContext() as context:
+            cache = context.performance_cache
+            with context:
+                pass
+            assert get_context() is context
+            assert context.performance_cache is cache
+
+            with ApplicationContext() as other:
+                with context:
+                    assert get_context() is context
+                assert get_context() is other
+                assert context.performance_cache is cache
+            assert get_context() is context
+
+        assert get_context() is not context
+        assert context._performance_cache is None
+
     def test_nested_context_managers(self) -> None:
         """Test nested context managers work correctly."""
         initial_size = cast(int, get_registry_stats()["size"])
