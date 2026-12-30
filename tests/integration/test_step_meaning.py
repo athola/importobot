@@ -161,6 +161,14 @@ NEGATED: list[tuple[Step, str]] = [
         ("Ensure logs/a.txt no longer exists", "", ""),
         "File Should Not Exist    logs/a.txt",
     ),
+    (
+        ("Verify the text", "abc", 'The text does not contain "x"'),
+        "SeleniumLibrary.Page Should Not Contain    x",
+    ),
+    (
+        ("Verify the text", "abc", "The text does not contain x"),
+        "SeleniumLibrary.Page Should Not Contain    ${UNEXPECTED_TEXT}",
+    ),
 ]
 
 

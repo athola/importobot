@@ -234,6 +234,9 @@ class WebKeywordGenerator(BaseKeywordGenerator):
                 "present",
                 "contain",
             ):
+                # "Does not contain x" names the text; the data is something else
+                if outcome.kind == "contain" and plain_value(test_data):
+                    test_data = ""
                 return self.generate_absence_keyword(
                     outcome, expected, test_data, library_context
                 )
