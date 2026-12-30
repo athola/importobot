@@ -182,3 +182,16 @@ def test_steps_that_run_nothing_fail() -> None:
         ("Fail", 'Step not converted: {"colour": "red"}'),
     ]
     assert "    # Expected: link down" in text.splitlines()
+
+
+def test_a_test_without_steps_does_not_switch_the_templates_off() -> None:
+    """One such test used to undo the templates for the whole file, silently."""
+    cases = [{"name": "Draft"}, {"name": "A", "steps": [UNAME]}]
+
+    draft, other = _suite({"testCases": cases}).tests
+
+    assert _calls(draft) == [("Fail", "No test steps found in the source")]
+    assert _calls(other) == [
+        ("Switch Connection", "Remote"),
+        ("Execute Command", "uname"),
+    ]

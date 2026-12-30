@@ -56,8 +56,6 @@ class Blueprint:
 
         for test_case in test_cases:
             steps = parser.find_steps(test_case)
-            if not steps:
-                return None
             step_groups.append(steps)
 
             context = self._build_match_context(steps)

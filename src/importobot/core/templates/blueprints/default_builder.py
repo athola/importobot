@@ -7,7 +7,7 @@ from typing import Any
 
 from importobot.core.keyword_generator import GenericKeywordGenerator
 from importobot.core.keyword_imports import required_libraries
-from importobot.core.keywords.base_generator import unreadable_step
+from importobot.core.keywords.base_generator import NO_STEPS, unreadable_step
 from importobot.core.pattern_matcher import RobotFrameworkLibrary
 from importobot.utils.logging import get_logger
 from importobot.utils.step_processing import extract_step_information
@@ -199,6 +199,8 @@ def _render_default_suite(
         lines.extend(render_test_metadata(test_case, command))
 
         # Steps
+        if not steps:
+            lines.append(NO_STEPS)
         state = RenderState()
         for step_index, step in enumerate(_in_order(steps)):
             step_lines = _render_command_step(step, command, state, step_index)

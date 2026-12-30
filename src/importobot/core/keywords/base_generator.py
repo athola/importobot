@@ -27,6 +27,9 @@ from importobot.utils.validation import (
 
 logger = get_logger()
 
+# A test that does nothing would be reported as passed
+NO_STEPS = "    Fail    No test steps found in the source"
+
 _NAME_FIELDS = ["name", "title", "testname", "summary"]
 _DESCRIPTION_FIELDS = ["description", "objective", "documentation"]
 # Shown as steps or as tags
@@ -149,8 +152,7 @@ class BaseKeywordGenerator(KeywordGenerator, ABC):
         parser = self._get_parser()
         steps = parser.find_steps(test_data)
         if not steps:
-            # A test that does nothing would be reported as passed
-            lines.append("    Fail    No test steps found in the source")
+            lines.append(NO_STEPS)
         else:
             for step in steps:
                 lines.extend(

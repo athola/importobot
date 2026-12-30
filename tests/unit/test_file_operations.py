@@ -85,8 +85,9 @@ class TestLoadJsonFile:
         with pytest.raises(
             exceptions.FileNotFound,
             match=rf"Could not find JSON file: {re.escape(str(non_existent_file))}",
-        ):
+        ) as error:
             load_json_file(str(non_existent_file))
+        assert isinstance(error.value, FileNotFoundError)
 
     def test_load_json_file_corrupted_json_gives_helpful_error(self) -> None:
         """User gets helpful error message when JSON file is corrupted."""
