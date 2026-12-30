@@ -128,7 +128,8 @@ def _read_json_file(file_path: str) -> Any:
     Returns:
         Raw JSON data
     """
-    with open(file_path, encoding="utf-8") as f:
+    # "-sig" skips the byte order mark that Windows programs write
+    with open(file_path, encoding="utf-8-sig") as f:
         return json.load(f)
 
 

@@ -11,7 +11,7 @@ from robot.api import TestSuite
 
 from importobot import exceptions
 from importobot.__main__ import main
-from importobot.core.converter import apply_conversion_suggestions
+from importobot.core.converter import JsonToRobotConverter, apply_conversion_suggestions
 from importobot.utils import json_utils
 
 CASE = {"name": "T", "steps": [{"step": "Log it", "testData": "message: hi"}]}
@@ -148,3 +148,13 @@ def test_fetched_data_converts_with_its_folder(cli: Any, args: list[str]) -> Non
     assert cli(*args) == 0
 
     assert _files()[3:] == ["out/lonely.meta.robot", "out/zephyr-1.robot"]
+
+
+def test_a_byte_order_mark_is_not_corruption(cli: Any) -> None:
+    """Windows programs put one at the start of UTF-8 files."""
+    Path("x.json").write_text("\ufeff" + json.dumps(CASE), encoding="utf-8")
+
+    assert cli("x.json", "o.robot") == 0
+    assert _test_names("o.robot") == ["T"]
+    text = Path("x.json").read_text(encoding="utf-8")
+    assert "\nT\n" in JsonToRobotConverter().convert(text)

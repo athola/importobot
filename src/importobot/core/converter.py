@@ -50,7 +50,7 @@ class JsonToRobotConverter:
         validate_not_empty(json_string, "JSON string")
 
         try:
-            json_data = json.loads(json_string)
+            json_data = json.loads(json_string.removeprefix("\ufeff"))
         except json.JSONDecodeError as e:
             raise exceptions.ParseError(
                 f"Invalid JSON at line {e.lineno}: {e.msg}"
