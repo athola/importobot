@@ -462,6 +462,9 @@ stats = detection_cache.get_stats()
 - **CLI Interface**: Enhanced with `--fetch-format` and shared credential flags for API integration.
 - **Documentation**: Improved across README.md, User Guide, and Deployment Guide with API integration examples.
 - **Public API**: Extended with programmatic access to platform clients via `importobot.integrations.clients`.
+- The locked dependencies are up to date and tested with Robot Framework 7.5,
+  pandas 3 and NumPy 2.5. The oldest supported versions stay the same, and
+  Python 3.10 stays on pandas 2.3.
 - Split `blueprints.py` into modular components (`registry.py`, `models.py`, `utils.py`, `cli_builder.py`, `render.py`) with improved error reporting.
 - Renamed helper APIs from "fallback" to "default/secondary" for consistent terminology.
 
