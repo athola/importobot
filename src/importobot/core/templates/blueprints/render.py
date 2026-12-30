@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-import os
 import re
 from typing import Any
+
+from importobot.utils.env import flag_from_env
 
 from .default_builder import _build_command_suite
 from .models import Blueprint
@@ -35,17 +36,9 @@ BLUEPRINTS: tuple[Blueprint, ...] = (
 
 def render_with_blueprints(data: Any) -> str | None:
     """Render Robot Framework content using registered blueprints."""
-    forced = os.getenv("IMPORTOBOT_FORCE_BLUEPRINTS", "0").lower() in {
-        "1",
-        "true",
-        "yes",
-    }
-    if os.getenv("IMPORTOBOT_DISABLE_BLUEPRINTS", "0").lower() in {
-        "1",
-        "true",
-        "yes",
-    }:
+    if flag_from_env("IMPORTOBOT_DISABLE_BLUEPRINTS"):
         return None
+    forced = flag_from_env("IMPORTOBOT_FORCE_BLUEPRINTS")
     if not forced and not TEMPLATE_STATE.get("enabled", False):
         return None
     for blueprint in BLUEPRINTS:

@@ -59,6 +59,7 @@ from importobot.core.templates.blueprints.storage import (
     TemplateRegistry,
     _validate_template_content,
 )
+from importobot.utils.env import flag_from_env
 from importobot.utils.logging import get_logger
 
 MAX_TEMPLATE_FILES = 512
@@ -75,13 +76,24 @@ ALLOWED_TEMPLATE_SUFFIXES = (
 
 TEMPLATE_CACHE_VERSION = 2
 
+# Keywords that take a command, longer names first, and the library each one
+# belongs to. None means the library of the connection in use.
+_COMMAND_KEYWORDS: tuple[tuple[str, str | None], ...] = (
+    ("Write", None),
+    ("Execute Command", None),
+    ("Run And Return Stdout", "OperatingSystem"),
+    ("Run Process", "Process"),
+    ("Start Process", "Process"),
+    ("Run", "OperatingSystem"),
+)
 
-def _prepare_template_entry(
-    raw_entry: str, safe_root: Path
-) -> tuple[str | None, Path] | None:
-    if not raw_entry:
-        return None
 
+def _prepare_template_entry(raw_entry: str, safe_root: Path) -> tuple[str | None, Path]:
+    """Split NAME=PATH and return the path if it may be read.
+
+    Raises:
+        TemplateIngestionError: If the path cannot be used
+    """
     key_override: str | None = None
     entry = raw_entry
     if "=" in raw_entry:
@@ -89,29 +101,23 @@ def _prepare_template_entry(
         if potential_key:
             key_override = potential_key.strip()
             entry = potential_path
+    if not entry:
+        raise TemplateIngestionError("the path is empty")
 
     candidate_path = Path(entry).expanduser()
     if candidate_path.is_symlink():
-        logger.warning("Skipping template source symlink %s", entry)
-        return None
+        raise TemplateIngestionError("it is a symlink; name the file it points to")
 
     candidate = candidate_path.resolve()
-    allow_external = os.getenv("IMPORTOBOT_ALLOW_EXTERNAL_TEMPLATES", "0") == "1"
-
-    try:
-        candidate.relative_to(safe_root)
-    except ValueError:
-        if not allow_external:
-            logger.warning(
-                "Skipping template source outside working directory: %s",
-                candidate,
-            )
-            return None
-        logger.debug("Allowing template outside working directory: %s", candidate)
-
+    if not candidate.is_relative_to(safe_root) and not flag_from_env(
+        "IMPORTOBOT_ALLOW_EXTERNAL_TEMPLATES"
+    ):
+        raise TemplateIngestionError(
+            f"it is outside the working directory {safe_root}; set "
+            "IMPORTOBOT_ALLOW_EXTERNAL_TEMPLATES=1 to allow that"
+        )
     if not candidate.exists():
-        logger.warning("Skipping missing template source: %s", entry)
-        return None
+        raise TemplateIngestionError("no such file or directory")
 
     return key_override, candidate
 
@@ -123,6 +129,10 @@ def configure_template_sources(entries: Sequence[str]) -> None:
     invoke it as part of initial setup rather than on hot paths.
     Only files under the current working directory are ingested to prevent
     accidental traversal of sensitive paths (e.g., via ``~`` expansion).
+
+    Raises:
+        TemplateIngestionError: If an entry cannot be used. Files that are only
+            found in a named directory are skipped with a warning instead.
     """
     safe_root = Path.cwd().resolve()
     TEMPLATE_REGISTRY.clear()
@@ -134,26 +144,21 @@ def configure_template_sources(entries: Sequence[str]) -> None:
     ingested_files = 0
 
     for raw_entry in entries:
-        prepared = _prepare_template_entry(raw_entry, safe_root)
-        if prepared is None:
-            continue
-
-        key_override, candidate = prepared
-
-        if TEMPLATE_STATE["base_dir"] is None:
-            TEMPLATE_STATE["base_dir"] = (
-                candidate if candidate.is_dir() else candidate.parent
-            )
-
         try:
+            key_override, candidate = _prepare_template_entry(raw_entry, safe_root)
+            if TEMPLATE_STATE["base_dir"] is None:
+                TEMPLATE_STATE["base_dir"] = (
+                    candidate if candidate.is_dir() else candidate.parent
+                )
             ingested_files, limit_hit = _process_template_candidate(
                 candidate, key_override, ingested_files
             )
-            if limit_hit:
-                TEMPLATE_STATE["enabled"] = ingested_files > 0
-                return
         except TemplateIngestionError as err:
-            logger.warning("Skipping template source %s: %s", candidate, err)
+            raise TemplateIngestionError(
+                f"Cannot use template {raw_entry}: {err}"
+            ) from err
+        if limit_hit:
+            break
     TEMPLATE_STATE["enabled"] = ingested_files > 0
 
 
@@ -161,7 +166,12 @@ def _process_template_candidate(
     candidate: Path, key_override: str | None, ingested_files: int
 ) -> tuple[int, bool]:
     if candidate.is_dir():
-        return _ingest_directory_sources(candidate, key_override, ingested_files)
+        total, limit_hit = _ingest_directory_sources(
+            candidate, key_override, ingested_files
+        )
+        if total == ingested_files and not limit_hit:
+            raise TemplateIngestionError("the directory holds no usable template")
+        return total, limit_hit
     return _ingest_single_source(candidate, key_override, ingested_files)
 
 
@@ -169,7 +179,7 @@ def _ingest_directory_sources(
     directory: Path, key_override: str | None, ingested_files: int
 ) -> tuple[int, bool]:
     for child in sorted(directory.iterdir()):
-        if child.is_symlink() or not child.is_file():
+        if not child.is_file():
             continue
         if _has_reached_template_limit(ingested_files):
             return ingested_files, True
@@ -317,47 +327,37 @@ def _register_template(path: Path, key_override: str | None) -> None:
     except OSError as exc:
         raise TemplateIngestionError(f"Failed to stat template {path}: {exc}") from exc
 
-    cache_payload = _load_template_cache(path, stat)
-    if cache_payload is not None:
-        content = cache_payload["content"]
-        analysis = _deserialize_analysis(cache_payload["analysis"])
-        _apply_template_analysis(analysis, base_dir=path.parent)
-    else:
-        try:
-            raw_content = path.read_text(encoding="utf-8")
-        except OSError as exc:
-            raise TemplateIngestionError(
-                f"Failed to read template {path}: {exc}"
-            ) from exc
-
-        content = _sanitize_template_payload(raw_content)
-
-        try:
-            analysis = _learn_from_template(content, base_dir=path.parent)
-        except ValueError as exc:
-            raise TemplateIngestionError(f"Malformed template {path}: {exc}") from exc
-        _store_template_cache(path, stat, content, analysis)
-
+    cached = _load_template_cache(path, stat)
+    content = cached["content"] if cached else _read_template_text(path)
+    # Refuses unsafe content, so this comes before anything is learned from it
     template_obj = SandboxedTemplate(content)
+
+    if cached:
+        analysis = _deserialize_analysis(cached["analysis"])
+    else:
+        analysis = _analyze_template_content(content)
+        _store_template_cache(path, stat, content, analysis)
+    _apply_template_analysis(analysis, base_dir=path.parent)
+
     for key in _derive_template_keys(key_override or path.stem):
         if key and TEMPLATE_REGISTRY.get(key) is None:
             TEMPLATE_REGISTRY.register(key, template_obj)
 
 
 def _register_resource(path: Path, *, base_dir: Path | None) -> None:
+    content = _read_template_text(path)
+    _validate_template_content(content)
+    _apply_template_analysis(_analyze_template_content(content), base_dir=base_dir)
+    _register_resource_path(path, base_dir=base_dir)
+
+
+def _read_template_text(path: Path) -> str:
     try:
-        raw_content = path.read_text(encoding="utf-8")
+        return _sanitize_template_payload(path.read_text(encoding="utf-8"))
+    except UnicodeDecodeError as exc:
+        raise TemplateIngestionError(f"{path} is not UTF-8 text: {exc}") from exc
     except OSError as exc:
-        raise TemplateIngestionError(f"Failed to read resource {path}: {exc}") from exc
-    content = _sanitize_template_payload(raw_content)
-    try:
-        _validate_template_content(content)
-        _learn_from_template(content, base_dir=base_dir)
-        _register_resource_path(path, base_dir=base_dir)
-    except Exception as exc:  # pragma: no cover - defensive guard
-        raise TemplateIngestionError(
-            f"Resource contains invalid content {path}: {exc}"
-        ) from exc
+        raise TemplateIngestionError(f"Failed to read {path}: {exc}") from exc
 
 
 def _sanitize_template_payload(content: str) -> str:
@@ -558,14 +558,6 @@ def _save_setting(
         settings.test_teardown = lines.copy()
 
 
-def _learn_from_template(
-    content: str, *, base_dir: Path | None = None
-) -> TemplateAnalysis:
-    analysis = _analyze_template_content(content)
-    _apply_template_analysis(analysis, base_dir=base_dir)
-    return analysis
-
-
 def _analyze_template_content(content: str) -> TemplateAnalysis:
     lines = content.splitlines()
     total = len(lines)
@@ -636,38 +628,14 @@ def _identify_keyword_and_command(
     block: list[str], base_library: str | None
 ) -> tuple[str | None, str | None, str | None]:
     """Return detected keyword, library, and command payload."""
-    telnet_context = _is_telnet_block(block)
-
     for raw_line in block:
         stripped = raw_line.strip()
-        if stripped.startswith("Write"):
-            keyword = "Write"
-            library = base_library or "SSHLibrary"
-            command_line = stripped.split("Write", 1)[1].strip()
-        elif stripped.startswith("Execute Command"):
-            keyword = "Execute Command"
-            library = base_library or ("Telnet" if telnet_context else "SSHLibrary")
-            command_line = stripped.split("Execute Command", 1)[1].strip()
-        elif stripped.startswith("Run And Return Stdout"):
-            keyword = "Run And Return Stdout"
-            library = "OperatingSystem"
-            command_line = stripped.split("Run And Return Stdout", 1)[1].strip()
-        elif stripped.startswith("Run Process"):
-            keyword = "Run Process"
-            library = "Process"
-            command_line = stripped.split("Run Process", 1)[1].strip()
-        elif stripped.startswith("Start Process"):
-            keyword = "Start Process"
-            library = "Process"
-            command_line = stripped.split("Start Process", 1)[1].strip()
-        elif stripped.startswith("Run "):
-            keyword = "Run"
-            library = "OperatingSystem"
-            command_line = stripped.split("Run", 1)[1].strip()
-        else:
-            continue
-
-        return keyword, library, command_line
+        for keyword, library in _COMMAND_KEYWORDS:
+            # "Run" is also the start of other keywords, such as "Run Keyword If"
+            if stripped.startswith("Run " if keyword == "Run" else keyword):
+                telnet = keyword == "Execute Command" and _is_telnet_block(block)
+                default = base_library or ("Telnet" if telnet else "SSHLibrary")
+                return keyword, library or default, stripped[len(keyword) :].strip()
 
     return None, base_library, None
 
@@ -780,16 +748,14 @@ def _apply_template_analysis(
 
 
 def _template_cache_enabled() -> bool:
-    return os.getenv("IMPORTOBOT_BLUEPRINT_CACHE", "1") != "0"
+    return flag_from_env("IMPORTOBOT_BLUEPRINT_CACHE", default=True)
 
 
 def _template_cache_dir() -> Path:
     default_root = Path(".importobot/cache/blueprints")
-    root = Path(
+    return Path(
         os.getenv("IMPORTOBOT_BLUEPRINT_CACHE_DIR", str(default_root))
     ).expanduser()
-    root.mkdir(parents=True, exist_ok=True)
-    return root
 
 
 def _template_cache_key(path: Path) -> str:
@@ -801,16 +767,13 @@ def _load_template_cache(path: Path, stat: os.stat_result) -> dict[str, Any] | N
         return None
     cache_file = _template_cache_dir() / f"{_template_cache_key(path)}.json"
     try:
-        raw = cache_file.read_text(encoding="utf-8")
+        payload = json.loads(cache_file.read_text(encoding="utf-8"))
     except FileNotFoundError:
         return None
-    except OSError as exc:  # pragma: no cover - filesystem edge cases
-        logger.debug("Failed reading template cache for %s: %s", path, exc)
+    except (OSError, ValueError) as exc:
+        logger.debug("Cannot use the template cache for %s: %s", path, exc)
         return None
-    try:
-        payload = json.loads(raw)
-    except json.JSONDecodeError:
-        logger.debug("Invalid template cache payload for %s", path)
+    if not isinstance(payload, dict):
         return None
     if payload.get("version") != TEMPLATE_CACHE_VERSION:
         return None
@@ -833,8 +796,7 @@ def _store_template_cache(
 ) -> None:
     if not _template_cache_enabled():
         return
-    cache_dir = _template_cache_dir()
-    cache_file = cache_dir / f"{_template_cache_key(path)}.json"
+    cache_file = _template_cache_dir() / f"{_template_cache_key(path)}.json"
     payload = {
         "version": TEMPLATE_CACHE_VERSION,
         "mtime_ns": stat.st_mtime_ns,
@@ -843,6 +805,7 @@ def _store_template_cache(
         "analysis": _serialize_analysis(analysis),
     }
     try:
+        cache_file.parent.mkdir(parents=True, exist_ok=True)
         tmp = cache_file.with_suffix(".json.tmp")
         tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
         tmp.replace(cache_file)

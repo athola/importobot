@@ -210,6 +210,32 @@ def test_mistyped_source_stops_the_conversion(
     assert not (tmp_path / "o.robot").exists()
 
 
+@pytest.mark.parametrize("name", ["../out.robot", "link.robot", "notes.md", "empty"])
+def test_unusable_template_stops_the_conversion(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    name: str,
+) -> None:
+    """The suite would otherwise be written without the template asked for."""
+    work = tmp_path / "work"
+    (work / "empty").mkdir(parents=True)
+    monkeypatch.chdir(work)
+    for file in ("../out.robot", "notes.md", "real.robot"):
+        Path(file).write_text("*** Test Cases ***\n", encoding="utf-8")
+    Path("link.robot").symlink_to("real.robot")
+    source = _write(work / "x.json")
+    monkeypatch.setattr(
+        "sys.argv", ["importobot", source, "o.robot", "--robot-template", name]
+    )
+
+    with pytest.raises(SystemExit, match="1"):
+        main()
+
+    assert f"Cannot use template {name}: " in caplog.text
+    assert not Path("o.robot").exists()
+
+
 def test_weighted_average_keeps_small_values() -> None:
     """Large values that cancel out leave the small one."""
     assert stable_weighted_average([1e16, 1.0, -1e16], [1, 1, 1]) == pytest.approx(
