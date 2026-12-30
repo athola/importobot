@@ -108,6 +108,43 @@ uv run importobot \
   converted.robot
 ```
 
+## How Steps Are Converted
+
+- **A step that acts**, such as "Click the login button", becomes a keyword. Its expected result usually stays in the suite only as a comment, so the test can pass without checking it.
+- **A step worded as a check**, such as "Verify the page shows the greeting" with the test data `text: Welcome`, becomes an assertion.
+- **A step that cannot be converted** becomes a `Fail` line with its text.
+
+If an expected result matters, add an assertion to the suite, or write the check as a step of its own before you export the test.
+
+## Credentials and Template Scanning
+
+These features are for your own Python code. The command line does not use them.
+
+`CredentialManager` encrypts API tokens before you store them. It needs the security extra and a key:
+
+```sh
+pip install 'importobot[security]'
+export IMPORTOBOT_ENCRYPTION_KEY="$(openssl rand -base64 32)"
+```
+
+`TemplateSecurityScanner` finds credentials in Robot templates. Importobot does not scan templates by itself, so call the scanner before you pass a template to `--robot-template`.
+
+```python
+import os
+
+from importobot.security import CredentialManager, TemplateSecurityScanner
+
+manager = CredentialManager()
+encrypted = manager.encrypt_credential(os.environ["ZEPHYR_TOKEN"])
+plain = manager.decrypt_credential(encrypted)
+
+report = TemplateSecurityScanner().scan_template_file("templates/login.robot")
+if not report.is_safe:
+    raise SystemExit(report.issues)
+```
+
+[Key Rotation](Key-Rotation.md) explains how to replace the key, and the [API Reference](API-Reference.md#environment-variables) lists the variables.
+
 ## Other Features
 
 - **Automatic Library Imports**: Importobot detects keywords in test steps (e.g., `Open Browser`, `Execute Command`) and automatically adds the corresponding `Library` statements (e.g., `SeleniumLibrary`, `SSHLibrary`) to the generated Robot Framework file.
