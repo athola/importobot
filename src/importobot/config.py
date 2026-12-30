@@ -740,7 +740,10 @@ def update_medallion_config(config: Any = None, **kwargs: Any) -> Any:
     """Update Medallion storage configuration with lazy dependency loading.
 
     This helper defers importing the Medallion storage stack until explicitly
-    requested.
+    requested. Nothing is changed if one of the settings is unknown.
+
+    Raises:
+        ConfigurationError: If a setting does not exist or is not supported.
     """
     try:
         storage_module = import_module("importobot.medallion.storage.config")
@@ -761,11 +764,9 @@ def update_medallion_config(config: Any = None, **kwargs: Any) -> Any:
     if not isinstance(config, StorageConfig):
         raise TypeError("config must be an instance of StorageConfig or None")
 
+    StorageConfig.require_known(kwargs)
     for key, value in kwargs.items():
-        if hasattr(config, key):
-            setattr(config, key, value)
-        else:
-            logger.debug("Ignoring unknown storage config field '%s'", key)
+        setattr(config, key, value)
 
     return config
 

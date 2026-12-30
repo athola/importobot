@@ -17,6 +17,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
+from importobot.exceptions import ConfigurationError
 from importobot.medallion.storage.config import VALID_BACKEND_TYPES, StorageConfig
 
 
@@ -77,7 +78,7 @@ class TestConfigurationInvariants:
             roundtrip_config = StorageConfig.from_dict(config_dict)
             assert isinstance(roundtrip_config, StorageConfig)
 
-        except (TypeError, ValueError, AttributeError):
+        except (TypeError, ValueError, AttributeError, ConfigurationError):
             # Expected for invalid configuration types
             pass
         except Exception as e:
@@ -106,7 +107,7 @@ class TestConfigurationInvariants:
             # This tests that arbitrary data doesn't crash the system
             try:
                 updated_config = StorageConfig.from_dict(update_data)
-            except (TypeError, ValueError, AttributeError):
+            except (TypeError, ValueError, AttributeError, ConfigurationError):
                 # Expected for invalid update data - system should not crash
                 updated_config = initial_config
 
@@ -212,7 +213,7 @@ class TestConfigurationInvariants:
                 ):
                     assert len(backend_issues) > 0
 
-        except (TypeError, AttributeError):
+        except (TypeError, AttributeError, ConfigurationError):
             # Expected for completely invalid types like integers
             pass
 
@@ -221,40 +222,28 @@ class TestConfigurationInvariants:
     def test_encryption_config_consistency_invariant(
         self, key_path: str, encryption_enabled: bool
     ) -> None:
-        """Invariant: Encryption configuration should be logically consistent."""
-        try:
-            config_data = {
-                "encryption_enabled": encryption_enabled,
-                "encryption_key_path": key_path if key_path else None,
-            }
+        """Invariant: No key path makes encrypted storage look available."""
+        config_data = {
+            "encryption_enabled": encryption_enabled,
+            "encryption_key_path": key_path if key_path else None,
+        }
 
+        if encryption_enabled:
+            with pytest.raises(ConfigurationError, match="plain text"):
+                StorageConfig.from_dict(config_data)
+        else:
             config = StorageConfig.from_dict(config_data)
-            issues = config.validate()
-
-            # If encryption is enabled, key path should be required
-            if encryption_enabled and not key_path:
-                encryption_issues = [
-                    issue
-                    for issue in issues
-                    if "encryption" in issue.lower() and "key" in issue.lower()
-                ]
-                assert len(encryption_issues) > 0
-
-            # All issues should be meaningful strings
-            for issue in issues:
-                assert isinstance(issue, str)
-                assert len(issue.strip()) > 0
-
-        except (TypeError, AttributeError):
-            # Expected for invalid configuration types
-            pass
+            assert config.encryption_enabled is False
 
     @given(
-        st.dictionaries(
-            keys=st.text(min_size=1, max_size=30),
-            values=st.one_of(st.text(), st.integers(), st.booleans()),
-            min_size=0,
-            max_size=10,
+        st.fixed_dictionaries(
+            {},
+            optional={
+                "backend_type": st.sampled_from(VALID_BACKEND_TYPES),
+                "compression": st.booleans(),
+                "retention_days": st.integers(min_value=1, max_value=1000),
+                "cloud_config": st.dictionaries(st.text(), st.text(), max_size=3),
+            },
         )
     )
     @settings(max_examples=20)
@@ -262,59 +251,25 @@ class TestConfigurationInvariants:
         self, config_updates: dict[str, Any]
     ) -> None:
         """Invariant: Configuration instances are independent."""
-        try:
-            # Create initial config
-            config1 = StorageConfig()
+        defaults = StorageConfig().to_dict()
 
-            # Try to create another config from arbitrary data
-            try:
-                config2 = StorageConfig.from_dict(config_updates)
-            except (TypeError, ValueError, AttributeError):
-                # Expected for invalid config data
-                config2 = StorageConfig()
+        config = StorageConfig.from_dict(config_updates)
+        config.cloud_config["added"] = "later"
 
-            # Both configs should have proper structure
-            assert hasattr(config1, "to_dict")
-            assert hasattr(config2, "to_dict")
-
-            # Convert to dict for key checking
-            dict1 = config1.to_dict()
-            dict2 = config2.to_dict()
-            assert isinstance(dict1, dict)
-            assert isinstance(dict2, dict)
-
-            # Both should have required structure
-            required_keys = [
-                "backend_type",
-                "base_path",
-                "compression",
-                "auto_backup",
-                "retention_days",
-            ]
-            for key in required_keys:
-                assert key in dict1
-                assert key in dict2
-
-            # Validation should work for both
-            issues1 = config1.validate()
-            issues2 = config2.validate()
-            assert isinstance(issues1, list)
-            assert isinstance(issues2, list)
-
-        except Exception as e:
-            pytest.fail(f"Configuration isolation test failed: {type(e).__name__}: {e}")
+        assert StorageConfig().to_dict() == defaults
+        assert "added" not in config_updates.get("cloud_config", {})
 
     @given(st.booleans(), st.booleans(), st.booleans())
     @settings(max_examples=20)
     def test_boolean_config_handling_invariant(
-        self, compression: bool, auto_backup: bool, encryption: bool
+        self, compression: bool, auto_backup: bool, backup_enabled: bool
     ) -> None:
         """Invariant: Boolean configuration values should be handled correctly."""
         try:
             config_data = {
                 "compression": compression,
                 "auto_backup": auto_backup,
-                "encryption_enabled": encryption,
+                "backup_enabled": backup_enabled,
             }
 
             config = StorageConfig.from_dict(config_data)
@@ -322,19 +277,19 @@ class TestConfigurationInvariants:
             # Boolean values should be preserved
             assert config.compression == compression
             assert config.auto_backup == auto_backup
-            assert config.encryption_enabled == encryption
+            assert config.backup_enabled == backup_enabled
 
             # Should serialize and deserialize correctly
             dict_form = config.to_dict()
             assert dict_form["compression"] == compression
             assert dict_form["auto_backup"] == auto_backup
-            assert dict_form["encryption_enabled"] == encryption
+            assert dict_form["backup_enabled"] == backup_enabled
 
             # Roundtrip should preserve values
             roundtrip = StorageConfig.from_dict(dict_form)
             assert roundtrip.compression == compression
             assert roundtrip.auto_backup == auto_backup
-            assert roundtrip.encryption_enabled == encryption
+            assert roundtrip.backup_enabled == backup_enabled
 
         except Exception as e:
             pytest.fail(f"Boolean config handling failed: {type(e).__name__}: {e}")

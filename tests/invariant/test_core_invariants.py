@@ -20,7 +20,7 @@ from hypothesis import strategies as st
 
 from importobot.core.converter import JsonToRobotConverter
 from importobot.core.parsers import GenericTestFileParser
-from importobot.exceptions import ImportobotError, ValidationError
+from importobot.exceptions import ConfigurationError, ImportobotError, ValidationError
 from importobot.medallion.storage.config import StorageConfig
 from importobot.utils.validation import validate_safe_path
 
@@ -236,6 +236,6 @@ class TestCoreInvariants:
             config_dict_output = config.to_dict()
             assert isinstance(config_dict_output, dict)
 
-        except (TypeError, ValueError, AttributeError):
+        except (TypeError, ValueError, AttributeError, ConfigurationError):
             # Expected for invalid configuration data
             pass
