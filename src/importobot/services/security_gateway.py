@@ -82,6 +82,10 @@ _MARKUP_ELEMENTS = frozenset(_MARKUP_NAMES.split())
 _PLACEHOLDER = re.compile(r"<([^\W\d_][\w.-]*)((?: [\w.-]+)*)>")
 _TAG = re.compile(r"<(?:[/!?a-zA-Z]|\s*/?\s*script\b)[^>]*>", re.IGNORECASE)
 
+# The rest of a call such as system(cmd). Ordinary text writes "the system (staging)"
+# or "system(s)", so a space needs a quoted or variable argument after it.
+_CALL = r"(?:\((?!s\))|\s+\(\s*\\*['\"$])"
+
 logger = get_logger()
 
 
@@ -268,12 +272,14 @@ class SecurityGateway:
                 re.compile(r"vbscript\s*:", re.IGNORECASE),
                 "VBScript protocol detected",
             ),
+            # Bounded, because an open repetition takes quadratic time
             (
-                re.compile(r"data\s*:[^;]+;?base64", re.IGNORECASE),
+                re.compile(r"data\s*:\s*(?:;\s*|[^\s,;]){0,200}base64", re.IGNORECASE),
                 "Base64-encoded data URI detected",
             ),
+            # An address, not a label such as "Select file: invoice.pdf"
             (
-                re.compile(r"file\s*:", re.IGNORECASE),
+                re.compile(r"\bfile\s*:(?:[\\/%]|[a-z][:|])", re.IGNORECASE),
                 "File protocol reference detected",
             ),
             (
@@ -301,7 +307,7 @@ class SecurityGateway:
                 "Dangerous file deletion command detected",
             ),
             (
-                re.compile(r";\s*(?:rm|del|format)\s+", re.IGNORECASE),
+                re.compile(r";\s*(?:(?:rm|del)\s+|format\s+[a-z]:)", re.IGNORECASE),
                 "Dangerous chained command detected",
             ),
         ]
@@ -310,10 +316,15 @@ class SecurityGateway:
     def _build_suspicious_patterns() -> list[tuple[Pattern[str], str]]:
         """Compile universal security checks once for reuse."""
         return [
-            (re.compile(r"eval\s*\(", re.IGNORECASE), "JavaScript eval detected"),
-            (re.compile(r"exec\s*\(", re.IGNORECASE), "Python exec detected"),
-            (re.compile(r"system\s*\(", re.IGNORECASE), "System command detected"),
-            (re.compile(r"subprocess", re.IGNORECASE), "Subprocess usage detected"),
+            (re.compile("eval" + _CALL, re.IGNORECASE), "JavaScript eval detected"),
+            (re.compile("exec" + _CALL, re.IGNORECASE), "Python exec detected"),
+            (re.compile("system" + _CALL, re.IGNORECASE), "System command detected"),
+            (
+                re.compile(
+                    r"\bsubprocess\.\w|\b(?:import|from)\s+subprocess\b", re.IGNORECASE
+                ),
+                "Subprocess usage detected",
+            ),
             (re.compile(r"__import__", re.IGNORECASE), "Dynamic import detected"),
             (
                 re.compile(r"rm\s+-rf", re.IGNORECASE),
@@ -417,11 +428,8 @@ class SecurityGateway:
                 "correlation_id": correlation_id,
             }
         except (ValueError, OSError, TypeError, SecurityError) as e:
-            # PR #90 review I10: catching ``Exception`` here hid
-            # programming bugs (``AttributeError`` after refactors,
-            # ``KeyError`` from upstream changes) as soft validation
-            # failures. The narrower set covers parse/IO/security
-            # contract violations only; let everything else propagate.
+            # Only failures caused by the input. Catching ``Exception`` would
+            # report programming errors as invalid input.
             logger.error("Security gateway error: %s", e, extra=log_extra)
             raise SecurityError(f"Security validation failed: {e}") from e
 
@@ -557,7 +565,10 @@ class SecurityGateway:
                 )
                 _BleachState.warned = True
             # Lightweight regex-based sanitization for performance
-            sanitized_string = _TAG.sub("", markup)
+            # Nothing after the last ">" can be a tag; searching there for the
+            # end of each "<" would take quadratic time
+            end = markup.rfind(">") + 1
+            sanitized_string = _TAG.sub("", markup[:end]) + markup[end:]
             sanitized_string = re.sub(
                 INLINE_EVENT_HANDLER_PATTERN,
                 "",
@@ -665,6 +676,6 @@ class SecurityGateway:
 __all__ = [
     "FileOperationResult",
     "SanitizationResult",
-    "SecurityError",  # PR #90 review B3/C5: explicit re-export
+    "SecurityError",
     "SecurityGateway",
 ]

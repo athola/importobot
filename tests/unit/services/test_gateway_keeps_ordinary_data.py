@@ -3,6 +3,7 @@
 import json
 import os
 import threading
+import time
 from pathlib import Path
 from typing import Any
 from unittest.mock import Mock
@@ -15,7 +16,7 @@ from importobot.services.data_ingestion_service import (
     DataIngestionService,
     FileContentCache,
 )
-from importobot.services.security_gateway import SecurityGateway
+from importobot.services.security_gateway import SecurityError, SecurityGateway
 
 ORDINARY = [
     "Save & Close",
@@ -23,6 +24,15 @@ ORDINARY = [
     "a < b",
     "a &amp; b > c",
     "Enter <username> and <order-id>",
+    "Select file: invoice.pdf",
+    "Select file: /srv/invoices/may.pdf",
+    "Open the user profile: admin",
+    "Log in to the system (staging)",
+    "Restart the operating system(s)",
+    "Review the summary with the exec (sales)",
+    "Start the subprocess monitor",
+    "Restart service; format disk report",
+    "Test data: encode the picture in base64",
 ]
 
 
@@ -60,6 +70,78 @@ def test_markup_is_still_found(gateway: SecurityGateway, text: str) -> None:
     result = gateway.sanitize_api_input({"step": text}, "json")
     assert result["is_safe"] is False
     assert "<script" not in str(result["sanitized_data"]).lower()
+
+
+@pytest.mark.parametrize(
+    ("text", "issue"),
+    [
+        ("file:///etc/hosts", "File protocol reference detected"),
+        ("FILE:/etc/hosts", "File protocol reference detected"),
+        ("file:C:/secret.txt", "File protocol reference detected"),
+        ("os.system('id')", "System command detected"),
+        ('system ("id")', "System command detected"),
+        ("system($cmd)", "System command detected"),
+        ("exec(code)", "Python exec detected"),
+        ("eval ('x')", "JavaScript eval detected"),
+        ("subprocess.run(x)", "Subprocess usage detected"),
+        ("import subprocess", "Subprocess usage detected"),
+        ("from subprocess import run", "Subprocess usage detected"),
+        ("dir; format c:", "Dangerous chained command detected"),
+        ("dir; rm notes", "Dangerous chained command detected"),
+        ("data:text/html;base64,PHN2Zz4=", "Base64-encoded data URI detected"),
+        (
+            "data: text/html; charset=utf-8; base64,PHN2Zz4=",
+            "Base64-encoded data URI detected",
+        ),
+    ],
+)
+def test_code_is_still_found(gateway: SecurityGateway, text: str, issue: str) -> None:
+    """Text that is a call, a command or an address is reported."""
+    result = gateway.sanitize_api_input({"step": text}, "json")
+    assert result["is_safe"] is False
+    assert result["security_issues"] == [issue]
+
+
+@pytest.mark.parametrize("piece", ["data:", "<a"])
+def test_repeated_text_does_not_stall_the_gateway(
+    gateway: SecurityGateway, piece: str
+) -> None:
+    """The time grows with the size of the text, not with its square.
+
+    At 200 kB quadratic matching takes minutes, linear matching far below a second.
+    """
+    text = piece * (200_000 // len(piece))
+    start = time.process_time()
+    gateway.sanitize_api_input({"step": text}, "json")
+    assert time.process_time() - start < 10
+
+
+def test_large_json_text_is_refused(gateway: SecurityGateway) -> None:
+    """Text over 10 MB is not parsed."""
+    text = json.dumps({"step": "a" * (10 * 1024 * 1024)})
+    result = gateway.sanitize_api_input(text, "json")
+    assert result["is_safe"] is False
+    assert result["sanitized_data"] is None
+    assert "exceeds 10MB limit" in result["security_issues"][0]
+
+
+def test_calls_are_allowed_again_after_the_interval(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Old calls no longer count once the interval has passed."""
+    now = 1000.0
+    monkeypatch.setattr(security_gateway.time, "time", lambda: now)
+    limited = SecurityGateway(rate_limit_max_calls=2, rate_limit_interval_seconds=60)
+    limited.sanitize_api_input({"a": 1})
+    now = 1040.0
+    limited.sanitize_api_input({"a": 1})
+    with pytest.raises(SecurityError, match="rate limited"):
+        limited.sanitize_api_input({"a": 1})
+
+    now = 1061.0  # the first call is too old to count, the second is not
+    limited.sanitize_api_input({"a": 1})
+    with pytest.raises(SecurityError, match="rate limited"):
+        limited.sanitize_api_input({"a": 1})
 
 
 @pytest.mark.parametrize("nested", [False, True])
