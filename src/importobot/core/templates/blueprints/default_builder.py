@@ -8,6 +8,7 @@ from typing import Any
 from importobot.core.keyword_generator import GenericKeywordGenerator
 from importobot.core.keyword_imports import required_libraries
 from importobot.core.keywords.base_generator import NO_STEPS, unreadable_step
+from importobot.core.keywords.step_values import PAGE_TEXT_LABELS
 from importobot.core.pattern_matcher import RobotFrameworkLibrary
 from importobot.utils.logging import get_logger
 from importobot.utils.step_processing import extract_step_information
@@ -109,7 +110,9 @@ def _only_commands(step_groups: list[list[Step]]) -> bool:
 
 def _is_command(step: Step, generator: GenericKeywordGenerator) -> bool:
     description, test_data, _ = extract_step_information(step)
-    _, command = _parse_execution_context(test_data)
+    context, command = _parse_execution_context(test_data)
+    if context in PAGE_TEXT_LABELS and command:
+        return False
     if command and find_step_pattern(command_token=command.split()[0]):
         return True
 

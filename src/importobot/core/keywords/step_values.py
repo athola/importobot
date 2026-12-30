@@ -19,6 +19,9 @@ _PATHS = (
     re.compile(r"\$\{[\w ]+\}"),
 )
 
+# Labels of the text a step expects on a page
+PAGE_TEXT_LABELS = ("text", "message", "content", "title", "expected", "verify")
+
 
 def labelled_value(text: str, *labels: str) -> str:
     """Return the value after the first of the labels, up to the next label.
@@ -79,6 +82,7 @@ def find_path(text: str) -> str:
 
 
 __all__ = [
+    "PAGE_TEXT_LABELS",
     "find_path",
     "labelled_value",
     "plain_value",

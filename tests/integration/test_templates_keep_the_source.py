@@ -184,6 +184,17 @@ def test_steps_that_run_nothing_fail() -> None:
     assert "    # Expected: link down" in text.splitlines()
 
 
+def test_text_on_a_page_is_not_run_as_a_command() -> None:
+    """The label was read as the name of a machine, and the text as a command."""
+    step = {"step": "Verify the page contains Welcome", "testData": "text: Welcome"}
+    case = {"name": "A", "steps": [UNAME, step]}
+
+    text = JsonToRobotConverter().convert_json_data({"testCases": [case]})
+
+    assert "SeleniumLibrary.Page Should Contain    Welcome" in text
+    assert "Execute Command    Welcome" not in text
+
+
 def test_a_test_without_steps_does_not_switch_the_templates_off() -> None:
     """One such test used to undo the templates for the whole file, silently."""
     cases = [{"name": "Draft"}, {"name": "A", "steps": [UNAME]}]

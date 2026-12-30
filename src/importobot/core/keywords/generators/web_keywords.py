@@ -12,6 +12,7 @@ from importobot.core.keywords.generators.step_meaning import (
     unconverted_step,
 )
 from importobot.core.keywords.step_values import (
+    PAGE_TEXT_LABELS,
     labelled_value,
     plain_value,
     quoted_value,
@@ -34,8 +35,6 @@ _CLICK_TARGET = re.compile(
 )
 # Ways to find an element. Others, such as "name", are also names of test data.
 _STRATEGIES = ("xpath", "css", "id")
-# Labels of the text a step expects on the page
-_TEXT_LABELS = ("text", "message", "content", "title", "expected", "verify")
 
 
 def _find_url(text: str) -> str:
@@ -200,7 +199,7 @@ class WebKeywordGenerator(BaseKeywordGenerator):
         The expected result comes first: the data is usually input for the step.
         """
         return (
-            labelled_value(test_data, *_TEXT_LABELS)
+            labelled_value(test_data, *PAGE_TEXT_LABELS)
             or expected.strip()
             or step_value(test_data)
             or "${EXPECTED_TEXT}"
@@ -226,7 +225,7 @@ class WebKeywordGenerator(BaseKeywordGenerator):
             - SeleniumLibrary.Page Should Contain (for web)
             - Default to SeleniumLibrary if no proper match can be determined
         """
-        if not labelled_value(test_data, *_TEXT_LABELS):
+        if not labelled_value(test_data, *PAGE_TEXT_LABELS):
             outcome = read_check(expected)
             # Messages say "does not exist" themselves; "is not displayed" is about them
             if outcome.is_negative and outcome.kind in (
@@ -247,7 +246,7 @@ class WebKeywordGenerator(BaseKeywordGenerator):
 
         element = labelled_value(test_data, "element", "locator")
         if element:
-            named_text = labelled_value(test_data, *_TEXT_LABELS[:-1]) or expected
+            named_text = labelled_value(test_data, *PAGE_TEXT_LABELS[:-1]) or expected
             if RobotFrameworkLibrary.APPIUM_LIBRARY in library_context:
                 library, contains = "AppiumLibrary", "Element Should Contain Text"
             else:
@@ -279,7 +278,9 @@ class WebKeywordGenerator(BaseKeywordGenerator):
             library_context: Libraries the test needs
         """
         given = plain_value(test_data)
-        named = labelled_value(test_data, *_TEXT_LABELS, "error", "warning", "alert")
+        named = labelled_value(
+            test_data, *PAGE_TEXT_LABELS, "error", "warning", "alert"
+        )
         text = (
             named
             or quoted_value(statement)
