@@ -273,6 +273,100 @@ def test_other_uses_of_not_are_no_negation(step: Step, expected: str) -> None:
 
 
 @pytest.mark.parametrize(
+    ("expected", "texts"),
+    [
+        ("Page contains 'Welcome'", ["Welcome"]),
+        ('The page should contain the text "Hello, world".', ["Hello, world"]),
+        ("'Welcome' is displayed", ["Welcome"]),
+        ("The success message 'Saved' is shown on the page", ["Saved"]),
+        ("Text “Welcome” is visible", ["Welcome"]),
+        ("Message 'Saved' appears after 'Submit' is clicked", ["Saved"]),
+        ("'Welcome'", ["Welcome"]),
+        ("Page contains 'File not found'", ["File not found"]),
+        ("Page shows 'It's done'", ["It's done"]),
+        ("Page shows 'A', 'B' and 'C'", ["A", "B", "C"]),
+        ("Page contains 'costs ${5}'", ["costs ${5}"]),
+    ],
+)
+def test_page_checks_look_for_the_quoted_text(expected: str, texts: list[str]) -> None:
+    """The words around the quotation are not on the page.
+
+    GIVEN an expected result that says a quoted text is shown
+    WHEN the step is converted
+    THEN each quoted text is looked for, without the sentence around it
+    """
+    assert _keywords(("Verify the page", "", expected)) == [
+        f"SeleniumLibrary.Page Should Contain    {text}" for text in texts
+    ]
+
+
+@pytest.mark.parametrize(
+    "expected",
+    [
+        "Welcome",
+        "User 'bob' was created",
+        "Welcome 'bob' appears",
+        "It's Bob's page",
+        "Page contains 'A' or 'B'",
+        "Page contains 'A' and the footer",
+        "Page contains 'A' but the menu is hidden",
+    ],
+)
+def test_other_expected_results_are_looked_for_as_they_are(expected: str) -> None:
+    """A part of the text would pass when the rest is missing.
+
+    GIVEN an expected result that is a message, or says more than what is shown
+    WHEN the step is converted
+    THEN the check looks for all of it
+    """
+    assert _keywords(("Verify the page", "", expected)) == [
+        f"SeleniumLibrary.Page Should Contain    {expected}"
+    ]
+
+
+def test_every_text_of_a_negated_check_is_denied() -> None:
+    """One line that stays positive would pass when the product is broken.
+
+    GIVEN a check that a string does not contain something, and two texts
+    WHEN the step is converted
+    THEN the keyword for each text is a negated one
+    """
+    step = ("Assert does not contain", "string: abc", "“x” and “y”")
+
+    assert _keywords(step) == [
+        "Should Not Contain    abc    x",
+        "Should Not Contain    abc    y",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("step", "keyword"),
+    [
+        (
+            ("Verify the field", "element: id=msg", "Shows 'Saved'"),
+            "SeleniumLibrary.Element Should Contain    id=msg    Saved",
+        ),
+        (
+            ("Verify the list contains the item", "container: ${out}", "'a' is shown"),
+            "Should Contain    ${out}    a",
+        ),
+        (
+            ("Assert contains", "[1, 2]", "List contains '1'"),
+            "Should Contain    [1, 2]    1",
+        ),
+        (
+            ("Verify the screen", "platformName: Android", "Screen shows 'Home'"),
+            "AppiumLibrary.Page Should Contain Text    Home",
+        ),
+    ],
+    ids=lambda value: value[0] if isinstance(value, tuple) else "",
+)
+def test_other_text_checks_use_the_quoted_text(step: Step, keyword: str) -> None:
+    """Elements, containers and mobile screens are checked like a page."""
+    assert _keywords(step) == [keyword]
+
+
+@pytest.mark.parametrize(
     "step",
     ["No operation", "Do nothing", "Wait 5 seconds", "Wait for the page to load"],
 )

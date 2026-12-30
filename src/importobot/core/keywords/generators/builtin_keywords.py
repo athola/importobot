@@ -7,6 +7,7 @@ from typing import Any
 from importobot.core.keywords.base_generator import BaseKeywordGenerator
 from importobot.core.keywords.generators.step_meaning import (
     Polarity,
+    expected_texts,
     is_check,
     read_check,
     refused_step,
@@ -204,8 +205,8 @@ class AssertionKeywordsMixin:
             or test_data.strip()
             or "${CONTAINER}"
         )
-        item = expected.strip() or "${ITEM}"
-        return f"Should Contain    {container}    {item}"
+        items = expected_texts(expected) or ["${ITEM}"]
+        return "\n".join(f"Should Contain    {container}    {item}" for item in items)
 
     def generate_negated_keyword(self, kind: str, test_data: str, expected: str) -> str:
         """Generate the opposite of one of the assertions about text.
@@ -225,7 +226,8 @@ class AssertionKeywordsMixin:
         item = quoted_value(expected)
         if not item and read_check(expected).polarity is Polarity.POSITIVE:
             item = expected
-        return generate(test_data, item).replace("Should ", "Should Not ", 1)
+        keywords = generate(test_data, item)
+        return re.sub(r"^Should ", "Should Not ", keywords, flags=re.MULTILINE)
 
 
 class ControlFlowKeywordsMixin:

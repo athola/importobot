@@ -345,6 +345,9 @@ stats = detection_cache.get_stats()
 - Test data given as an object or a list converts like the same data written as
   text.
 - Row counts follow the words of the step: "at least 3", "at most 3", "no rows".
+- An expected result such as "Page contains 'Welcome'" checks for `Welcome`. The
+  converter used to look for the whole sentence, so the check could not pass.
+  `'A' and 'B'` gives one check for each text.
 - Request bodies are sent whole, and "does not contain" is checked as such.
 - `Create List` and `Create Dictionary` get one argument for each item.
 - Text that a step expects on a page is not run as a command when templates are

@@ -7,6 +7,7 @@ from importobot import config
 from importobot.core.keywords.base_generator import BaseKeywordGenerator
 from importobot.core.keywords.generators.step_meaning import (
     Check,
+    expected_texts,
     read_check,
     refused_step,
     unconverted_step,
@@ -193,17 +194,15 @@ class WebKeywordGenerator(BaseKeywordGenerator):
             return f"Click {kind}    {name or '${LOCATOR}'}"
         return "Click Element    ${LOCATOR}"
 
-    def _extract_verification_text(self, test_data: str, expected: str) -> str:
-        """Return the text a step expects to see.
+    def _extract_verification_texts(self, test_data: str, expected: str) -> list[str]:
+        """Return the texts a step expects to see.
 
         The expected result comes first: the data is usually input for the step.
         """
-        return (
-            labelled_value(test_data, *PAGE_TEXT_LABELS)
-            or expected.strip()
-            or step_value(test_data)
-            or "${EXPECTED_TEXT}"
-        )
+        labelled = labelled_value(test_data, *PAGE_TEXT_LABELS)
+        if labelled:
+            return [labelled]
+        return expected_texts(expected) or [step_value(test_data) or "${EXPECTED_TEXT}"]
 
     def generate_library_aware_page_verification_keyword(
         self, test_data: str, expected: str, library_context: set[Any]
@@ -220,7 +219,8 @@ class WebKeywordGenerator(BaseKeywordGenerator):
             library_context: Set of RobotFrameworkLibrary enums detected from test
 
         Returns:
-            Library-prefixed verification keyword appropriate for the context:
+            Library-prefixed verification keyword appropriate for the context,
+            on a line of its own for each text:
             - AppiumLibrary.Page Should Contain Text (for mobile)
             - SeleniumLibrary.Page Should Contain (for web)
             - Default to SeleniumLibrary if no proper match can be determined
@@ -239,29 +239,32 @@ class WebKeywordGenerator(BaseKeywordGenerator):
                 return self.generate_absence_keyword(
                     outcome, expected, test_data, library_context
                 )
-        text_to_verify = self._extract_verification_text(test_data, expected)
+        texts = self._extract_verification_texts(test_data, expected)
         container = labelled_value(test_data, "container")
         if container:
-            return f"Should Contain    {container}    {text_to_verify}"
+            return "\n".join(f"Should Contain    {container}    {t}" for t in texts)
 
         element = labelled_value(test_data, "element", "locator")
         if element:
-            named_text = labelled_value(test_data, *PAGE_TEXT_LABELS[:-1]) or expected
+            named = labelled_value(test_data, *PAGE_TEXT_LABELS[:-1])
+            named_texts = [named] if named else expected_texts(expected)
             if RobotFrameworkLibrary.APPIUM_LIBRARY in library_context:
                 library, contains = "AppiumLibrary", "Element Should Contain Text"
             else:
                 library, contains = "SeleniumLibrary", "Element Should Contain"
-            if named_text:
-                return f"{library}.{contains}    {element}    {named_text.strip()}"
+            if named_texts:
+                return "\n".join(
+                    f"{library}.{contains}    {element}    {t}" for t in named_texts
+                )
             return f"{library}.Element Should Be Visible    {element}"
 
         # Use library context to determine verification method
         if RobotFrameworkLibrary.APPIUM_LIBRARY in library_context:
-            return f"AppiumLibrary.Page Should Contain Text    {text_to_verify}"
-        if RobotFrameworkLibrary.SELENIUM_LIBRARY in library_context:
-            return f"SeleniumLibrary.Page Should Contain    {text_to_verify}"
-        # Default to SeleniumLibrary if no proper match can be determined
-        return f"SeleniumLibrary.Page Should Contain    {text_to_verify}"
+            keyword = "AppiumLibrary.Page Should Contain Text"
+        else:
+            # Default to SeleniumLibrary if no proper match can be determined
+            keyword = "SeleniumLibrary.Page Should Contain"
+        return "\n".join(f"{keyword}    {t}" for t in texts)
 
     def generate_absence_keyword(
         self, check: Check, statement: str, test_data: str, library_context: set[Any]

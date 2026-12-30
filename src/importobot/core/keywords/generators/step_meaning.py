@@ -189,6 +189,35 @@ _REST_OF_SUBJECT = (
     r"|been|be)\s*)*$"
 )
 
+_QUOTATION = (
+    r"(?:\"[^\"]+\"|“[^”]+”"
+    # An apostrophe inside a word does not end the quotation
+    r"|(?<!\w)'(?:[^']|(?<=\w)'(?=\w))+'(?!\w))"
+)
+_QUOTATIONS = rf"(?P<texts>{_QUOTATION}(?:\s*(?:,\s*and|,|and)\s*{_QUOTATION})*)"
+_TEXT_NOUN = r"(?:text|texts|message|messages|title|label|heading|word|words)"
+_PLACE_OR_TIME = r"(?:\s+(?:on|in|at|after|when|once)\s.*)?\s*[.!]?"
+# Sentences that say a quoted text is shown, and nothing else
+_SHOWN_TEXTS = (
+    # "Page contains 'x'", "The page should show the message 'x' after login"
+    re.compile(
+        r"[^'\"“]*\b(?:contains?|includes?|displays?|shows?|reads?|says?)\s+"
+        rf"(?:the\s+|an?\s+)?(?:(?:\w+\s+)?{_TEXT_NOUN}\s*:?\s*)?"
+        rf"{_QUOTATIONS}{_PLACE_OR_TIME}",
+        re.IGNORECASE | re.DOTALL,
+    ),
+    # "'x' is displayed", "The success message 'x' appears", and "'x'" alone
+    re.compile(
+        rf"\s*(?:(?:the\s+|an?\s+)?(?:\w+\s+){{0,2}}{_TEXT_NOUN}\s+)?{_QUOTATIONS}"
+        r"(?:\s+(?:(?:is|are|should\s+be|must\s+be)\s+"
+        r"(?:displayed|shown|visible|present|seen)|(?:should\s+|must\s+)?appears?))?"
+        rf"{_PLACE_OR_TIME}",
+        re.IGNORECASE | re.DOTALL,
+    ),
+)
+# What follows says more than where or when the text is shown
+_AND_MORE = re.compile(r"\b(?:and|or|but)\b", re.IGNORECASE)
+
 
 def _statement(text: str) -> str:
     """Return the text without quotations and phrases that only look negative."""
@@ -211,6 +240,28 @@ def read_check(text: str) -> Check:
         return Check(Polarity.UNCLEAR)
     kind = next(name for name, value in match.groupdict().items() if value)
     return Check(Polarity.NEGATIVE, kind, text[: match.start()])
+
+
+def expected_texts(expected: str) -> list[str]:
+    """Return the texts that an expected result says are shown.
+
+    "Page contains 'Welcome'" is about the word Welcome. A message that quotes
+    something, such as "User 'bob' was created", is itself the text. So is a
+    sentence that says more, because a part of it would make the check too weak.
+
+    Returns:
+        The quoted texts, or the whole expected result. Empty if there is none.
+    """
+    whole = expected.strip()
+    match = next((m for m in (p.fullmatch(whole) for p in _SHOWN_TEXTS) if m), None)
+    if (
+        not match
+        or _AND_MORE.search(whole[match.end("texts") :])
+        or read_check(whole).polarity is not Polarity.POSITIVE
+    ):
+        return [whole] if whole else []
+    quoted = re.findall(_QUOTATION, match.group("texts"))
+    return [text[1:-1].strip() for text in quoted]
 
 
 def is_check(text: str) -> bool:
@@ -300,6 +351,7 @@ __all__ = [
     "Count",
     "Polarity",
     "denies_existence_of",
+    "expected_texts",
     "is_check",
     "is_prohibition",
     "read_check",

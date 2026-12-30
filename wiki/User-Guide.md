@@ -112,6 +112,7 @@ uv run importobot \
 
 - **A step that acts**, such as "Click the login button", becomes a keyword. Its expected result usually stays in the suite only as a comment, so the test can pass without checking it.
 - **A step worded as a check**, such as "Verify the page shows the greeting" with the test data `text: Welcome`, becomes an assertion.
+  Put the text to look for in quotes. "Page contains 'Welcome'" checks for `Welcome`, and "Page contains 'Welcome' and 'Log out'" makes two checks. Without quotes, the whole expected result is looked for.
 - **A step that cannot be converted** becomes a `Fail` line with its text.
 
 If an expected result matters, add an assertion to the suite, or write the check as a step of its own before you export the test.
