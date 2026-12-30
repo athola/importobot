@@ -18,6 +18,7 @@ from importobot.cli.handlers import (
     detect_input_type,
     display_suggestions,
     filter_suggestions,
+    handle_api_ingest,
     handle_bulk_conversion_with_suggestions,
     handle_directory_conversion,
     handle_files_conversion,
@@ -26,6 +27,8 @@ from importobot.cli.handlers import (
     requires_output_directory,
     validate_input_and_output,
 )
+from importobot.cli.parser import create_parser
+from importobot.medallion.interfaces.enums import SupportedFormat
 
 
 class TestInputTypeDetection:
@@ -624,6 +627,69 @@ class TestHandleFilesConversion:
             )
             captured = capsys.readouterr()
             assert "Successfully converted 2 files to /output/dir" in captured.out
+
+
+class TestApiClient:
+    """What the command line says reaches the client that fetches the data."""
+
+    @pytest.mark.parametrize(
+        ("options", "expected"),
+        [
+            (
+                ["--project", "Web", "--max-concurrency", "3"],
+                {
+                    "project_name": "Web",
+                    "project_id": None,
+                    "max_concurrency": 3,
+                    "verify_ssl": True,
+                },
+            ),
+            (
+                ["--project", "17", "--insecure"],
+                {
+                    "project_name": None,
+                    "project_id": 17,
+                    "max_concurrency": None,
+                    "verify_ssl": False,
+                },
+            ),
+        ],
+    )
+    def test_every_option_is_passed_on(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        options: list[str],
+        expected: dict[str, Any],
+    ) -> None:
+        """A lost option would fetch the wrong data, or skip the TLS check."""
+        for name in ("MAX_CONCURRENCY", "INPUT_DIR"):
+            monkeypatch.delenv(f"IMPORTOBOT_API_{name}", raising=False)
+        client = MagicMock()
+        client.fetch_all.return_value = [{"cases": []}]
+        args = create_parser().parse_args(
+            [
+                "--fetch-format=testrail",
+                "--api-url=https://rail.example.com",
+                "--tokens=first-access-hash-1234,second-access-hash-567",
+                "--api-user=bob@example.com",
+                f"--input-dir={tmp_path}",
+                *options,
+            ]
+        )
+
+        with patch(
+            "importobot.cli.handlers.get_api_client", return_value=client
+        ) as create:
+            handle_api_ingest(args)
+
+        create.assert_called_once_with(
+            SupportedFormat.TESTRAIL,
+            api_url="https://rail.example.com",
+            tokens=["first-access-hash-1234", "second-access-hash-567"],
+            user="bob@example.com",
+            **expected,
+        )
 
 
 class TestHandleDirectoryConversion:

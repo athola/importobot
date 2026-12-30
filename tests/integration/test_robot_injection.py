@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 import robot
+from robot.api import TestSuite
 from robot.api.parsing import KeywordCall, TestCase, Token, get_model
 from robot.variables import (  # type: ignore[import-untyped]
     Variables,
@@ -227,6 +228,25 @@ def test_plain_variables_still_work() -> None:
     calls = [n for n in ast.walk(_convert(case)) if isinstance(n, KeywordCall)]
 
     assert any("${user.name} ${5}" in " ".join(call.args) for call in calls)
+
+
+@pytest.mark.parametrize("field", ["description", "summary"])
+@pytest.mark.parametrize("place", ["suite", "case"])
+def test_suite_documentation_stays_one_setting(
+    monkeypatch: pytest.MonkeyPatch, field: str, place: str
+) -> None:
+    """The text comes from the suite, or else from its first test."""
+    monkeypatch.setenv("IMPORTOBOT_DISABLE_BLUEPRINTS", "1")
+    attack = f"Checks  it\n*** Test Cases ***\nExtra{PAYLOAD}"
+    case = {"name": "T", "steps": [_step("Run command", "ls")]}
+    data: dict[str, Any] = {"testCases": [case]}
+    (data if place == "suite" else case)[field] = attack
+
+    suite = TestSuite.from_string(importobot.JsonToRobotConverter().convert(data))
+
+    assert [test.name for test in suite.tests] == ["T"]
+    assert suite.doc.startswith(r"Checks \ it *** Test Cases *** Extra")
+    assert INJECTED in suite.doc
 
 
 def test_description_stays_one_argument(monkeypatch: pytest.MonkeyPatch) -> None:
