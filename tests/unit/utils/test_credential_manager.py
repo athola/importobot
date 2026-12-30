@@ -28,7 +28,7 @@ def test_encrypt_decrypt_roundtrip(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_missing_cryptography_raises_security_error(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # PR #90 review I7: the previous base64 fallback was removed because
+    # The previous base64 fallback was removed because
     # plaintext-equivalent encoding gave callers false confidence. With
     # neither IMPORTOBOT_ENCRYPTION_KEY nor an importable cryptography
     # backend, constructing a CredentialManager must surface a

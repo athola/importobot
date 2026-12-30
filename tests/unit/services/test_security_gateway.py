@@ -665,7 +665,7 @@ class TestEdgeCases:
     ) -> None:
         """Validation-shaped exceptions surface as SecurityError.
 
-        PR #90 review I10: the gateway used to translate ``Exception``
+        The gateway used to translate ``Exception``
         into ``SecurityError`` - that hid programming bugs as soft
         failures. We now only translate ``ValueError`` / ``OSError`` /
         ``TypeError`` / ``SecurityError``. Everything else propagates.

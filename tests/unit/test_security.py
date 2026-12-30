@@ -225,7 +225,7 @@ class TestErrorMessageSanitization:
         # Deep Windows paths now collapse to ``[PATH]`` via the same
         # sanitization regex used for Linux/Mac, removing the
         # separator-mismatched ``C:/Users/[USER]`` artefact that the
-        # legacy ``utils.security`` sanitizer produced (PR #90 review C6).
+        # legacy ``utils.security`` sanitizer produced.
         validator = SecurityValidator()
         error_msg = "Error in C:\\Users\\Admin\\Documents\\file.txt"
 

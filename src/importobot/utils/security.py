@@ -4,7 +4,7 @@ The canonical implementations now live under :mod:`importobot.security`.
 This module re-exports them so callers that still import from
 ``importobot.utils.security`` get a single class (``SecurityValidator``),
 a single enum (``SecuritySeverity``), and a single credential dataclass
-(``EncryptedCredential``) — see PR #90 review C5/C6/C7/I5.
+(``EncryptedCredential``).
 """
 
 from importobot.security.audit import SecuritySeverity
