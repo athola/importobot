@@ -89,3 +89,22 @@ def test_every_validation_method_gives_the_same_answer(tmp_path: Path) -> None:
             second.severity,
             second.issues,
         )
+
+
+@pytest.mark.parametrize(("required", "refused"), [(0.5, False), (0.95, True)])
+def test_only_refused_data_has_errors(
+    required: float, refused: bool, tmp_path: Path
+) -> None:
+    """Remarks about data that was accepted are warnings, not errors."""
+    data = {"name": "Login", "steps": ""}
+    processor = RawDataProcessor(
+        storage_backend=str(tmp_path), quality_thresholds={"min_valid": required}
+    )
+    issues = processor.validate_before_ingestion(data).issues
+    assert "High percentage of null/empty values (33.3%)" in issues
+
+    record: Any = processor.ingest_with_detection(data, {})
+    result = record["processing_result"]
+    assert result.errors == (issues if refused else [])
+    if not refused:
+        assert result.warnings == issues

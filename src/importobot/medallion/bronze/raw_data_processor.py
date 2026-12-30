@@ -246,8 +246,12 @@ class IntegrationOperations:
             quality_metrics=quality_metrics,
             end_timestamp=processing_finished_at,
             lineage=[lineage_info],
-            errors=validation_result.issues,
-            warnings=quality_metrics.quality_issues,
+            errors=[] if validation_result.is_valid else validation_result.issues,
+            warnings=(
+                validation_result.issues
+                if validation_result.is_valid
+                else quality_metrics.quality_issues
+            ),
             details={
                 "detected_format": format_result.detected_format.value,
                 "confidence": format_result.confidence_score,
