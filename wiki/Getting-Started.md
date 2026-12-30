@@ -104,7 +104,7 @@ export IMPORTOBOT_KEYRING_USERNAME="importobot"
 Importobot can also be configured with environment variables for other settings:
 
 ```bash
-# Address used in generated browser steps that name no URL
+# Completes addresses such as "/login" in generated browser steps
 export IMPORTOBOT_TEST_SERVER_URL="https://test.example.com"
 
 # Accept JSON input up to 50 MB (default 10)

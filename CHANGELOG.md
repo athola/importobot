@@ -9,6 +9,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking Changes
 
+- A step that cannot be converted, and a test without steps, now fail when
+  the suite runs: `Fail    Step not converted: <text>`. They used to become
+  `No Operation`, so a test that checked nothing was reported as passed.
+  Search converted suites for `Step not converted` to find what is left.
+- A check that something is absent stays one. "Verify the file does not exist"
+  became `File Should Exist`, which passes when the product is broken. Steps
+  that say what not to do, and denials that are not clear, now fail.
+- Test data runs as a command only if it is one. The word `touch` in a sentence
+  used to be enough.
+- A step that opens a browser without naming an address opens `${URL}` instead
+  of a login page on `localhost`, and buttons no longer get invented ids such
+  as `id=submit_button`. Define `${URL}` before you run such a suite.
+- Each test keeps its own tags. `Force Tags` used to give every test the tags
+  of all the others, so `robot --include smoke` ran tests that were not
+  tagged. It now holds only the tags of the suite.
+- A fetch that delivers fewer cases than the server reported, or an answer
+  that is not JSON, is an error. Nothing is saved.
+- A `--robot-template` path that cannot be used stops the run, and so does a
+  failed `--apply-suggestions`, which then writes nothing.
+- `encryption_enabled` and unknown names in the storage configuration raise
+  `ConfigurationError`. Encryption was accepted, but records were stored as
+  plain text.
+- The Bronze layer does not store data that fails validation.
+- The severity of a quality result says how serious its problems are. Good
+  data used to be reported as `HIGH`.
+- The command validator rejects commands and arguments that are not text. At
+  the strict level it no longer allows `awk`, `sed` and `tar`, which can start
+  any program.
+- `CredentialManager` derives the key from a passphrase with scrypt and a salt.
+  Ciphertext made with a passphrase cannot be read by earlier versions.
 - `importobot.config.APIIngestConfig` now uses keyword-only construction
   with a private `_SecureTokenListView` for `tokens`. Positional
   construction (`APIIngestConfig(fetch_format, api_url, tokens, …)`)
@@ -108,6 +138,16 @@ stats = detection_cache.get_stats()
 
 ### Security
 
+- Two different passphrases could give the same encryption key, because spaces
+  and punctuation were dropped. Data encrypted with a passphrase by a
+  development version of 0.1.5 can still be read. Encrypt it again to use the
+  new key.
+- `sort`, `zip`, `sed`, `awk` and `tar` arguments that start another program
+  are reported, and rejected by the `BLOCK` policy.
+- The parameter check no longer keeps passwords in the string cache.
+- `su`, every file under `.ssh/`, and tokens of GitHub, GitLab and Slack are
+  recognised.
+- CI scans every change for secrets, also when only documentation changes.
 - Imported text can no longer add keywords to a converted suite. A line
   break (including `\r`, `U+0085` and `U+2028`) in a step, test data,
   expected result, tag or metadata field, or a run of spaces in a test
@@ -170,6 +210,14 @@ stats = detection_cache.get_stats()
 
 ### Added
 
+- Nested suites convert with all their cases, and steps written as plain text
+  are read.
+- Jira Cloud results are fetched page by page with its page tokens.
+- `importobot.exceptions.FileNotFound` is also a `FileNotFoundError`. A missing
+  JSON file raises it.
+- JSON files that start with a byte order mark can be read, and one file can be
+  converted into an existing folder.
+- `HYPOTHESIS_PROFILE` selects how thoroughly the invariant tests run.
 - Packaged `src/importobot/data/intent_patterns.yaml` so
   the YAML ships inside installed wheels. The previous
   `<repo_root>/config/intent_patterns.yaml` location crashed
@@ -192,6 +240,14 @@ stats = detection_cache.get_stats()
 
 ### Changed
 
+- `importobot.caching` is deprecated and will be removed in 0.2.0. Importobot
+  does not use it.
+- `--input-schema` prints a warning, because the files do not change the
+  conversion yet.
+- Zephyr is asked with the given credentials on every endpoint before anonymous
+  access is tried. If nothing works, the error lists the reasons.
+- The security gateway accepts ordinary words such as "Select file: a.pdf" and
+  "the system (staging)".
 - A value that a step does not give becomes an undefined variable, so the
   suite fails when it runs. It used to become an invented value such as
   `testuser` or `SELECT 1`, and the test could pass without testing the
@@ -240,6 +296,14 @@ stats = detection_cache.get_stats()
 
 ### Removed
 
+- The `importobot/__init__.pyi` stub. Type checkers read the annotated source.
+- `IndependentBayesianParameters`, `use_uncertainty` and the `parameters`
+  argument of the scorer, which had no effect.
+- `DataExtractor`, `LibraryMapping`, `configure_defaults`, the metrics and
+  integrity checks of the keyword registry, and other internal code that
+  nothing used.
+- `temporary_json_file`, `convert_with_temp_file`, `ConversionContext` and other
+  helpers that only tests used.
 - `pyright` removed from dev dependencies. `make typecheck`
   uses `ty` + `mypy`; install pyright manually if you want to run it
   ad-hoc.
@@ -273,6 +337,25 @@ stats = detection_cache.get_stats()
 
 ### Fixed
 
+- Backslashes in imported text are kept: `C:\temp\new.txt` no longer becomes a
+  tab and a line break.
+- Locators, ports and paths that a step gives are used. `/home`, `/etc` and
+  `/tmp` are read as remote only in tests that use SSH.
+- Test data given as an object or a list converts like the same data written as
+  text.
+- Row counts follow the words of the step: "at least 3", "at most 3", "no rows".
+- Request bodies are sent whole, and "does not contain" is checked as such.
+- `Create List` and `Create Dictionary` get one argument for each item.
+- Text that a step expects on a page is not run as a command when templates are
+  used.
+- One damaged record in the storage no longer hides the others.
+- The Bronze layer keeps copies, so changing the data later does not change a
+  record.
+- `from importobot.utils import <module>` works, also for the other internal
+  packages.
+- A context that is entered twice stays active until the outer block ends.
+- `.meta.json` files that are saved beside fetched data are not converted.
+- Long lists, objectives and summaries of a test are kept in its documentation.
 - A server error during a Zephyr fetch is reported. The client used to save
   part of the suite and report success. It also stopped early on short
   pages. `Retry-After` is honoured, requests have a timeout, and a rejected

@@ -2,6 +2,39 @@
 
 This guide details the changes and necessary steps when migrating between different versions of Importobot.
 
+## 0.1.4 to 0.1.5
+
+### Convert your suites again
+
+Convert suites again that an earlier version made, and review them before you run
+them. Text from the export could add keywords to a suite, some steps ran on the local
+machine instead of the remote host, and steps that Importobot did not understand
+passed without checking anything.
+
+After the conversion, search the suites for `Step not converted`. Each hit is a step
+to write by hand, and its test fails until you do.
+
+Checks that something is absent need the same care: "Verify the file does not exist"
+used to check that the file exists. Define `${URL}` for suites with a step that opens a
+browser without naming an address.
+
+### Changes that may stop a script
+
+- A missing template or schema path, an incomplete fetch and a failed
+  `--apply-suggestions` end with exit code 1.
+- `robot --include <tag>` selects only the tests that carry the tag in the export.
+- `encryption_enabled` and misspelled storage settings raise `ConfigurationError`.
+  Records were never encrypted; use an encrypted disk.
+- `importobot.caching` warns that it will be removed in 0.2.0. Use
+  `functools.lru_cache` or a caching library.
+
+### Credentials
+
+Encrypt credentials again if they were stored without a real Fernet key. See
+[Key Rotation](Key-Rotation.md#credentials-from-014).
+
+The [changelog](../CHANGELOG.md) lists every change.
+
 ## 0.1.3 to 0.1.4
 
 Version 0.1.4 focused on improving code quality, refactoring internal module architecture, and enhancing type safety. This release includes some breaking changes due to the removal of deprecated APIs.

@@ -200,10 +200,8 @@ Gold Layer (Consumption): Optimization → Organization → Export
 - Parametrize the near-identical security and distribution tests.
 - Add failure messages to assertions whose default output is unhelpful.
 
-## Open Items From the PR #90 Review
+## Open Items
 
-- **N4**: `src/importobot/security/` splits related concerns across many files.
+- `src/importobot/security/` splits related concerns across many files.
   Group them into `scanner/`, `credentials/`, and `memory/` sub-packages.
-- **N7**: Several `test_scanner_checks.py` tests only assert empty results, so
-  they pass against a no-op scanner. Pair each with a positive assertion.
-- Publish SIEM connection examples for Splunk, Elastic, and Sentinel.
+- Publish SIEM connection examples for Elastic and Sentinel.

@@ -30,7 +30,7 @@ The main `importobot` package provides the following core components:
 This module provides access to global configuration settings:
 
 -   `MAX_JSON_SIZE_MB`: Defines the maximum size (in MB) of a JSON file that can be processed.
--   `TEST_SERVER_URL`: Specifies the URL of the test server used for validation.
+-   `TEST_SERVER_URL`: Put before addresses that start with `/` in generated browser steps. A step without an address opens `${URL}`.
 -   `TEST_SERVER_PORT`: The default port, 8000. It does not follow a changed URL.
 -   `CHROME_OPTIONS`: A set of options for configuring the headless Chrome browser, primarily used in testing.
 
@@ -182,7 +182,7 @@ Importobot adheres to a Pandas-style API evolution model:
 
 Configuration can be customized using environment variables:
 
--   `IMPORTOBOT_TEST_SERVER_URL`: Specifies the test server URL (default: "http://localhost:8000").
+-   `IMPORTOBOT_TEST_SERVER_URL`: Sets `TEST_SERVER_URL` (default: "http://localhost:8000").
 -   `IMPORTOBOT_MAX_JSON_SIZE_MB`: Sets the maximum JSON file size in MB (default: "10").
 
 Example:
