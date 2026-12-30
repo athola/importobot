@@ -18,6 +18,22 @@ logger = get_logger()
 _PARAMETER = re.compile(r"[{<\[]([A-Za-z_]\w+)[}>\]]")
 
 
+# What the name of a parameter means. "report" is no port and "profile" no file.
+_FILE = re.compile(r"(?<!pro)file", re.IGNORECASE)
+_URL = re.compile(r"url(?:s|(?![a-z]))", re.IGNORECASE)
+_PORT = re.compile(
+    r"(?:(?<![A-Za-z])port|(?<=[a-z])Port)(?:s|number)?(?![a-z])|(?<![A-Z])PORT(?![A-Z])"
+)
+
+
+def _nested_definitions(parameters: Any) -> list[Any] | None:
+    """Return the list of definitions, which Zephyr keeps inside an object."""
+    if isinstance(parameters, dict):
+        nested = (parameters.get(key) for key in ("entries", "variables", "params"))
+        return next((value for value in nested if isinstance(value, list)), None)
+    return parameters if isinstance(parameters, list) else None
+
+
 class ParameterAnalyzer:
     """Analyzes and suggests improvements for test parameters."""
 
@@ -89,13 +105,10 @@ class ParameterAnalyzer:
     def _parameter_list(self, test_case: dict[str, Any]) -> list[Any]:
         """Return the test case's own list of parameters, or a new one."""
         _, parameters = PARAMETERS_FIELDS.find_first(test_case)
-        if isinstance(parameters, dict):
-            for key in ("entries", "variables", "params"):
-                if isinstance(parameters.get(key), list):
-                    entries: list[Any] = parameters[key]
-                    return entries
+        definitions = _nested_definitions(parameters)
+        if definitions is None and isinstance(parameters, dict):
             return cast(list[Any], parameters.setdefault("entries", []))
-        return parameters if isinstance(parameters, list) else []
+        return [] if definitions is None else definitions
 
     def _create_missing_parameters(
         self, all_params: set[str], defined_param_names: set[str]
@@ -164,12 +177,12 @@ class ParameterAnalyzer:
 
     def _extract_defined_parameters(self, test_case: dict[str, Any]) -> set[str]:
         """Extract defined parameter names from test case."""
-        defined_parameters = set()
-        if "parameters" in test_case and isinstance(test_case["parameters"], list):
-            for param in test_case["parameters"]:
-                if isinstance(param, dict) and "name" in param:
-                    defined_parameters.add(param["name"])
-        return defined_parameters
+        _, parameters = PARAMETERS_FIELDS.find_first(test_case)
+        return {
+            param["name"]
+            for param in _nested_definitions(parameters) or []
+            if isinstance(param, dict) and "name" in param
+        }
 
     def _analyze_parameter_patterns(
         self, all_text_sources: list[str]
@@ -220,7 +233,7 @@ class ParameterAnalyzer:
         """Suggest appropriate default value and description based on parameter name."""
         name_lower = param.lower()
 
-        if "file" in name_lower:
+        if _FILE.search(param):
             # Handle numbered files like test_file_1, test_file_2
             if any(num in param for num in ["1", "2", "3", "4", "5"]):
                 number = re.search(r"\d+", param)
@@ -239,7 +252,7 @@ class ParameterAnalyzer:
             )
             return "Sample content for testing", f"The content for {content_desc}."
 
-        if "url" in name_lower:
+        if _URL.search(param):
             return (
                 f"${{BASE_URL}}/{param.lower()}",
                 f"URL parameter for {param.replace('_', ' ')}.",
@@ -248,7 +261,7 @@ class ParameterAnalyzer:
         if "host" in name_lower:
             return "localhost", f"Host parameter for {param.replace('_', ' ')}."
 
-        if "port" in name_lower:
+        if _PORT.search(param):
             return "8080", f"Port parameter for {param.replace('_', ' ')}."
 
         # Default case

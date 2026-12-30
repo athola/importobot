@@ -17,6 +17,26 @@ from .steps import steps_container
 logger = get_logger()
 
 
+def _is_comparison_step(step: Any) -> bool:
+    """Tell whether this analyzer added the step."""
+    metadata = step.get("metadata") if isinstance(step, dict) else None
+    return (
+        isinstance(metadata, dict) and metadata.get("generator") == "command_comparison"
+    )
+
+
+def _position(steps: list[dict[str, Any]], step: dict[str, Any]) -> int:
+    """Return where the step is, even if another step has the same text.
+
+    Raises:
+        ValueError: If the step is not in the list
+    """
+    for position, candidate in enumerate(steps):
+        if candidate is step:
+            return position
+    return steps.index(step)
+
+
 class ComparisonAnalyzer:
     """Analyzes and suggests improvements for result comparisons."""
 
@@ -38,16 +58,7 @@ class ComparisonAnalyzer:
 
     def _comparison_step_exists(self, steps: list[dict[str, Any]]) -> bool:
         """Check whether a generated comparison step already exists."""
-        for step in steps:
-            if not isinstance(step, dict):
-                continue
-            metadata = step.get("metadata")
-            if (
-                isinstance(metadata, dict)
-                and metadata.get("generator") == "command_comparison"
-            ):
-                return True
-        return False
+        return any(_is_comparison_step(step) for step in steps)
 
     def _group_comparable_commands(
         self, command_steps: list[dict[str, Any]]
@@ -55,7 +66,7 @@ class ComparisonAnalyzer:
         """Group commands that share a comparable command signature."""
         grouped: dict[str, list[dict[str, Any]]] = {}
         for step in command_steps:
-            if not isinstance(step, dict):
+            if not isinstance(step, dict) or _is_comparison_step(step):
                 continue
             command_text = get_field_value(step, STEP_DATA_FIELDS)
             if not command_text:
@@ -147,32 +158,28 @@ class ComparisonAnalyzer:
         if container is None:
             return
 
-        hash_entries = self._group_comparable_commands(
+        # Only the outputs of the same command can be equal
+        by_signature: dict[str, list[dict[str, Any]]] = {}
+        for entry in self._group_comparable_commands(
             self._collect_command_steps(steps)
-        )
-        indexed_commands = self._index_comparable_commands(container, hash_entries)
-        if len(indexed_commands) < 2:
-            return
+        ):
+            by_signature.setdefault(entry["signature"], []).append(entry)
 
         inserted_pairs = 0
-        cursor = 0
-        while cursor + 1 < len(indexed_commands):
-            first_entry = indexed_commands[cursor]
-            second_entry = indexed_commands[cursor + 1]
-
-            inserted = self._insert_hash_comparison_step(
-                steps_container=container,
-                parser_steps=steps,
-                first_entry=first_entry,
-                second_entry=second_entry,
-                test_index=test_index,
-                pair_index=inserted_pairs,
-                changes_made=changes_made,
-            )
-
-            if inserted:
-                inserted_pairs += 1
-            cursor += 2
+        for entries in by_signature.values():
+            indexed = self._index_comparable_commands(container, entries)
+            for first_entry, second_entry in zip(
+                indexed[::2], indexed[1::2], strict=False
+            ):
+                inserted_pairs += self._insert_hash_comparison_step(
+                    steps_container=container,
+                    parser_steps=steps,
+                    first_entry=first_entry,
+                    second_entry=second_entry,
+                    test_index=test_index,
+                    pair_index=inserted_pairs,
+                    changes_made=changes_made,
+                )
 
     def _index_comparable_commands(
         self,
@@ -186,7 +193,7 @@ class ComparisonAnalyzer:
             if not isinstance(step_obj, dict):
                 continue
             try:
-                idx = steps_container.index(step_obj)
+                idx = _position(steps_container, step_obj)
             except ValueError:
                 continue
             indexed.append((idx, entry))
@@ -226,7 +233,7 @@ class ComparisonAnalyzer:
         insert_position = len(steps_container)
         if isinstance(target_step, dict):
             try:
-                insert_position = steps_container.index(target_step) + 1
+                insert_position = _position(steps_container, target_step) + 1
             except ValueError:
                 insert_position = len(steps_container)
 
@@ -262,19 +269,9 @@ class ComparisonAnalyzer:
         candidate_sources = candidate_metadata.get("sourceSteps")
         candidate_data = candidate.get("testData")
         for step in steps_container:
-            if not isinstance(step, dict):
-                continue
-            metadata = step.get("metadata")
-            if (
-                isinstance(metadata, dict)
-                and metadata.get("generator") == "command_comparison"
-                and metadata.get("sourceSteps") == candidate_sources
-            ):
-                return True
-            if (
-                isinstance(metadata, dict)
-                and metadata.get("generator") == "command_comparison"
-                and step.get("testData") == candidate_data
+            if _is_comparison_step(step) and (
+                step["metadata"].get("sourceSteps") == candidate_sources
+                or step.get("testData") == candidate_data
             ):
                 return True
         return False
@@ -341,7 +338,7 @@ class ComparisonAnalyzer:
                     numbers.append(index_value)
                     continue
                 try:
-                    numbers.append(steps_container.index(step) + 1)
+                    numbers.append(_position(steps_container, step) + 1)
                     continue
                 except ValueError:
                     pass
