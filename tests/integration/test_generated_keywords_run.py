@@ -138,6 +138,17 @@ CORPUS: list[Step] = [
     ("Evaluate the sum", "1 + 1", ""),
     ("Fail the test", "reason: broken", ""),
     ("Do something nobody has heard of", "", ""),
+    ("Connect to the ssh server", "host: h1:2222, username: bob, password: pw", ""),
+    ("Verify row count", "sql: SELECT 1", "at least 3 rows"),
+    ("Query and verify", "table: users, sql: SELECT 1", "no rows"),
+    ("Create list", "1, 2, 3", ""),
+    ("Create dictionary", "a: 1, b: 2", ""),
+    ("Send POST request", 'url: /u, body: {"a": 1, "b": [2]}, session: s1', ""),
+    ("Click Save", "css=.a > .b", ""),
+    ("Click login button", "", ""),
+    ("Call the API", "url: /u, session: s1", "does not contain Bob"),
+    ("Open browser", "", ""),
+    ("Juggle three balls", "", ""),
 ]
 
 
