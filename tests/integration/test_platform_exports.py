@@ -214,7 +214,7 @@ def test_fetch_then_convert_end_to_end(
     monkeypatch.setattr(BaseAPIClient, "_request", request)
     monkeypatch.setattr(
         "importobot.integrations.clients.zephyr.ZephyrClient._try_pattern",
-        lambda self, _pattern, _project: self.AUTH_STRATEGIES[0],
+        lambda _self, _pattern, _project, strategies: strategies[0],
     )
     monkeypatch.setattr(
         "importobot.integrations.clients.zephyr.ZephyrClient._detect_optimal_page_size",

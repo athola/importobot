@@ -20,7 +20,15 @@ class TestLinkClient(BaseAPIClient):
     def fetch_all(
         self, progress_cb: ProgressCallback = ignore_progress
     ) -> Iterator[dict[str, Any]]:
-        """Retrieve all test suites from the TestLink API, handling pagination."""
+        """Retrieve all test suites from the TestLink API, handling pagination.
+
+        Raises:
+            APIResponseError: If the server reports an error, which TestLink does
+                with a successful status, or delivers less than it reported.
+        """
+        self._error_suppressed = False
+        total: int | None = None
+        received = 0
         next_cursor: str | None = None
         page = 1
         while True:
@@ -32,15 +40,21 @@ class TestLinkClient(BaseAPIClient):
             if next_cursor:
                 payload["next"] = next_cursor
 
-            response = self._request(
+            body = self._request_json(
                 "POST",
                 self.api_url,
                 json=payload,
                 headers={"Content-Type": "application/json"},
             )
-            body = response.json()
+            self._require_results(
+                body,
+                "data",
+                found=isinstance(body, dict) and isinstance(body.get("data"), list),
+            )
             data = body.get("data", [])
-            progress_cb(items=len(data), total=body.get("total"), page=page)
+            received += len(data)
+            total = body.get("total", total)
+            progress_cb(items=len(data), total=total, page=page)
             yield body
 
             previous_cursor, next_cursor = next_cursor, body.get("next")
@@ -51,6 +65,8 @@ class TestLinkClient(BaseAPIClient):
                     f"TestLink pagination did not advance past {next_cursor!r}"
                 )
             page += 1
+
+        self._require_complete(received, total, "suites")
 
 
 __all__ = ["TestLinkClient"]

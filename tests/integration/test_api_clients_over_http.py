@@ -17,6 +17,7 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 
+from importobot.exceptions import ImportobotError
 from importobot.integrations.clients import (
     BaseAPIClient,
     JiraXrayClient,
@@ -25,6 +26,7 @@ from importobot.integrations.clients import (
     ZephyrClient,
     zephyr,
 )
+from importobot.integrations.clients.base import readable_url
 
 Reply = tuple[int, Any, dict[str, str]]
 Route = Callable[["Request"], Reply]
@@ -60,7 +62,11 @@ class Server:
                 outer.requests.append(request)
                 assert len(outer.requests) < 100, "client is looping"
                 status, payload, headers = route(request)
-                body = json.dumps(payload).encode()
+                body = (
+                    payload
+                    if isinstance(payload, bytes)
+                    else json.dumps(payload).encode()
+                )
                 self.send_response(status)
                 for key, value in headers.items():
                     self.send_header(key, value)
@@ -191,9 +197,12 @@ class TestTransport:
     ) -> None:
         """Retrying a rejected token cannot help and hides the reason."""
         server = serve(lambda _request: (401, {}, {}))
+        url = server.url.replace("//", "//me:HIDDEN@") + "/api?key=HIDDEN"
 
-        with pytest.raises(RuntimeError, match="401"):
-            _fetch(_client(JiraXrayClient, server.url))
+        with pytest.raises(RuntimeError) as raised:
+            _fetch(_client(JiraXrayClient, url))
+
+        assert str(raised.value) == f"Request to {server.url}/api failed with HTTP 401"
 
         assert len(server.requests) == 1
         assert sleeps == []
@@ -317,6 +326,172 @@ class TestZephyr:
 
         assert len(_zephyr_keys(_client(ZephyrClient, serve(route).url))) == 30
 
+    @pytest.mark.parametrize("two_stage", [True, False])
+    @pytest.mark.parametrize("ending", ["empty", "repeated", "overlapping"])
+    def test_fewer_cases_than_reported_is_an_error(
+        self, serve: Callable[[Route], Server], two_stage: bool, ending: str
+    ) -> None:
+        """A list that stops early used to be saved as the whole project."""
+        healthy = _zephyr_route(230, two_stage=two_stage, totals={"total": 230})
+        starts = {"empty": 1000, "repeated": 0, "overlapping": 50}
+
+        def route(request: Request) -> Reply:
+            if request.integer("startAt") >= 100:
+                request.query["startAt"] = str(starts[ending])
+                request.query["maxResults"] = "100"
+            return healthy(request)
+
+        arrived = {"empty": 100, "repeated": 100, "overlapping": 150}[ending]
+
+        with pytest.raises(
+            ImportobotError, match=f"reported 230 test cases .* only {arrived} arrived"
+        ):
+            _fetch(_client(ZephyrClient, serve(route).url))
+
+    def test_total_sent_only_with_the_first_page_still_counts(
+        self, serve: Callable[[Route], Server]
+    ) -> None:
+        """Later pages may leave the total out."""
+        first = _zephyr_route(230, two_stage=False, totals={"total": 230})
+        later = _zephyr_route(180, two_stage=False, totals={})
+
+        def route(request: Request) -> Reply:
+            return (later if request.integer("startAt") else first)(request)
+
+        with pytest.raises(ImportobotError, match="only 180 arrived"):
+            _fetch(_client(ZephyrClient, serve(route).url))
+
+    def test_missing_details_are_an_error(
+        self, serve: Callable[[Route], Server]
+    ) -> None:
+        """Cases that were listed but not delivered are named."""
+        healthy = _zephyr_route(5)
+
+        def route(request: Request) -> Reply:
+            query = request.query.get("query", "")
+            if query.startswith("key IN"):
+                request.query["query"] = query.replace('"PRJ-T3"', '"PRJ-T99"')
+            return healthy(request)
+
+        with pytest.raises(
+            ImportobotError, match=r"details for only 4 of 5 .*missing: PRJ-T3\)"
+        ):
+            _fetch(_client(ZephyrClient, serve(route).url))
+
+    def test_listed_case_without_a_key_is_an_error(
+        self, serve: Callable[[Route], Server]
+    ) -> None:
+        """Its details cannot be asked for, so it would be lost."""
+        healthy = _zephyr_route(2)
+
+        def route(request: Request) -> Reply:
+            status, payload, headers = healthy(request)
+            if request.query["query"].startswith("testCase"):
+                payload = {"results": [{"key": "PRJ-T0"}, {"id": 7}]}
+            return status, payload, headers
+
+        with pytest.raises(ImportobotError, match="without a key"):
+            _fetch(_client(ZephyrClient, serve(route).url))
+
+    @pytest.mark.parametrize("wrapper", ["pagination", "paging", "meta", "info"])
+    def test_nested_total_is_used(
+        self, serve: Callable[[Route], Server], wrapper: str
+    ) -> None:
+        """Servers differ in where they put the total."""
+        route = _zephyr_route(3, two_stage=False, totals={wrapper: {"total": 4}})
+
+        with pytest.raises(ImportobotError, match="reported 4 test cases"):
+            _fetch(_client(ZephyrClient, serve(route).url))
+
+    def test_suppressed_error_keeps_what_was_fetched(
+        self, serve: Callable[[Route], Server]
+    ) -> None:
+        """A handler that accepts the loss is not overruled by the count."""
+        healthy = _zephyr_route(230, two_stage=False)
+
+        def route(request: Request) -> Reply:
+            if request.integer("startAt") >= 100:
+                return 503, {}, {}
+            return healthy(request)
+
+        client = _client(ZephyrClient, serve(route).url)
+        client.set_error_handler(lambda _info: True)
+
+        assert len(_zephyr_keys(client)) == 100
+
+    def test_later_pattern_with_credentials_beats_anonymous_access(
+        self, serve: Callable[[Route], Server]
+    ) -> None:
+        """The first endpoint shows public cases to anybody but rejects tokens."""
+
+        def route(request: Request) -> Reply:
+            authorized = "Authorization" in request.headers
+            if request.path.startswith("/rest/tests/1.0") and authorized:
+                return 401, {}, {}
+            return _zephyr_route(3 if authorized else 1)(request)
+
+        assert _zephyr_keys(_client(ZephyrClient, serve(route).url)) == [
+            "PRJ-T0",
+            "PRJ-T1",
+            "PRJ-T2",
+        ]
+
+    def test_dual_token_login_sends_both_tokens(
+        self, serve: Callable[[Route], Server]
+    ) -> None:
+        """Some gateways want a token of their own next to Jira's."""
+
+        def route(request: Request) -> Reply:
+            sent = (
+                request.headers.get("Authorization"),
+                request.headers.get("X-Authorization"),
+            )
+            if sent != ("Bearer FIRST", "SECOND"):
+                return 401, {}, {}
+            return _zephyr_route(3)(request)
+
+        client = _client(ZephyrClient, serve(route).url, tokens=["FIRST", "SECOND"])
+
+        assert len(_zephyr_keys(client)) == 3
+
+    def test_connection_failure_is_explained(
+        self, serve: Callable[[Route], Server]
+    ) -> None:
+        """A plain HTTP server answers a TLS greeting with rubbish."""
+        server = serve(_zephyr_route(1))
+        url = server.url.replace("http://", "https://")
+
+        with pytest.raises(ImportobotError, match="SSLError") as raised:
+            _fetch(_client(ZephyrClient, url))
+
+        assert "SECRET-TOKEN" not in str(raised.value)
+
+    def test_rejected_credentials_are_explained(
+        self, serve: Callable[[Route], Server]
+    ) -> None:
+        """Every distinct reason is given once."""
+        server = serve(
+            lambda request: (
+                (401, {}, {}) if "/rest/tests" in request.path else (404, {}, {})
+            )
+        )
+
+        with pytest.raises(ImportobotError) as raised:
+            _fetch(_client(ZephyrClient, server.url))
+
+        assert str(raised.value) == (
+            "Unable to establish working connection to Zephyr API at "
+            f"{server.url}: HTTP 401 (credentials rejected); HTTP 404"
+        )
+
+    def test_login_page_is_explained(self, serve: Callable[[Route], Server]) -> None:
+        """An expired session is often answered with a page instead of a 401."""
+        page: Reply = (200, b"<html>", {"Content-Type": "text/html"})
+        server = serve(lambda _request: page)
+
+        with pytest.raises(ImportobotError, match=r"no JSON \(text/html\)"):
+            _fetch(_client(ZephyrClient, server.url))
+
     def test_items_are_counted_once(self, serve: Callable[[Route], Server]) -> None:
         """Key and detail stages both reported the same cases."""
         client = _client(ZephyrClient, serve(_zephyr_route(230)).url)
@@ -407,6 +582,16 @@ class TestOtherClients:
         with pytest.raises(RuntimeError, match="advance"):
             _fetch(_client(TestRailClient, server.url))
 
+    def test_testrail_documented_address(
+        self, serve: Callable[[Route], Server]
+    ) -> None:
+        """The endpoint sits where the query belongs, and paging is added to it."""
+        server = serve(lambda _request: (200, {"cases": []}, {}))
+
+        _fetch(_client(TestRailClient, server.url + "/index.php?/api/v2/get_cases/1"))
+
+        assert server.requests[0].target == "/index.php?/api/v2/get_cases/1&offset=0"
+
     def test_testrail_unpaginated_list(self, serve: Callable[[Route], Server]) -> None:
         """Servers before 6.7 return a bare list."""
         server = serve(lambda _request: (200, [{"id": 1}], {}))
@@ -416,11 +601,78 @@ class TestOtherClients:
     def test_jira_server_ignoring_the_offset_does_not_loop(
         self, serve: Callable[[Route], Server]
     ) -> None:
-        """The first page is kept and the repeat is dropped."""
-        payload = {"issues": [{"key": "A-1"}], "startAt": 0, "total": 9}
+        """Without a total, the first page is kept and the repeat is dropped."""
+        payload = {"issues": [{"key": "A-1"}], "startAt": 0}
         server = serve(lambda _request: (200, payload, {}))
 
-        assert len(_fetch(_client(JiraXrayClient, server.url))) == 1
+        assert _fetch(_client(JiraXrayClient, server.url)) == [payload]
+
+    @pytest.mark.parametrize("ending", ["empty", "repeated"])
+    def test_jira_fewer_issues_than_reported_is_an_error(
+        self, serve: Callable[[Route], Server], ending: str
+    ) -> None:
+        """A search that stops early used to be saved as complete."""
+
+        def route(request: Request) -> Reply:
+            more = request.integer("startAt") > 0
+            rows = [] if more and ending == "empty" else [{"key": "A-1"}]
+            return 200, {"issues": rows, "total": 9}, {}
+
+        with pytest.raises(
+            ImportobotError, match=r"reported 9 issues .* only 1 arrived"
+        ):
+            _fetch(_client(JiraXrayClient, serve(route).url))
+
+    def test_jira_empty_last_page_is_not_returned(
+        self, serve: Callable[[Route], Server]
+    ) -> None:
+        """It holds no test, but it was converted to an unnamed one."""
+
+        def route(request: Request) -> Reply:
+            rows = [] if request.integer("startAt") else [{"key": "A-1"}]
+            return 200, {"issues": rows}, {}
+
+        assert _fetch(_client(JiraXrayClient, serve(route).url)) == [
+            {"issues": [{"key": "A-1"}]}
+        ]
+
+    @staticmethod
+    def _jira_cloud(request: Request) -> Reply:
+        """Page by token, give no total and ignore the offset, as Jira Cloud does."""
+        start = request.integer("nextPageToken")
+        rows = [{"key": f"P-{i}"} for i in range(start, min(start + 2, 5))]
+        if start + 2 >= 5:
+            return 200, {"issues": rows, "isLast": True}, {}
+        token = str(start + 2)
+        return 200, {"issues": rows, "isLast": False, "nextPageToken": token}, {}
+
+    def test_jira_cloud_token_paging(self, serve: Callable[[Route], Server]) -> None:
+        """Every page is fetched, and an offset is not sent next to a token."""
+        server = serve(self._jira_cloud)
+
+        pages = _fetch(_client(JiraXrayClient, server.url))
+
+        assert [row["key"] for page in pages for row in page["issues"]] == [
+            f"P-{i}" for i in range(5)
+        ]
+        assert [
+            (request.query.get("startAt"), request.query.get("nextPageToken"))
+            for request in server.requests
+        ] == [("0", None), (None, "2"), (None, "4")]
+
+    @pytest.mark.parametrize("follow_up", [{"nextPageToken": "2"}, {}])
+    def test_jira_cloud_paging_that_stops_early_is_an_error(
+        self, serve: Callable[[Route], Server], follow_up: dict[str, str]
+    ) -> None:
+        """A repeated token loops and a missing one loses the remaining issues."""
+
+        def route(request: Request) -> Reply:
+            if "nextPageToken" not in request.query:
+                return self._jira_cloud(request)
+            return 200, {"issues": [{"key": "P-2"}], "isLast": False, **follow_up}, {}
+
+        with pytest.raises(ImportobotError, match="more issues"):
+            _fetch(_client(JiraXrayClient, serve(route).url))
 
     def test_jira_project_name_is_quoted(
         self, serve: Callable[[Route], Server]
@@ -440,3 +692,129 @@ class TestOtherClients:
 
         with pytest.raises(RuntimeError, match="advance"):
             _fetch(_client(TestLinkClient, server.url))
+
+    @pytest.mark.parametrize(
+        ("cls", "rows"), [(TestLinkClient, "data"), (TestRailClient, "cases")]
+    )
+    def test_fewer_rows_than_reported_is_an_error(
+        self, serve: Callable[[Route], Server], cls: type[BaseAPIClient], rows: str
+    ) -> None:
+        """The total is compared when the server gives one."""
+        server = serve(lambda _request: (200, {rows: [{"id": 1}], "total": 3}, {}))
+
+        with pytest.raises(ImportobotError, match=r"reported 3 .* only 1 arrived"):
+            _fetch(_client(cls, server.url))
+
+
+@pytest.mark.parametrize(
+    ("url", "shown"),
+    [
+        ("https://user:pw@h:8443/api?token=x#y", "https://h:8443/api"),
+        (
+            "https://t.example/index.php?/api/v2/get_cases/1&key=x",
+            "https://t.example/index.php?/api/v2/get_cases/1",
+        ),
+    ],
+)
+def test_readable_url_keeps_the_endpoint_only(url: str, shown: str) -> None:
+    """TestRail has its endpoint in the query, which must stay visible."""
+    assert readable_url(url) == shown
+
+
+class TestUnusableAnswers:
+    """Answers with status 200 that hold no test cases."""
+
+    @pytest.mark.parametrize("cls", [JiraXrayClient, TestLinkClient, TestRailClient])
+    def test_page_that_is_not_json_is_described(
+        self, serve: Callable[[Route], Server], cls: type[BaseAPIClient]
+    ) -> None:
+        """The JSON error alone does not say which address is wrong."""
+        page: Reply = (200, b"<html>", {"Content-Type": "text/html"})
+        server = serve(lambda _request: page)
+        url = f"{server.url}/api?api_token=HIDDEN"
+
+        with pytest.raises(ImportobotError) as raised:
+            _fetch(_client(cls, url))
+
+        assert str(raised.value) == (
+            f"{server.url}/api did not return JSON (HTTP 200, text/html). "
+            "Check the API URL and the credentials."
+        )
+
+    @pytest.mark.parametrize(
+        ("cls", "payload", "message"),
+        [
+            (
+                TestLinkClient,
+                [{"code": 2000, "message": "invalid developer key"}],
+                "invalid developer key",
+            ),
+            (
+                TestLinkClient,
+                {"code": 2000, "message": "invalid developer key"},
+                "invalid developer key",
+            ),
+            (TestLinkClient, {"error": "no such project"}, "no such project"),
+            (
+                JiraXrayClient,
+                {"errorMessages": ["bad JQL", "no project"]},
+                "bad JQL; no project",
+            ),
+            (TestRailClient, {"error": "Not a valid ID"}, "Not a valid ID"),
+        ],
+    )
+    def test_error_sent_as_success_is_reported(
+        self,
+        serve: Callable[[Route], Server],
+        cls: type[BaseAPIClient],
+        payload: Any,
+        message: str,
+    ) -> None:
+        """It used to be saved as if it were test data."""
+        server = serve(lambda _request: (200, payload, {}))
+
+        with pytest.raises(ImportobotError) as raised:
+            _fetch(_client(cls, server.url))
+
+        assert str(raised.value) == f"{server.url} reported an error: {message}"
+
+    def test_zephyr_error_sent_as_success_is_reported(
+        self, serve: Callable[[Route], Server]
+    ) -> None:
+        """The probe used to take any object for a working endpoint."""
+        payload = {"errorMessages": ["Zephyr is not licensed"]}
+        server = serve(lambda _request: (200, payload, {}))
+
+        with pytest.raises(ImportobotError, match="Zephyr is not licensed"):
+            _fetch(_client(ZephyrClient, server.url))
+
+    def test_token_echoed_by_the_server_is_masked(
+        self, serve: Callable[[Route], Server]
+    ) -> None:
+        """Error messages end up in logs."""
+        payload = {"error": "unknown key SECRET-TOKEN"}
+        server = serve(lambda _request: (200, payload, {}))
+
+        with pytest.raises(ImportobotError, match=r"unknown key \*\*\*$"):
+            _fetch(_client(TestLinkClient, server.url))
+
+    @pytest.mark.parametrize(
+        ("cls", "field"), [(JiraXrayClient, "issues"), (TestLinkClient, "data")]
+    )
+    def test_answer_without_the_expected_list_is_an_error(
+        self, serve: Callable[[Route], Server], cls: type[BaseAPIClient], field: str
+    ) -> None:
+        """Another endpoint's answer is not an empty project."""
+        server = serve(lambda _request: (200, {"version": 1}, {}))
+
+        with pytest.raises(ImportobotError, match=f"no '{field}' list"):
+            _fetch(_client(cls, server.url))
+
+    def test_single_jira_issue_is_accepted(
+        self, serve: Callable[[Route], Server]
+    ) -> None:
+        """The address of one issue answers with the issue itself."""
+        issue = {"key": "A-1", "fields": {"summary": "Log in"}}
+        server = serve(lambda _request: (200, issue, {}))
+
+        assert _fetch(_client(JiraXrayClient, server.url)) == [issue]

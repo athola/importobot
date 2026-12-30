@@ -43,20 +43,34 @@ class TestRailClient(BaseAPIClient):
     def fetch_all(
         self, progress_cb: ProgressCallback = ignore_progress
     ) -> Iterator[dict[str, Any]]:
-        """Retrieve all test runs from the TestRail API, handling pagination."""
+        """Retrieve all items of a TestRail list endpoint, handling pagination.
+
+        TestRail's own pages carry no total. It is compared with what arrived
+        when a server gives one.
+        """
+        self._error_suppressed = False
+        total: int | None = None
+        received = 0
         offset = 0
         page = 1
         while True:
             params = {"offset": offset}
-            response = self._request(
+            payload = self._request_json(
                 "GET", self.api_url, params=params, headers=self._auth_headers()
             )
-            payload = response.json()
 
             # Servers before TestRail 6.7 return an unpaginated list
             paginated = isinstance(payload, dict)
+            self._require_results(
+                payload,
+                "cases",
+                found=isinstance(payload, list)
+                or (paginated and not payload.get("error")),
+            )
             rows = self._rows(payload) if paginated else payload
-            progress_cb(items=len(rows), total=None, page=page)
+            received += len(rows)
+            total = payload.get("total", total) if paginated else None
+            progress_cb(items=len(rows), total=total, page=page)
             yield payload
 
             next_link = (payload.get("_links") or {}).get("next") if paginated else None
@@ -73,6 +87,8 @@ class TestRailClient(BaseAPIClient):
                 )
             offset = next_offset
             page += 1
+
+        self._require_complete(received, total, "items")
 
     @staticmethod
     def _rows(payload: dict[str, Any]) -> list[Any]:

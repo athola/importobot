@@ -187,7 +187,7 @@ def test_zephyr_discovery_cached_between_runs(monkeypatch: pytest.MonkeyPatch) -
     client = ZephyrClient(
         api_url=base_url,
         tokens=["primary-token"],
-        user=None,
+        user="me",
         project_name="PERF",
         project_id=None,
         max_concurrency=None,
