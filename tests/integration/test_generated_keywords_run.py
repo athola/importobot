@@ -360,8 +360,8 @@ def test_tags_and_documentation_keep_their_text(tmp_path: Path) -> None:
         ("Log message", "hi", ""), labels=["#smoke", "two  words"], description="#42 x"
     )
 
-    tags = next(line for line in content.splitlines() if line.startswith("Force Tags"))
-    assert re.split(r" {4}", tags) == ["Force Tags", r"\#smoke", r"two \ words"]
+    tags = next(line for line in content.splitlines() if "[Tags]" in line)
+    assert re.split(r" {4}", tags) == ["", "[Tags]", r"\#smoke", r"two \ words"]
     assert r"Documentation    \#42 x" in content
     assert _dry_run(content, tmp_path) == ""
 

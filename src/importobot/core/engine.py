@@ -3,21 +3,20 @@
 from typing import Any
 
 from importobot import exceptions
-from importobot.core.field_definitions import (
-    TEST_DESCRIPTION_FIELDS,
-    TEST_TAG_FIELDS,
-)
+from importobot.core.field_definitions import TEST_DESCRIPTION_FIELDS
 from importobot.core.interfaces import ConversionEngine
 from importobot.core.keyword_generator import GenericKeywordGenerator
 from importobot.core.keyword_imports import (
     qualify_shared_keywords,
     required_libraries,
 )
-from importobot.core.parsers import GenericTestFileParser
+from importobot.core.keywords.base_generator import render_tags
+from importobot.core.parsers import GenericTestFileParser, find_tags
 from importobot.core.pattern_matcher import LibraryDetector
 from importobot.core.source_formats import normalize_export
 from importobot.core.templates.blueprints import render_with_blueprints
 from importobot.utils.logging import get_logger
+from importobot.utils.step_processing import extract_step_information
 from importobot.utils.validation import (
     convert_parameters_to_robot_variables,
     escape_evaluated_variables,
@@ -25,6 +24,9 @@ from importobot.utils.validation import (
 )
 
 logger = get_logger()
+
+# Lines whose words name no library. SSHLibrary's Login would read as a web login.
+_NOT_KEYWORD_TEXT = ("Login    ", "[Tags]    ", "Fail    ")
 
 
 def _escape_imported(value: Any) -> Any:
@@ -68,9 +70,13 @@ class GenericConversionEngine(ConversionEngine):
         tests = self.parser.find_tests(json_data)
 
         # Extract all steps for library detection
-        all_steps = []
+        all_steps: list[dict[str, Any]] = []
         for test in tests:
-            all_steps.extend(self.parser.find_steps(test))
+            all_steps.extend(
+                step
+                for step in self.parser.find_steps(test)
+                if any(extract_step_information(step))
+            )
 
         # Build Robot Framework output
         output_lines = []
@@ -79,11 +85,10 @@ class GenericConversionEngine(ConversionEngine):
         output_lines.append("*** Settings ***")
         output_lines.append(self._extract_documentation(json_data))
 
-        # Tags section
-        tags = self._extract_all_tags(json_data)
+        # Each test has its own tags; these are given beside the tests
+        tags = render_tags(find_tags(json_data, skip=tests))
         if tags:
-            sanitized_tags = [to_robot_argument(tag) for tag in tags]
-            output_lines.append(f"Force Tags    {'    '.join(sanitized_tags)}")
+            output_lines.append(f"Force Tags    {tags}")
 
         # Generate test cases
         test_cases_content = []
@@ -114,11 +119,10 @@ class GenericConversionEngine(ConversionEngine):
                 test_cases_content.extend(test_case_lines)
 
         # Also detect from generated Robot Framework content
-        # SSHLibrary's Login keyword would otherwise read as a web login.
         generated_content = "\n".join(
             line
             for line in test_cases_content
-            if not line.strip().startswith("Login    ")
+            if not line.strip().startswith(_NOT_KEYWORD_TEXT)
         )
         additional_libraries = LibraryDetector.detect_libraries_from_text(
             generated_content
@@ -173,27 +177,6 @@ class GenericConversionEngine(ConversionEngine):
 
         # Default documentation when none found
         return "Documentation    Converted test case"
-
-    def _extract_all_tags(self, data: dict[str, Any]) -> list[str]:
-        """Extract tags from anywhere in the JSON structure."""
-        tags = []
-
-        def find_tags(obj: Any) -> None:
-            if isinstance(obj, dict):
-                for key, value in obj.items():
-                    if key in TEST_TAG_FIELDS:
-                        if isinstance(value, list):
-                            tags.extend([str(t) for t in value])
-                        elif value:
-                            tags.append(str(value))
-                    elif isinstance(value, (dict, list)):
-                        find_tags(value)
-            elif isinstance(obj, list):
-                for item in obj:
-                    find_tags(item)
-
-        find_tags(data)
-        return tags
 
 
 __all__ = [

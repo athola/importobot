@@ -6,7 +6,11 @@ from typing import Any
 
 from importobot.core.constants import EXPECTED_RESULT_FIELD_NAMES, TEST_DATA_FIELD_NAMES
 from importobot.core.interfaces import KeywordGenerator
-from importobot.core.parsers import UNREADABLE_STEP_FIELD, GenericTestFileParser
+from importobot.core.parsers import (
+    UNREADABLE_STEP_FIELD,
+    GenericTestFileParser,
+    find_tags,
+)
 from importobot.core.pattern_matcher import LibraryDetector
 from importobot.utils.field_extraction import extract_field
 from importobot.utils.logging import get_logger
@@ -29,6 +33,15 @@ def unreadable_step(step: dict[str, Any]) -> str:
     entry = step.get(UNREADABLE_STEP_FIELD, step)
     text = json.dumps(entry, ensure_ascii=False, default=str)
     return f"    Fail    Step not converted: {to_robot_argument(text)}"
+
+
+def render_tags(tags: list[str]) -> str:
+    """Return tags as Robot Framework arguments, each one once."""
+    arguments = [to_robot_argument(tag) for tag in dict.fromkeys(tags)]
+    # An unescaped hyphen would remove the tag instead of adding it
+    return "    ".join(
+        f"\\{text}" if text.startswith("-") else text for text in arguments if text
+    )
 
 
 class BaseKeywordGenerator(KeywordGenerator, ABC):
@@ -71,6 +84,10 @@ class BaseKeywordGenerator(KeywordGenerator, ABC):
         doc_lines = self._build_comprehensive_documentation(test_data)
         if doc_lines:
             lines.extend(doc_lines)
+
+        tags = render_tags(find_tags(test_data))
+        if tags:
+            lines.append(f"    [Tags]    {tags}")
 
         # Steps
         parser = self._get_parser()

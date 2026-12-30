@@ -1,6 +1,7 @@
 """Implements components for parsing test files."""
 
 import re
+from collections.abc import Sequence
 from typing import Any
 
 from importobot.core.constants import (
@@ -11,6 +12,7 @@ from importobot.core.constants import (
 from importobot.core.field_definitions import (
     TEST_SCRIPT_FIELDS,
     TEST_STEP_FIELDS,
+    TEST_TAG_FIELDS,
     is_test_case,
 )
 from importobot.core.interfaces import TestFileParser
@@ -64,6 +66,29 @@ def own_steps(test_case: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
+def find_tags(data: Any, skip: Sequence[Any] = ()) -> list[str]:
+    """Return the tags anywhere in the data, leaving out the objects to skip."""
+    tags: list[str] = []
+    if any(data is item for item in skip):
+        return tags
+    if isinstance(data, list):
+        return [tag for item in data for tag in find_tags(item, skip)]
+    if isinstance(data, dict):
+        for name, value in data.items():
+            if name in TEST_TAG_FIELDS:
+                tags.extend(_read_tags(value))
+            else:
+                tags.extend(find_tags(value, skip))
+    return tags
+
+
+def _read_tags(value: Any) -> list[str]:
+    values = value if isinstance(value, list) else [value]
+    # Jira and Zephyr write a priority as an object with a name
+    names = [v.get("name", v) if isinstance(v, dict) else v for v in values]
+    return [str(name) for name in names if name]
+
+
 class GenericTestFileParser(TestFileParser):
     """A generic parser to handle various JSON test formats programmatically."""
 
@@ -112,6 +137,7 @@ class GenericTestFileParser(TestFileParser):
 __all__ = [
     "UNREADABLE_STEP_FIELD",
     "GenericTestFileParser",
+    "find_tags",
     "own_steps",
     "steps_in_field",
 ]
