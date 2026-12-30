@@ -6,6 +6,7 @@ from typing import Any, ClassVar
 
 from importobot.core.keywords.base_generator import BaseKeywordGenerator
 from importobot.core.keywords.generators.step_meaning import refused_step
+from importobot.core.keywords.step_values import find_path
 from importobot.utils.pattern_extraction import extract_pattern
 from importobot.utils.step_processing import extract_step_information
 from importobot.utils.validation.robot_validation import split_shell_words
@@ -31,6 +32,11 @@ def _safe_home_path(name: str) -> str:
     """Return a predictable, non-world-writable default path."""
     cleaned = name.lstrip("/\\")
     return os.path.join(_SAFE_DEFAULT_ROOT, cleaned) if cleaned else _SAFE_DEFAULT_ROOT
+
+
+def _find_file(text: str) -> str:
+    """Return the file the text names, or the default path."""
+    return find_path(text) or _safe_home_path("test_file.txt")
 
 
 class OperatingSystemKeywordGenerator(BaseKeywordGenerator):
@@ -312,19 +318,7 @@ class OperatingSystemKeywordGenerator(BaseKeywordGenerator):
 
     def generate_get_file_keyword(self, test_data: str) -> str:
         """Generate Get File keyword."""
-        path = extract_pattern(test_data, r"(?:file|path):\s*([^\s,]+)")
-
-        if not path:
-            # Try to extract file path from the data
-            path_match = re.search(
-                r"([^\s]+\.txt|[^\s]+\.log|[^\s]+\.json|/[^\s]+)", test_data
-            )
-            if path_match:
-                path = path_match.group(1)
-            else:
-                path = _safe_home_path("test_file.txt")
-
-        return f"Get File    {path}"
+        return f"Get File    {_find_file(test_data)}"
 
     def generate_copy_file_keyword(self, test_data: str) -> str:
         """Generate Copy File keyword."""
@@ -340,19 +334,7 @@ class OperatingSystemKeywordGenerator(BaseKeywordGenerator):
 
     def generate_remove_file_keyword(self, test_data: str) -> str:
         """Generate Remove File keyword."""
-        path = extract_pattern(test_data, r"(?:file|path):\s*([^\s,]+)")
-
-        if not path:
-            # Try to extract file path from the data
-            path_match = re.search(
-                r"([^\s]+\.txt|[^\s]+\.log|[^\s]+\.json|/[^\s]+)", test_data
-            )
-            if path_match:
-                path = path_match.group(1)
-            else:
-                path = _safe_home_path("test_file.txt")
-
-        return f"Remove File    {path}"
+        return f"Remove File    {_find_file(test_data)}"
 
     def generate_directory_operation_keyword(
         self, description: str, test_data: str
