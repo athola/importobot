@@ -241,11 +241,21 @@ only_mutate = [
     "src/importobot/telemetry.py",
 ]
 pytest_add_cli_args_test_selection = [
-    "tests/unit/medallion/bronze/test_independent_bayesian_scorer.py",
+    "tests/unit/medallion/bronze/test_bayesian_ratio_constraints.py",
     "tests/unit/medallion/bronze/test_detection_cache.py",
+    "tests/unit/medallion/bronze/test_independent_bayesian_scorer.py",
+    "tests/unit/medallion/bronze/test_scorer_arithmetic.py",
+    "tests/unit/services/test_cache_statistics.py",
+    "tests/unit/services/test_data_ingestion_async.py",
+    "tests/unit/services/test_data_ingestion_errors.py",
+    "tests/unit/services/test_gateway_keeps_ordinary_data.py",
+    "tests/unit/services/test_ingestion_results.py",
+    "tests/unit/services/test_ingestion_security.py",
+    "tests/unit/services/test_json_cache_serialization.py",
+    "tests/unit/services/test_optimization_algorithms.py",
     "tests/unit/services/test_optimization_service.py",
     "tests/unit/services/test_performance_cache.py",
-    "tests/unit/services/test_data_ingestion_async.py",
+    "tests/unit/test_telemetry.py",
 ]
 
 [tool.ty.environment]
