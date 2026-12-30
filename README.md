@@ -16,7 +16,7 @@ Convert Zephyr, TestRail, Xray, and TestLink test case exports into runnable Rob
 
 ## Highlights
 
-- **Bulk conversion**: process entire directories of exports in one command (~6s for 1,000 tests, see [benchmarks](https://github.com/athola/importobot/wiki/Performance-Benchmarks))
+- **Bulk conversion**: process entire directories of exports in one command (about 3 seconds for 1,000 small exports, see [benchmarks](https://github.com/athola/importobot/wiki/Performance-Benchmarks))
 - **Source-readable output**: preserves test names, priorities, and comments so reviewers can trace generated steps back to the original case
 - **Multiple input formats**: Zephyr (JSON), TestRail, Xray, TestLink, plus direct API ingest via `--fetch-format`
 - **Encrypted credentials**: optional Fernet encryption for API tokens via `importobot[security]`, with OS keyring support
@@ -114,6 +114,8 @@ Common environment variables:
 | `IMPORTOBOT_DISABLE_BLUEPRINTS` | Set to `1` or `true` to ignore Robot templates |
 | `IMPORTOBOT_ENABLE_TELEMETRY` | Set to `1` to log cache statistics (off by default) |
 
+The [API Reference](https://github.com/athola/importobot/wiki/API-Reference#environment-variables) lists every variable.
+
 Deeper guides:
 
 - [Key Rotation](https://github.com/athola/importobot/wiki/Key-Rotation): rotate `IMPORTOBOT_ENCRYPTION_KEY` and re-wrap stored ciphertexts
@@ -140,23 +142,19 @@ The full wiki lives at [github.com/athola/importobot/wiki](https://github.com/at
 
 ## Performance
 
-Numbers from the in-tree benchmark suite ([wiki/Performance-Benchmarks](https://github.com/athola/importobot/wiki/Performance-Benchmarks)):
-
-- **Conversion throughput**: ~6 seconds for 1,000 Zephyr test cases
-- **Format detection**: ~55 ms average across the supported input formats
-- **Import time**: ~170 ms for `import importobot` (Python 3.12 on a laptop)
-- **Token validation**: ~18 µs per `APIIngestConfig` creation
+Converting 1,000 small Zephyr exports takes about 3 seconds on a laptop. [Performance Benchmarks](https://github.com/athola/importobot/wiki/Performance-Benchmarks) describes how that was measured and how to measure your own exports.
 
 ASV charts publish on tagged releases; the workflow is in `.github/workflows/`.
 
 ## What's new
 
-**0.1.5** (Feb 2026):
+**0.1.5** (unreleased):
 
+- A step that cannot be converted fails when the suite runs. It used to pass without checking anything. Convert your suites again: see the [Migration Guide](https://github.com/athola/importobot/wiki/Migration-Guide#convert-your-suites-again)
 - New `importobot.security` subsystem with `CredentialManager`, `TemplateSecurityScanner`, and `SecurityValidator`
 - New `importobot[enterprise]` extra: key rotation, a SIEM connector interface, compliance scoring
 - CI: `actions/checkout@v6`, PR coverage-delta gate (60% on modified files), pre-commit workflow
-- Test suite: about 2,800 tests
+- Test suite: about 5,000 tests
 
 See the [changelog](CHANGELOG.md) for the full history.
 

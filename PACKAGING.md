@@ -59,10 +59,10 @@ uv tool run twine upload dist/*
 ### Verify Installation
 ```bash
 # Test basic import
-python -c "import importobot; print(' Package installed successfully')"
+python -c "import importobot; print('Package installed')"
 
 # Check version
-python -c "import importobot; print(f'Version: {getattr(importobot, \"__version__\", \"0.1.1\")}')"
+python -c "import importobot; print(importobot.__version__)"
 
 # Test CLI command
 importobot --help

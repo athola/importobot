@@ -145,7 +145,6 @@ client = get_api_client(
     user=None,
     project_name="ENG-QA",
     project_id=None,
-    max_concurrency=5,
     verify_ssl=True,
 )
 
@@ -180,16 +179,72 @@ Importobot adheres to a Pandas-style API evolution model:
 
 ## Environment Variables
 
-Configuration can be customized using environment variables:
+Importobot reads most variables once, when it is imported. Set them before you start it.
 
--   `IMPORTOBOT_TEST_SERVER_URL`: Sets `TEST_SERVER_URL` (default: "http://localhost:8000").
--   `IMPORTOBOT_MAX_JSON_SIZE_MB`: Sets the maximum JSON file size in MB (default: "10").
+### Conversion
 
-Example:
-```bash
-export IMPORTOBOT_MAX_JSON_SIZE_MB=50
-export IMPORTOBOT_TEST_SERVER_URL=https://testing.example.com
-```
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `IMPORTOBOT_MAX_JSON_SIZE_MB` | 10 | Largest JSON input |
+| `IMPORTOBOT_TEST_SERVER_URL` | `http://localhost:8000` | Put before addresses that start with `/` in browser steps |
+| `IMPORTOBOT_DISABLE_BLUEPRINTS` | off | Ignore Robot templates |
+| `IMPORTOBOT_FORCE_BLUEPRINTS` | off | Use the blueprint layout without a template |
+| `IMPORTOBOT_ALLOW_EXTERNAL_TEMPLATES` | off | Read templates from outside the working directory |
+| `IMPORTOBOT_MAX_TEMPLATE_BYTES` | 2097152 | Largest template file |
+| `IMPORTOBOT_BLUEPRINT_CACHE` | on | Keep parsed templates on disk |
+| `IMPORTOBOT_BLUEPRINT_CACHE_DIR` | `.importobot/cache/blueprints` | Where they are kept |
+| `IMPORTOBOT_MAX_SCHEMA_BYTES` | 1048576 | Largest schema file |
+| `IMPORTOBOT_MAX_SCHEMA_SECTIONS` | 256 | Sections read from a schema file |
+
+### Fetching and credentials
+
+The [User Guide](User-Guide.md#fetching-data-from-an-api) lists the variables of each platform.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `IMPORTOBOT_MIN_TOKEN_LENGTH` | 12 | Shortest API token accepted, never below 8 |
+| `IMPORTOBOT_ENCRYPTION_KEY` | none | Key for `CredentialManager`. See [Key Rotation](Key-Rotation.md). |
+| `IMPORTOBOT_KEYRING_SERVICE` | none | Read the key from this keyring service |
+| `IMPORTOBOT_KEYRING_USERNAME` | `importobot` | User name in the keyring |
+| `IMPORTOBOT_CREDENTIAL_CONTEXT_WINDOW` | 100 | Characters around a match that the credential scanner looks at |
+
+### Ingestion and format detection
+
+These affect `DataIngestionService`, `SecurityGateway` and the Bronze layer. The converter does not use them. [SECURITY.md](../SECURITY.md#security-gateway-scope) explains the rate limit.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `IMPORTOBOT_SECURITY_RATE_LIMIT` | 120, no limit in `DataIngestionService` | Calls allowed in an interval |
+| `IMPORTOBOT_SECURITY_RATE_INTERVAL_SECONDS` | 60 | Length of the interval |
+| `IMPORTOBOT_SECURITY_RATE_MAX_QUEUE` | the limit | Calls remembered, at least as many as the limit |
+| `IMPORTOBOT_SECURITY_RATE_BACKOFF_BASE` | 2 | Factor for the wait after each refusal |
+| `IMPORTOBOT_SECURITY_RATE_BACKOFF_MAX` | 8 | Largest factor |
+| `IMPORTOBOT_BRONZE_MAX_IN_MEMORY_RECORDS` | 1024 | Records kept in memory |
+| `IMPORTOBOT_BRONZE_IN_MEMORY_TTL_SECONDS` | 0 (no expiry) | How long they are kept |
+| `IMPORTOBOT_DETECTION_CACHE_MAX_SIZE` | 1000 | Entries in the detection cache |
+| `IMPORTOBOT_DETECTION_CACHE_TTL_SECONDS` | 0 (no expiry) | How long they are kept |
+| `IMPORTOBOT_DETECTION_CACHE_MIN_DELAY_MS` | 0 | Shortest time a detection takes |
+| `IMPORTOBOT_MAX_CACHE_CONTENT_BYTES` | 50000 | Largest payload the detection cache keeps |
+| `IMPORTOBOT_DETECTION_FAILURE_THRESHOLD` | 5 | Errors in a row that pause detection |
+| `IMPORTOBOT_DETECTION_CIRCUIT_RESET_SECONDS` | 30 | Length of the pause |
+| `IMPORTOBOT_FILE_CACHE_MAX_MB` | 100 | Size of the file cache |
+| `IMPORTOBOT_FILE_CACHE_TTL_SECONDS` | 0 (no expiry) | How long files are kept |
+
+### Caches, contexts and telemetry
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `IMPORTOBOT_PERFORMANCE_CACHE_MAX_SIZE` | 1000 | Entries in `PerformanceCache` |
+| `IMPORTOBOT_PERFORMANCE_CACHE_TTL_SECONDS` | 0 (no expiry) | How long they are kept |
+| `IMPORTOBOT_OPTIMIZATION_CACHE_TTL_SECONDS` | 0 (no expiry) | How long optimization results are kept |
+| `IMPORTOBOT_STRING_CACHE_CLEAR_THRESHOLD` | 0 (never) | Clear the string cache after this many uses |
+| `IMPORTOBOT_CONTEXT_MAX_SIZE` | 100 | Contexts before a warning is logged |
+| `IMPORTOBOT_CONTEXT_CLEANUP_INTERVAL` | 0 (off) | Seconds between removals of old contexts |
+| `IMPORTOBOT_ENABLE_TELEMETRY` | off | Log cache statistics |
+| `IMPORTOBOT_TELEMETRY_MIN_INTERVAL_SECONDS` | 60 | Shortest time between two reports |
+| `IMPORTOBOT_TELEMETRY_MIN_SAMPLE_DELTA` | 100 | New operations that also trigger a report |
+
+`IMPORTOBOT_DETECTION_CACHE_COLLISION_LIMIT` and `IMPORTOBOT_FILE_CACHE_MAX_ENTRIES` are still read, but have no effect.
 
 ## Migration from Internal APIs
 
@@ -209,16 +264,12 @@ validation.validate_json_dict(data)
 
 ## Type Hints & IDE Support
 
-The API includes comprehensive type hints for enhanced IDE support and static analysis:
+The package ships its type hints (`py.typed`), so editors and type checkers use them:
 
 ```python
-from typing import TYPE_CHECKING
+from importobot.api import suggestions
 
-if TYPE_CHECKING:
-    from importobot.api import suggestions
-
-# IDE autocomplete and type checking work correctly
-engine: suggestions.GenericSuggestionEngine = ...
+engine: suggestions.GenericSuggestionEngine = suggestions.GenericSuggestionEngine()
 ```
 
 

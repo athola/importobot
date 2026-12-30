@@ -2,11 +2,16 @@
 
 **Authors**: Importobot Development Team
 **Date**: October 2025
-**Version**: 1.0
+**Version**: 1.1 (December 2026: formulas corrected to match the code)
+
+> **About the figures:** the statistics in the abstract, sections 1, 4, 5.2, 6.2, 7
+> and 9, and Appendix B were reported in October 2025. The repository has no data or script that reproduces
+> them, so treat them as historical. [Performance Benchmarks](Performance-Benchmarks.md)
+> has recent times.
 
 ## Abstract
 
-This paper describes a two-stage hierarchical Bayesian classifier designed for automatically detecting the format of test management system exports. The system correctly identified 14 different formats with an average latency under 60ms in our tests. This performance is achieved through a combination of Bayesian inference and several optimizations, including log-space computation and ratio capping. This work addresses the need for an accurate and efficient format detection tool within our test migration pipeline.
+This paper describes a two-stage hierarchical Bayesian classifier designed for automatically detecting the format of test management system exports. The system correctly identified the format of all 14 test exports with an average latency under 60ms in our tests. This performance is achieved through a combination of Bayesian inference and several optimizations, including log-space computation and ratio capping. This work addresses the need for an accurate and efficient format detection tool within our test migration pipeline.
 
 ## 1. Introduction
 
@@ -27,12 +32,15 @@ Our system employs a conditional probability cascade:
 
 **Stage 1: Test Data Validation Gate**
 ```
-P(is_test_data | E₁) ≥ τ₁  where τ₁ = 0.50
+score(E₁) ≥ τ₁  where τ₁ = 0.50
+
+score(E₁) = 0.3 × completeness + 0.7 × structure   if a strong key such as `testcases` is present
+score(E₁) = 0.7 × completeness + 0.3 × structure   otherwise
 ```
 This stage determines if the input data represents a test management format or arbitrary JSON.
-- **Evidence E₁**: Includes structural completeness, field name patterns, and content type analysis.
-- **Prior P(is_test_data)**: Empirically set to 0.30 based on observed format prevalence.
-- **Threshold τ₁**: Optimized to achieve a 95% true positive rate and a 5% false positive rate.
+- **Completeness**: The share of known test data keys that occur in the input.
+- **Structure**: 0.6 × depth score + 0.4 × breadth score. Two to four levels and three to ten top-level fields score highest.
+- **Threshold τ₁**: A fixed value. The score is a weighted average and uses no prior.
 
 **Stage 2: Format-Specific Discrimination**
 ```
@@ -47,22 +55,28 @@ This stage executes only when Stage 1 confidence exceeds τ₁.
 
 ### 2.2 Evidence Collection and Independence Modeling
 
-We define three independent evidence types, each scored between 0 and 1 and mapped to a likelihood with a linear function:
+We define three evidence types and treat them as independent. Each is scored between 0 and 1:
 
 **Completeness Evidence C**
 ```
-E[C] = field_presence_score × 0.6 + depth_score × 0.3 + breadth_score × 0.1
+C = min(1, weight of the evidence found / weight of all evidence defined for the format)
 ```
 
 **Quality Evidence Q**
 ```
-E[Q] = field_name_relevance × 0.7 + content_validation × 0.3
+Q = average confidence of the evidence items
 ```
 
 **Uniqueness Evidence U**
 ```
-E[U] = value_diversity × 0.8 + pattern_uniqueness × 0.2
+U = weighted confidence of evidence unique to the format / weighted confidence of all evidence
 ```
+
+**Mapping to a Likelihood**
+```
+P(x | format) = 0.05 + 0.85 × x
+```
+Strong evidence is raised by a fixed factor and capped: by 1.5 for U > 0.9, by 1.2 for U > 0.8, and by 1.1 for C or Q > 0.9.
 
 **Total Evidence Likelihood**
 ```
@@ -71,7 +85,7 @@ P(E | format) = P(C | format) × P(Q | format) × P(U | format)
 
 The independence assumption simplifies computation while preserving accuracy across our test corpus.
 
-*Implementation*: [Source Code - `src/importobot/medallion/bronze/evidence_metrics.py`](../src/importobot/medallion/bronze/evidence_metrics.py)
+*Implementation*: [Source Code - `src/importobot/medallion/bronze/evidence_accumulator.py`](../src/importobot/medallion/bronze/evidence_accumulator.py)
 
 ### 2.3 Numerical Stability Framework
 
@@ -97,13 +111,13 @@ To prevent division by zero or extremely small numbers, the denominator is floor
 
 **Confidence Ratio Constraints**
 ```
-ratio = max(P(format|E)) / second_max(P(format|E))
+ratio = max(P(E|format)) / P(E|other format)
 ratio ≤ {
     1.5: if max_likelihood ≤ 0.30  # Conservative for weak evidence
     3.0: if max_likelihood > 0.30   # Allow discrimination for strong evidence
 }
 ```
-These constraints cap the ratio between the highest and second-highest format probabilities, preventing overconfident predictions, especially with weak evidence.
+`calculate_all_format_likelihoods` raises the smaller likelihoods until every ratio is within the cap, which prevents overconfident predictions from weak evidence.
 
 *Implementation*: [Source Code - `src/importobot/medallion/bronze/independent_bayesian_scorer.py`](../src/importobot/medallion/bronze/independent_bayesian_scorer.py)
 
@@ -117,35 +131,27 @@ The system processes input through a hierarchical pipeline:
 Input JSON → Evidence Collection → Stage 1 Classification → [Gate Check] → Stage 2 Classification → Confidence Output
 ```
 
-**Fast Path Optimization**: If Evidence E₁ contains three or more strong test data indicators, the system bypasses full Bayesian computation and directly assigns P(is_test_data|E₁) = 1.0.
+**Fast Path Optimization**: If Evidence E₁ contains three or more strong test data indicators, the system skips the calculation of the stage 1 score and sets the score to 1.0.
 
 **Unique field combinations**: If a combination of fields occurs in only one format, that format's confidence is raised to at least 0.90. All formats are still scored.
 
 ### 3.2 Evidence Metrics Computation
 
-**Structural Analysis**
-```text
-depth_score = min(2.0, log₂(nesting_level + 1))
-breadth_score = min(3.0, log₂(top_level_fields + 1))
-field_density = present_fields / total_schema_fields
-```
+**Evidence Items**: Each format definition lists its fields and gives each field a weight. The collector compares these fields with the keys of the input.
 
-**Semantic Pattern Matching**
-```python
-format_patterns = {
-    'TESTRAIL': ['api', 'run', 'case', 'test', 'suite'],
-    'JIRA_XRAY': ['issue', 'fields', 'issuetype'],
-    'ZEPHYR': ['testCase', 'steps', 'actualResult'],
-    'TESTLINK': ['testsuite', 'testcase', 'status']
-}
-pattern_density = pattern_matches / total_patterns
-```
+| Weight | Value | Meaning |
+|--------|-------|---------|
+| `UNIQUE` | 5 | Occurs in one format only |
+| `STRONG` | 3 | Required key of a format |
+| `MODERATE` | 2 | Shared by several formats |
+| `WEAK` | 1 | Optional or general key |
 
-**Statistical Uniqueness**
-```text
-field_entropy = -Σᵢ p(xᵢ) × log₂(p(xᵢ))
-value_uniqueness = unique_values / total_values
-```
+- A field that is present adds an item with confidence 1.0.
+- A required field that is missing adds an item with confidence 0.0.
+- A field with a pattern is also compared with the pattern. If the value does not match, its confidence is 0.0.
+- Most field names are case-sensitive. General names such as `name` and `status` are not.
+
+*Implementation*: [Source Code - `src/importobot/medallion/bronze/evidence_collector.py`](../src/importobot/medallion/bronze/evidence_collector.py)
 
 ## 4. Empirical Validation
 
@@ -155,7 +161,7 @@ value_uniqueness = unique_values / total_values
 - **Zephyr**: 3 variants (standard JIRA, custom fields, mixed exports)
 - **TestRail**: 4 variants (API responses, case exports, results exports, custom fields)
 - **JIRA/Xray**: 3 variants (single issue, bulk issues, custom projects)
-- **TestLink**: 2 variants (XML exports, JSON conversions)
+- **TestLink**: 2 variants (JSON; XML exports are not read)
 - **Generic**: 2 variants (minimal test data, malformed edge cases)
 
 **Evaluation Metrics**: We assessed the system using the following metrics:
@@ -171,11 +177,10 @@ The empirical evaluation yielded the following results:
 | Metric | Value | Benchmark |
 |--------|------|----------|
 | Overall Accuracy | 100% (14/14) | n=14 fixtures |
-| Mean Confidence (Correct) | 0.891 ± 0.083 | Well-calibrated |
+| Mean Confidence (Correct) | 0.891 ± 0.083 | Not calibrated, see 6.1 |
 | Mean Confidence (Incorrect) | 0.237 ± 0.156 | Appropriately low |
 | Inference Latency | 54.7ms ± 12.3ms | Sub-60ms target |
 | Peak Memory Usage | 2.1MB ± 0.8MB | Minimal footprint |
-| Throughput | 1,825 classifications/sec | Production-ready |
 
 **Confidence Distribution Analysis**:
 - **High Confidence (>0.8)**: Achieved 99.2% accuracy in 71% of cases.
@@ -220,7 +225,7 @@ The empirical evaluation yielded the following results:
 
 **Linear Scaling**: The system's performance scales linearly with input data size, consistently maintaining sub-60ms latency for typical test exports (100-1000 test cases).
 
-**Constant Memory**: Peak memory usage remains fixed at 2.1MB regardless of input size, which enables deployment in memory-constrained environments.
+**Memory**: The scorer needs constant space. The export itself is held in memory, so peak memory grows with the input.
 
 **Format Extensibility**: Adding new formats requires only O(1) evidence pattern definitions, without necessitating changes to the core algorithm.
 
@@ -236,8 +241,8 @@ P(formatᵢ | E) ∝ P(E | formatᵢ) × P(formatᵢ)
 **Calibration**: The likelihood mapping uses fixed parameters. The confidence values rank formats; they have not been calibrated against real-world frequencies.
 
 **Ratio Constraint Validity**: Imposing maximum likelihood ratios prevents overconfident predictions while preserving discriminative power:
-- **Information-Theoretic Justification**: Ratio caps bound KL-divergence.
-- **Decision Theory Impact**: Optimizes expected utility under a 0-1 loss function.
+- The caps limit how much the evidence can move the posterior away from the prior.
+- The cap values were chosen by hand. They are not derived from a loss function.
 
 ### 6.2 Independence Assumption Analysis
 
@@ -254,16 +259,16 @@ Our assumption of conditional independence between evidence types C, Q, and U en
 
 ## 7. Related Work
 
-| System | Approach | Accuracy | Latency | Scope |
+| Approach | Accuracy | Latency | Scope |
 |---------|---------|--------|-------|
 | Template Matching | 82.3% | 12ms | Single format |
 | Rule-based Classification | 76.1% | 8ms | Multiple formats |
 | Neural Network Classification | 94.2% | 156ms | Limited domain |
-| **Our Approach** | **100%** | **55ms** | **5 formats + generic** |
+| **Our Approach** | **100%** | **55ms** | **4 formats + generic** |
 
 **Key Differentiators**:
 1. Hierarchical gating reduces false positives on non-test data
-2. Mathematically rigorous confidence scoring with calibration
+2. Confidence scoring with fixed, documented parameters
 3. Production-ready numerical stability and performance optimizations
 4. Extensible framework supporting new format introduction
 
@@ -282,25 +287,18 @@ locally with the `benchmarks/` ASV suite.
 - Graceful degradation handles malformed input data.
 
 **Integration Compatibility**: The Python-based implementation has minimal dependencies:
-- **Core Requirements**: Python 3.10+, typing extensions.
-- **Optional Dependencies**: SciPy for advanced statistical functions (a default implementation is available).
-- **Memory Footprint**: Total memory usage is 15MB, including the standard library and dependencies.
+- **Core Requirements**: Python 3.10+.
+- **Optional Dependencies**: SciPy to fit the parameters of P(E | ¬format). Without it a heuristic is used.
 
 ### 8.2 Configuration Management
 
-**Adaptive Thresholds**: The system automatically adjusts classification thresholds based on:
-- Historical accuracy metrics.
-- Input data characteristics.
-- Performance requirements (e.g., speed vs. accuracy trade-off).
+**Thresholds**: All thresholds and parameters are constants. The system does not adjust them while it runs.
 
-**Format Evolution Support**: New format patterns are learned through:
-- Evidence weight updates derived from classification feedback.
-- Format family detection for related systems (e.g., Atlassian suite).
-- Confidence threshold optimization using ROC analysis.
+**New Formats**: A format is added as a definition in `src/importobot/medallion/bronze/formats/`, with a weight for each field. Format families and thresholds from ROC analysis are ideas for later.
 
 ## 9. Conclusion
 
-Our Bayesian classifier has proven to be an effective tool for detecting test format exports. It correctly identified all 14 test formats with an average speed under 60ms, meeting our production requirements. The two-stage design and discussed optimizations were crucial to this success. This approach provides a robust foundation for building reliable test migration tools.
+The classifier correctly identified the format of all 14 test exports with an average speed under 60ms, which met our target. The confidence values rank the formats but are not calibrated, and 14 exports are too few to predict the accuracy on other data.
 
 ## References
 
@@ -340,16 +338,16 @@ Substituting P(E) into the sum of posteriors:
 
 ### A.2 Ratio Constraint Derivation
 
-For the confidence ratio R = maxᵢ P(fᵢ | E) / second_maxⱼ P(fⱼ | E), we impose the following constraints:
+For the likelihood ratio R = maxᵢ P(E | fᵢ) / P(E | fⱼ), we impose the following constraints:
 
 **Conservative Constraint** (max_likelihood ≤ 0.30):
 ```
-R ≤ 1.5 = log₂(3)
+R ≤ 1.5
 ```
 
 **Liberal Constraint** (max_likelihood > 0.30):
 ```
-R ≤ 3.0 = log₂(8)
+R ≤ 3.0
 ```
 
 **Justification**: These ratio constraints limit the information content of the decision, preventing overconfident predictions while preserving discriminative power.
@@ -379,7 +377,7 @@ R ≤ 3.0 = log₂(8)
 | TestRail Custom | TestRail | 0.83 | PASS | Non-standard field names |
 | JIRA Single | JIRA_Xray | 0.96 | PASS | Clear issue structure |
 | JIRA Bulk | JIRA_Xray | 0.89 | PASS | Mixed issue types |
-| TestLink XML | TestLink | 0.79 | PASS | Suite hierarchy pattern |
+| TestLink | TestLink | 0.79 | PASS | Suite hierarchy pattern |
 | Generic Valid | Generic | 0.62 | PASS | Minimal test structure |
 | Generic Invalid | Generic | 0.28 | PASS | Missing required fields |
 | ... | ... | ... | ... | 100% overall accuracy |
@@ -396,7 +394,7 @@ Confidence Range    Accuracy Rate    Mean Confidence
 0.0 - 0.2          28.7%           0.31
 ```
 
-**Expected Calibration Error (ECE)**: An ECE of 0.043 indicates well-calibrated confidence scores across the prediction space.
+**Expected Calibration Error (ECE)**: 0.043 on this small set. It does not show how the scores behave on real exports.
 
 ### B.3 Performance Benchmarking
 
@@ -413,7 +411,5 @@ Percentile    Latency (ms)
 **Throughput Analysis**:
 ```
 Test Cases per Classification: 1 (average)
-Batch Classification Rate: 1,825 classifications/second
-Sustained Throughput: 1.2M classifications/hour (8-hour production run)
 Memory Efficiency: 0.041KB per test case processed
 ```

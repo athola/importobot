@@ -15,7 +15,9 @@ After the conversion, search the suites for `Step not converted`. Each hit is a 
 to write by hand, and its test fails until you do.
 
 Checks that something is absent need the same care: "Verify the file does not exist"
-used to check that the file exists. Define `${URL}` for suites with a step that opens a
+used to check that the file exists. Some SSH steps got a wrong keyword because of a part of
+a word: `systemctl restart nginx` was started without waiting for its result, and some
+uploads became downloads. Define `${URL}` for suites with a step that opens a
 browser without naming an address.
 
 ### Changes that may stop a script

@@ -5,7 +5,7 @@ Frequently asked questions about Importobot.
 ## General
 
 ### What is Importobot?
-Importobot is a tool that converts test case exports from formats like Zephyr, Xray, and TestLink into runnable Robot Framework (`.robot`) files.
+Importobot is a tool that converts test case exports from Zephyr, TestRail, Xray, and TestLink into runnable Robot Framework (`.robot`) files.
 
 ### Why should I use Importobot?
 It automates the manual work of migrating test cases, preserves metadata from the original source, and makes steps that it cannot convert fail, so that they are not mistaken for passing tests.
@@ -44,7 +44,7 @@ Yes, there are several ways to customize the conversion. See the [User Guide](Us
 - **Blueprint Learning**: Importobot can learn formatting and style from your existing Robot files to keep new conversions consistent.
 
 ### How does schema mapping work?
-You can provide a Markdown file that defines the custom field names in your export file. Importobot uses this to understand your data structure, improving parsing accuracy. See the [User Guide](User-Guide.md#mapping-custom-field-names) for an example.
+It does not change the conversion yet. Importobot reads the file given with `--input-schema` and prints a warning. Rename custom fields in the export instead. The [User Guide](User-Guide.md#mapping-custom-field-names) describes the file format.
 
 ### What are blueprint templates?
 Blueprint templates learn patterns from your existing Robot Framework files and apply them to new conversions to maintain consistency with your team's style.
@@ -60,7 +60,7 @@ Check that the file path is correct. Using absolute paths is generally more reli
 3.  Search the generated file for `Step not converted`. Each of these steps fails when the suite runs, until you replace it with the right keyword.
 
 ### How do I handle custom fields?
-Custom fields are retained in metadata but do not change the generated steps.
+They are kept in the documentation of the converted test, but do not change its steps. If a custom field replaces a standard one, rename it in the export first. See [Mapping Custom Field Names](User-Guide.md#mapping-custom-field-names).
 
 ### What if my JSON format is slightly different from the standard?
 Importobot can handle minor variations in JSON structure. If your format is significantly different, the conversion may fail. In that case, please open a GitHub issue and provide a small, anonymized sample of your export file.
@@ -82,7 +82,7 @@ Read the [API Reference](API-Reference.md) and the [Contributing](Contributing.m
 ## Security
 
 ### Is Importobot secure?
-Yes. The tool is designed with security in mind. It runs entirely locally, validates all file paths to prevent directory traversal attacks, and is subject to the strict standards outlined in our [Security Standards](Security-Standards.md) document.
+Conversion runs locally. Importobot connects to a server only when you use `--fetch-format`. It limits the input size and escapes imported text, so that an export cannot add keywords to a suite. Review converted suites before you run them: they contain the commands from the export. [SECURITY.md](../SECURITY.md) has the details.
 
 ### How does Importobot handle sensitive information in test data?
 Importobot copies test data exactly as it appears in the source file. If your test cases contain sensitive information (like passwords or API keys), you should remove them from your export file *before* conversion.
@@ -109,4 +109,4 @@ Yes. You can import and use `importobot.JsonToRobotConverter` or the modules und
 Our high-level goals and planned features are outlined in the [Roadmap](Roadmap.md).
 
 ### How can I request a feature?
-Open a GitHub issue using the "Feature Request" template. Please explain the problem you are trying to solve and the use case for the new feature.
+Open a GitHub issue. Please explain the problem you are trying to solve and the use case for the new feature.

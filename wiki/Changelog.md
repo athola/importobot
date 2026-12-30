@@ -11,6 +11,7 @@
 ## 0.1.5 (unreleased)
 - The [Migration Guide](Migration-Guide.md) lists what to convert again and what may stop a script.
 - [Key Rotation](Key-Rotation.md) rotates before it replaces the key, and explains passphrases and credentials from 0.1.4.
+- The [User Guide](User-Guide.md#command-line) lists every command-line option, and the [API Reference](API-Reference.md#environment-variables) every environment variable.
 - New pages: [SIEM Integration](SIEM-Integration.md) and [ADR-0007](architecture/ADR-0007-secure-memory-pool-refactoring.md) on the secure memory pool.
 
 ## 0.1.4 (2025-11-09)

@@ -11,6 +11,9 @@ This subproject contains demo and utility scripts for the Importobot test migrat
 - **demo_validation.py** - Input validation and security
 - **generate_enterprise_tests.py** - Enterprise test case generator
 - **generate_zephyr_tests.py** - Zephyr test case generator
+- **example_*.py** - Examples of the Python API and the command line
+- **benchmarks/** - Benchmark script, dashboard and ASV charts
+- **train_bayesian_parameters.py** - Fits the parameters of format detection
 
 ## Installation
 
@@ -48,10 +51,10 @@ make generate-tests
 
 ### Testing
 
-Run the scripts tests:
+Run the scripts tests from the root of the repository:
 
 ```bash
-make test
+make scripts-test
 ```
 
 ## Dependencies

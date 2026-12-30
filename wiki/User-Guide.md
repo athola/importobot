@@ -1,6 +1,28 @@
 # User Guide
 
-This guide details some of Importobot's key features and how to use them. For a complete list of commands and examples, see the [API Reference](API-Reference.md) and [Usage Examples](Usage-Examples.md).
+This guide covers the command line, fetching from an API, and field names. For Python, see the [API Reference](API-Reference.md) and the [Usage Examples](Usage-Examples.md).
+
+## Command Line
+
+```bash
+uv run importobot INPUT OUTPUT [options]
+```
+
+`INPUT` is a JSON file, a directory, or a quoted pattern such as `"exports/*.json"`. `OUTPUT` is a `.robot` file, or a directory when there is more than one input.
+
+| Option | Meaning |
+| --- | --- |
+| `--files FILE [FILE ...]` | Convert these files. Use instead of `INPUT`. |
+| `--directory DIR` | Convert every JSON file below `DIR`. Use instead of `INPUT`. |
+| `--output PATH` | Output file or directory. Use instead of `OUTPUT`. |
+| `--no-suggestions` | Do not print suggestions after a conversion. |
+| `--apply-suggestions` | Convert an improved copy, which is saved as `<input>_improved.json` beside the input. Works for one file. |
+| `--robot-template PATH` | Follow the style of your suites. Repeatable. See the [Blueprint Tutorial](Blueprint-Tutorial.md). |
+| `--input-schema PATH` | Read a field guide. It does not change the conversion yet. See [Mapping Custom Field Names](#mapping-custom-field-names). |
+
+The options for fetching are listed [below](#fetching-data-from-an-api).
+
+The exit code is 0 when everything was converted, 1 when something failed, and 2 when the options do not fit together.
 
 ## Supported Input Formats
 
@@ -28,6 +50,19 @@ uv run importobot \
     --project QA \
     --output suite.robot
 ```
+
+| Option | Environment variable | Meaning |
+| --- | --- | --- |
+| `--fetch-format` | none | `zephyr`, `testrail`, `jira_xray` or `testlink` |
+| `--api-url` | `IMPORTOBOT_<FORMAT>_API_URL` | Address of the API |
+| `--tokens` | `IMPORTOBOT_<FORMAT>_TOKENS` | Tokens, separated by commas |
+| `--api-user` | `IMPORTOBOT_<FORMAT>_API_USER` | User name. TestRail needs one. |
+| `--project` | `IMPORTOBOT_<FORMAT>_PROJECT` | Project key, name or number |
+| `--input-dir` | `IMPORTOBOT_API_INPUT_DIR` | Where the fetched data is saved (default: current directory) |
+| `--insecure` | `IMPORTOBOT_<FORMAT>_INSECURE` | Do not check the TLS certificate |
+| `--max-concurrency` | `IMPORTOBOT_API_MAX_CONCURRENCY` | Accepted, but has no effect yet: pages are fetched one at a time |
+
+Replace `<FORMAT>` with the format in capitals, for example `IMPORTOBOT_JIRA_XRAY_TOKENS`. An option wins over its variable. Prefer the variable for tokens, because other users of the machine can see command-line arguments.
 
 ### Programmatic Usage
 

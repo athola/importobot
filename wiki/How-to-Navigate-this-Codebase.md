@@ -10,6 +10,13 @@ src/importobot/
 ├── medallion/               # Format detection and raw data storage.
 ├── utils/                   # General utility functions.
 ├── services/                # Connects different services and modules.
+├── integrations/            # Clients for the APIs of Zephyr, TestRail, Xray and TestLink.
+├── security/                # Credentials, secure memory and scanners.
+├── data/                    # Intent patterns and templates.
+├── config.py                # Settings and environment variables.
+├── context.py               # One set of services for each thread.
+├── telemetry.py             # Optional cache statistics.
+├── caching/                 # Deprecated, removed in 0.2.0.
 ├── cli/                     # CLI entry point and logic.
 └── exceptions.py            # Custom exception classes.
 ```
@@ -32,6 +39,7 @@ The `core/` directory holds the internal conversion logic. Its modules are not c
 
 - `engine.py`: Assembles and executes the steps of the conversion process.
 - `parsers.py`: Parses different JSON export formats into a standardized internal model.
+- `source_formats.py`: Recognises the layout of each export.
 - `keyword_generator.py`: Translates the internal representation of test steps into Robot Framework keywords.
 
 ## Medallion Architecture
@@ -51,14 +59,19 @@ See [Layer Interactions](architecture/Layer-Interactions.md) for both paths.
 - **`cli/`**: Implements the command-line interface using Python's `argparse`. This is the entry point for the `importobot` command.
 - **`exceptions.py`**: Defines custom exception classes, allowing for specific error handling throughout the application.
 
+The keyword a step gets depends on its wording. `src/importobot/data/intent_patterns.yaml` holds the patterns, and `core/keywords/generators/` writes the keywords.
+
+`src/importobot_enterprise/` is a second package for key rotation, compliance scoring and the SIEM interface. The `scripts/` folder holds demos, benchmarks and generators.
+
 ## Test Structure
 
 The `tests/` directory is organized by testing type. The tests serve as living documentation for how components are expected to behave.
 
 - **`unit/`**: Tests for individual functions and classes in isolation.
+- **`invariant/`**: Property-based tests of rules that hold for every input.
 - **`integration/`**: Tests that verify workflows between multiple components, such as converting a file and checking the output.
-- **`performance/`**: Benchmarks for critical code paths, tracked with `asv`.
-- **`generative/`**: Property-based tests using the Hypothesis library to find edge cases.
+- **`performance/`**: Tests that critical code paths stay fast. The `asv` benchmarks are in `benchmarks/`.
+- **`generative/`**: Tests with generated API answers, templates, records and SSH steps.
 
 ## Learning the Codebase
 

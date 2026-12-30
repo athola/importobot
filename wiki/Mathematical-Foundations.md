@@ -9,10 +9,10 @@ Importobot requires reliable identification of diverse test export formats (e.g.
 This probabilistic approach offers several advantages:
 
 -   **Ambiguity Handling**: When multiple formats are plausible, the Bayesian scorer assigns a probability to each, enabling selection of the most likely candidate or flagging for manual review.
--   **Adaptability**: The model can be updated with new export examples to enhance accuracy over time.
+-   **Adaptability**: The parameters can be fitted again to new examples with `importobot_scripts.train_bayesian_parameters`. Nothing is learned while Importobot runs.
 -   **Diagnostic Feedback**: Instead of generic errors, the system provides insights into the probabilistic basis of its format predictions.
 
-Furthermore, optimization algorithms are utilized to refine the conversion process, aiming for accurate and efficient generation of Robot Framework code.
+The repository also contains optimization algorithms. They are experimental, and the converter does not use them.
 
 Importobot uses Bayesian confidence scoring to detect test management formats. The current implementation handles two-stage classification: first validating that input is test data, then discriminating between specific formats like Zephyr vs TestRail.
 
@@ -76,15 +76,16 @@ The value 1e-15 was selected for epsilon, balancing machine epsilon (~2.22e-16 f
 
 ### Thread Safety
 
-The rate limiter employs a token bucket algorithm with appropriate locking mechanisms:
+The security rate limiter keeps the times of recent calls for each bucket, and holds a lock while it changes them:
 
 ```python
 class _SecurityRateLimiter:
     def __init__(self, max_calls: int, interval: float) -> None:
-        self._events: Dict[str, Deque[float]] = {}
+        self._events: dict[str, deque[float]] = {}
         self._lock = threading.Lock()
 
     def try_acquire(self, bucket: str) -> tuple[bool, float]:
+        now = time.time()
         with self._lock:
             event_queue = self._events.setdefault(bucket, deque())
             # Clean up old events to prevent memory leaks
@@ -92,17 +93,19 @@ class _SecurityRateLimiter:
                 event_queue.popleft()
 ```
 
-The lock prevents race conditions, and the automatic cleanup mechanism mitigates uncontrolled memory growth. The string cache utilizes `functools.lru_cache(maxsize=1000)`, which is thread-safe for read operations and bounded in memory.
+The listing is shortened: the real method also refuses calls above the limit and lengthens the wait. The string cache uses `functools.lru_cache(maxsize=1000)`, which is thread-safe and bounded.
 
 ### Historical Bayesian Implementation
 
-The previous Bayesian confidence scoring system (2025 Q2-Q3) employed a simplified approach:
+This section and the next describe the system of 2025 Q2-Q3. The current scorer uses neither model averaging nor entropy.
+
+The previous system employed a simplified approach:
 
 ```text
 P(Format|Evidence) = P(Evidence|Format) × P(Format) / P(Evidence)
 ```
 
-This Bayesian posterior probability forms the basis of Importobot's confidence scoring system:
+The terms have the same meaning in the current scorer:
 
 -   **P(Format|Evidence)**: The confidence score (posterior probability).
 -   **P(Evidence|Format)**: The evidence strength given the format (likelihood).
@@ -115,7 +118,7 @@ P(Format|Evidence) = Σ P(Format|Evidence,Model_i) × P(Model_i|Evidence)
 ```
 The weights (40% structural, 35% semantic, 25% statistical) were derived from calibration runs, resulting in an approximate 10% increase in "generic" format confidence.
 
-### Information Theory & Pattern Analysis
+### Information Theory & Pattern Analysis (Historical)
 
 #### Mutual Information
 
@@ -148,21 +151,19 @@ A sigmoid transformation is applied for smooth, theoretically justified confiden
 
 ## Optimization Algorithms
 
-Beyond format detection, Importobot employs optimization algorithms to refine the conversion process. The objective is to generate Robot Framework code that is syntactically correct, efficient, and idiomatic. This remains an experimental area of the codebase, with the described algorithms used to explore various approaches to this problem.
+`src/importobot/services/optimization_service.py` and `src/importobot/utils/optimization.py` hold three general optimizers. They are experimental. Only the preview of the planned Gold layer calls them ([ADR-0002](architecture/ADR-0002-optimization-preview.md)), and they do not affect converted suites.
 
 ### Gradient Descent
 
-Gradient descent is a widely used optimization algorithm for finding the minimum of a function. In this context, it is applied to tune the parameters of the conversion engine, minimizing a "cost function" that quantifies the quality of the generated code. This might involve penalizing deprecated keywords or rewarding more efficient ones.
-
-The implementation is located in `src/importobot/services/optimization_service.py`.
+Gradient descent is a widely used optimization algorithm for finding the minimum of a function. The implementation uses momentum. It halves the learning rate when the gradient grows by more than 20%, and raises it by 2% when the gradient shrinks by more than 20%.
 
 ### Genetic Algorithms
 
-Genetic algorithms, inspired by natural selection, are effective for exploring large search spaces of potential solutions. We utilize a genetic algorithm to experiment with various combinations of conversion strategies and identify those that yield optimal results.
+Genetic algorithms, inspired by natural selection, are effective for exploring large search spaces of potential solutions. The implementation keeps the two best individuals of each generation by default.
 
 ### Simulated Annealing
 
-Simulated annealing is an optimization technique adept at escaping local minima. It is employed within our experimental optimization service to explore the solution space more comprehensively than gradient descent alone.
+Simulated annealing is an optimization technique adept at escaping local minima. The implementation multiplies the temperature by a fixed cooling rate, 0.95 by default.
 
 
 ## Numerical Stability
@@ -184,7 +185,7 @@ if abs(total_weight) < 1e-10:
 
 **Benefits**:
 -   **Numerical Safety**: Prevents division by extremely small numbers.
--   **Threshold**: Employs a machine epsilon-scaled threshold.
+-   **Threshold**: A fixed value of 1e-10.
 -   **Error Handling**: Generates meaningful error messages.
 
 ## Performance Characteristics
@@ -244,9 +245,8 @@ if abs(total_weight) < 1e-10:
 
 #### Space-Efficient
 
--   **Streaming Processing**: Processes data without requiring full in-memory storage.
--   **Generators**: Utilizes lazy evaluation for large datasets.
--   **Compression**: Reduces the memory footprint for cached data.
+-   **Bounded Caches**: The result caches have a largest number of entries.
+-   **Input Limit**: A JSON file is read into memory as a whole, so `IMPORTOBOT_MAX_JSON_SIZE_MB` bounds the memory use.
 
 ## Mathematical Proofs & Theorems
 
@@ -265,7 +265,7 @@ For a convex function f: ℝⁿ → ℝ with a Lipschitz continuous gradient ∇
 
 #### Application in Importobot
 
-The conversion-quality objective is approximated as convex within the experimental optimization service (`src/importobot/services/optimization_service.py`). Step sizes are truncated using Lipschitz estimates from the same module, but can revert to a conservative default when the bound is unknown. The formal convergence claim serves as guidance for future tuning rather than a strict guarantee. Production deployments facilitate gathering more data for the hand-tuned heuristic.
+The theorem does not carry over directly. The optimizer does not estimate L, uses momentum, and does not check that the objective is convex. It returns the best point it has seen, which need not be the global minimum.
 
 ### Genetic Algorithm Convergence
 
@@ -281,7 +281,7 @@ A genetic algorithm with elitism and a mutation rate p_m > 0 converges to the gl
 4.  **Convergence**: The stationary distribution concentrates on the optimum.
 
 #### Application in Importobot
-Our prototype genetic optimizer maintains an elite subset of the population and enforces a non-zero mutation rate, aligning with theoretical assumptions. However, the Gold layer currently prioritizes gradient descent due to a lack of benchmarking on real customer data. This proof serves as a theoretical justification for retaining the implementation while its practical value is further assessed.
+Our prototype genetic optimizer maintains an elite subset of the population and enforces a non-zero mutation rate, aligning with theoretical assumptions. The number of generations is finite, so the result is not guaranteed to be the optimum.
 
 ### Simulated Annealing Convergence
 
@@ -298,11 +298,13 @@ Simulated annealing with a logarithmic cooling schedule T_k = T₀/log(k+1) conv
 
 #### Application in Importobot
 
--   **Temperature Schedule**: Employs exponential cooling for practical convergence.
+-   **Temperature Schedule**: Uses exponential cooling, which is faster but does not give the guarantee of the theorem.
 -   **Acceptance Probability**: Balances exploration and exploitation of the search space.
 -   **Global Optimization**: Facilitates escaping local minima in the parameter space.
 
-## Performance Results
+## Performance Results (Historical)
+
+These figures compare two versions from 2025. The repository has no script that reproduces them.
 
 ### Quantitative Improvements
 
@@ -363,4 +365,4 @@ Simulated annealing with a logarithmic cooling schedule T_k = T₀/log(k+1) conv
 
 ## Summary
 
-Importobot's mathematical components solve specific format detection and conversion problems. The Bayesian confidence scorer identifies file formats using probability theory, while the optimization algorithms enable different conversion strategies. All mathematical implementations are tested for correctness and performance.
+Importobot's mathematical components solve specific format detection and conversion problems. The Bayesian confidence scorer identifies file formats using probability theory, and the optimization algorithms are kept for the planned Gold layer. Both have tests.

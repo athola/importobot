@@ -40,7 +40,7 @@ Error messages can be a source of information leakage.
 Vulnerabilities in dependencies are a major risk.
 - **Scanning**: We use Bandit and pip-audit to scan for vulnerabilities in our codebase and dependencies. Both run on pull requests to `main` that change code, tests or dependencies.
 - **Unsafe Primitives**: Avoid dangerous Python primitives like `eval()`, `exec()`, and `pickle` with untrusted data.
-- **Pinning**: All runtime dependencies must be pinned to specific versions in `pyproject.toml` and `uv.lock` to ensure reproducible and secure builds.
+- **Pinning**: `pyproject.toml` gives the lowest version that works, and `uv.lock` pins the exact versions for development and CI. Commit both together.
 - **SBOM**: A Software Bill of Materials (SBOM) should be generated for each release to meet compliance requirements.
 
 ## CI/CD Security

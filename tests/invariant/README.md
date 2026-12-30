@@ -32,16 +32,11 @@ HYPOTHESIS_PROFILE=thorough pytest tests/invariant/ -v
 - `test_configuration_invariants.py` - Config validation and consistency
 - `test_medallion_invariants.py` - Data lineage and quality metrics
 - `test_security_invariants.py` - Sanitization and dangerous pattern detection
+- `test_bronze_storage_invariants.py` - Stored records and their retrieval
+- `test_api_retrieval_invariants.py` - Command-line tokens win over the environment
+- `test_telemetry_invariants.py` - Reading environment settings, and cache statistics
+- `test_hypothesis_profile.py` - The profile decides how many examples run
 
 ## Documentation
 
-For detailed information on writing invariant tests, debugging failures, and best practices, see:
-
-**📖 [Testing Guide in Wiki](../../wiki/Testing.md#invariant-tests)**
-
-Covers:
-- How property-based testing works
-- Writing effective invariant tests
-- Debugging Hypothesis failures
-- Integration with CI/CD
-- Advanced strategies and patterns
+The [testing guide](../../wiki/Testing.md#invariant-tests) explains when to write an invariant test and how to choose a profile.
