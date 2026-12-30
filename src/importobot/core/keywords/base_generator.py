@@ -1,11 +1,12 @@
 """Base keyword generator with shared functionality."""
 
+import json
 from abc import ABC, abstractmethod
 from typing import Any
 
 from importobot.core.constants import EXPECTED_RESULT_FIELD_NAMES, TEST_DATA_FIELD_NAMES
 from importobot.core.interfaces import KeywordGenerator
-from importobot.core.parsers import GenericTestFileParser
+from importobot.core.parsers import UNREADABLE_STEP_FIELD, GenericTestFileParser
 from importobot.core.pattern_matcher import LibraryDetector
 from importobot.utils.field_extraction import extract_field
 from importobot.utils.logging import get_logger
@@ -22,7 +23,12 @@ from importobot.utils.validation import (
 
 logger = get_logger()
 
-# Compiled regex patterns for performance optimization
+
+def unreadable_step(step: dict[str, Any]) -> str:
+    """Return a keyword that fails and shows a step with no known fields."""
+    entry = step.get(UNREADABLE_STEP_FIELD, step)
+    text = json.dumps(entry, ensure_ascii=False, default=str)
+    return f"    Fail    Step not converted: {to_robot_argument(text)}"
 
 
 class BaseKeywordGenerator(KeywordGenerator, ABC):
@@ -70,11 +76,15 @@ class BaseKeywordGenerator(KeywordGenerator, ABC):
         parser = self._get_parser()
         steps = parser.find_steps(test_data)
         if not steps:
-            lines.append("    No Operation  # Placeholder for missing steps")
+            # A test that does nothing would be reported as passed
+            lines.append("    Fail    No test steps found in the source")
         else:
             for step in steps:
-                step_keywords = self.generate_step_keywords(step)
-                lines.extend(step_keywords)
+                lines.extend(
+                    self.generate_step_keywords(step)
+                    if any(extract_step_information(step))
+                    else [unreadable_step(step)]
+                )
 
         lines.append("")
         return lines

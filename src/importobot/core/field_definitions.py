@@ -46,7 +46,8 @@ TEST_TAG_FIELDS = FieldGroup(
 )
 
 TEST_STEP_FIELDS = FieldGroup(
-    fields=("steps", "teststeps", "actions"), description="Test execution steps"
+    fields=("steps", "teststeps", "test_steps", "actions"),
+    description="Test execution steps",
 )
 
 # Test script structure field group
@@ -115,6 +116,8 @@ TEST_INDICATORS = frozenset(
         "name",
         "description",
         "steps",
+        "teststeps",
+        "test_steps",
         "testscript",
         "objective",
         "summary",

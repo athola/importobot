@@ -14,17 +14,6 @@ from importobot.core.parsers import GenericTestFileParser
 class TestGenericTestFileParserInitialization:
     """Test GenericTestFileParser initialization."""
 
-    def test_parser_initializes_correctly(self) -> None:
-        """Test that parser initializes with cached step field names."""
-        parser = GenericTestFileParser()
-
-        # pylint: disable=protected-access
-        assert hasattr(parser, "_step_field_names_cache")
-        assert isinstance(
-            parser._step_field_names_cache,
-            frozenset,
-        )
-
     def test_parser_implements_interface(self) -> None:
         """Test that GenericTestFileParser implements TestFileParser interface."""
         parser = GenericTestFileParser()
@@ -197,26 +186,6 @@ class TestFindSteps:
     def test_find_steps_with_empty_dict(self) -> None:
         """Test find_steps with empty dictionary."""
         assert GenericTestFileParser().find_steps({}) == []
-
-
-class TestPrivateMethods:
-    """Test private helper methods."""
-
-    def test_get_step_field_names_returns_frozenset(self) -> None:
-        """Test _get_step_field_names returns frozenset."""
-        parser = GenericTestFileParser()
-
-        result = parser._get_step_field_names()  # pylint: disable=protected-access
-        assert isinstance(result, frozenset)
-
-    def test_get_step_field_names_caching(self) -> None:
-        """Test that step field names are cached."""
-        parser = GenericTestFileParser()
-
-        # Call method twice and verify same object is returned
-        result1 = parser._get_step_field_names()  # pylint: disable=protected-access
-        result2 = parser._get_step_field_names()  # pylint: disable=protected-access
-        assert result1 is result2  # Same object reference
 
 
 class TestParserIntegration:

@@ -1,5 +1,6 @@
 """Implements components for parsing test files."""
 
+import re
 from typing import Any
 
 from importobot.core.constants import (
@@ -13,20 +14,58 @@ from importobot.core.field_definitions import (
     is_test_case,
 )
 from importobot.core.interfaces import TestFileParser
-from importobot.utils.logging import get_logger
 
-logger = get_logger()
+# Holds a list entry that is not a step, so that the generated test can show it
+UNREADABLE_STEP_FIELD = "unreadable"
+
+_STEP_FIELDS = frozenset(name.lower() for name in TEST_STEP_FIELDS.fields)
+_SCRIPT_FIELDS = frozenset(name.lower() for name in TEST_SCRIPT_FIELDS.fields)
+# Zephyr separates the lines of a plain-text script with HTML breaks
+_LINE_END = re.compile(r"<br\s*/?>|\r\n?|\n", re.IGNORECASE)
+
+
+def _read_steps(value: Any) -> list[dict[str, Any]]:
+    """Return the steps in a list, or in text with one step per line."""
+    if isinstance(value, str):
+        value = _LINE_END.split(value)
+    if not isinstance(value, list):
+        return []
+
+    steps: list[dict[str, Any]] = []
+    for entry in value:
+        if isinstance(entry, dict):
+            steps.append(entry)
+        elif not isinstance(entry, str):
+            steps.append({UNREADABLE_STEP_FIELD: entry})
+        elif entry.strip():
+            steps.append({"step": entry.strip()})
+    return steps
+
+
+def steps_in_field(name: str, value: Any) -> list[dict[str, Any]]:
+    """Return the steps held by one field of a test case."""
+    name = name.lower()
+    if name in _STEP_FIELDS:
+        return _read_steps(value)
+    if name not in _SCRIPT_FIELDS:
+        return []
+    if isinstance(value, dict):
+        return _read_steps(value.get(STEPS_FIELD_NAME)) + _read_steps(value.get("text"))
+    # "script" is usually the path of the automated test
+    return _read_steps(value) if name != "script" else []
+
+
+def own_steps(test_case: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return the steps in the fields of a test case, not in objects below it."""
+    return [
+        step
+        for name, value in test_case.items()
+        for step in steps_in_field(name, value)
+    ]
 
 
 class GenericTestFileParser(TestFileParser):
     """A generic parser to handle various JSON test formats programmatically."""
-
-    def __init__(self) -> None:
-        """Initialize the parser with a cached set of step field names."""
-        super().__init__()
-        self._step_field_names_cache = frozenset(
-            field.lower() for field in TEST_STEP_FIELDS.fields
-        )
 
     def find_tests(self, data: dict[str, Any]) -> list[dict[str, Any]]:
         """Identify test structures within JSON data regardless of format."""
@@ -54,33 +93,25 @@ class GenericTestFileParser(TestFileParser):
 
         return tests
 
-    def _get_step_field_names(self) -> frozenset[str]:
-        """Retrieve the cached set of step field names."""
-        # Using an instance-level cache to avoid lru_cache on methods
-        return self._step_field_names_cache
-
     def find_steps(self, test_data: dict[str, Any]) -> list[dict[str, Any]]:
         """Identify step structures within the provided test data."""
-        steps = []
-        step_field_names = self._get_step_field_names()
-        script_field_names = {name.lower() for name in TEST_SCRIPT_FIELDS.fields}
+        if isinstance(test_data, list):
+            return [step for item in test_data for step in self.find_steps(item)]
+        if not isinstance(test_data, dict):
+            return []
 
-        def search_for_steps(obj: Any) -> None:
-            if isinstance(obj, dict):
-                for key, value in obj.items():
-                    if isinstance(value, list) and key.lower() in step_field_names:
-                        steps.extend([s for s in value if isinstance(s, dict)])
-                    elif key.lower() in script_field_names and isinstance(value, dict):
-                        potential_steps = value.get(STEPS_FIELD_NAME)
-                        if isinstance(potential_steps, list):
-                            steps.extend(
-                                [s for s in potential_steps if isinstance(s, dict)]
-                            )
-                    elif isinstance(value, dict):
-                        search_for_steps(value)
-            elif isinstance(obj, list):
-                for item in obj:
-                    search_for_steps(item)
-
-        search_for_steps(test_data)
+        steps: list[dict[str, Any]] = []
+        for name, value in test_data.items():
+            found = steps_in_field(name, value)
+            if not found and isinstance(value, dict):
+                found = self.find_steps(value)
+            steps.extend(found)
         return steps
+
+
+__all__ = [
+    "UNREADABLE_STEP_FIELD",
+    "GenericTestFileParser",
+    "own_steps",
+    "steps_in_field",
+]

@@ -101,9 +101,11 @@ class TestGenerateTestCase:
         generator = GenericKeywordGenerator()
         test_data = {"name": "Test Case"}
 
-        result = generator.generate_test_case(test_data)
-        assert isinstance(result, list)
-        assert any("No Operation" in line for line in result)
+        assert generator.generate_test_case(test_data) == [
+            "Test Case",
+            "    Fail    No test steps found in the source",
+            "",
+        ]
 
     def test_generate_test_case_name_extraction_variants(self) -> None:
         """Test that test case name is extracted from various field names."""
