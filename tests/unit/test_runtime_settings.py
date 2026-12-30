@@ -72,6 +72,29 @@ def test_internal_packages_allow_importing_their_modules(package: str) -> None:
     )
 
 
+def test_caching_package_is_deprecated() -> None:
+    """Importing it warns once; importing importobot does not touch it."""
+    result = _run(
+        "import warnings\n"
+        "warnings.simplefilter('error', DeprecationWarning)\n"
+        "import importobot, importobot.context, importobot.cli.handlers\n"
+        "with warnings.catch_warnings(record=True) as caught:\n"
+        "    warnings.simplefilter('always')\n"
+        "    from importobot.caching import LRUCache\n"
+        "print([(w.category.__name__, str(w.message), w.filename) for w in caught])\n"
+        "cache = LRUCache()\n"
+        "cache.set('key', 'value')\n"
+        "print(cache.get('key'))\n"
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == [
+        "[('DeprecationWarning', 'importobot.caching is deprecated and will be "
+        "removed in 0.2.0. Use functools.lru_cache or a caching library instead.', "
+        "'<string>')]",
+        "value",
+    ]
+
+
 def test_unusable_numbers_warn_and_use_the_default() -> None:
     """A typing error in a setting names the setting and does not stop the import."""
     names = [
