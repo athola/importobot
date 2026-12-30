@@ -569,17 +569,17 @@ class TestBlake2bIntegration:
         small_data = b"small test data"
         large_data = b"x" * 10000  # 10KB
 
-        # Test small data performance
-        start_time = time.thread_time()
-        secure_mem_small = SecureMemory(small_data)
-        secure_mem_small.reveal()  # Trigger checksum verification
-        small_time = time.thread_time() - start_time
+        def fastest(data: bytes) -> float:
+            """Time a round trip, without the slower first calls."""
+            times = []
+            for _ in range(20):
+                start_time = time.thread_time()
+                SecureMemory(data).reveal()  # Triggers checksum verification
+                times.append(time.thread_time() - start_time)
+            return min(times)
 
-        # Test large data performance
-        start_time = time.thread_time()
-        secure_mem_large = SecureMemory(large_data)
-        secure_mem_large.reveal()  # Trigger checksum verification
-        large_time = time.thread_time() - start_time
+        small_time = fastest(small_data)
+        large_time = fastest(large_data)
 
         # Performance should be reasonable - test relative performance instead
         # of absolute timeouts
