@@ -145,7 +145,8 @@ class DatabaseKeywordGenerator(BaseKeywordGenerator):
 
     def generate_query_keyword(self, test_data: str) -> str:
         """Generate database query keyword."""
-        return f"Execute Sql String    {find_sql(test_data) or '${SQL}'}"
+        sql = find_sql(test_data) or "${SQL}"
+        return f"Execute Sql String    {sql}"
 
     def generate_modify_keyword(self, test_data: str) -> str:
         """Generate database modification keyword."""
