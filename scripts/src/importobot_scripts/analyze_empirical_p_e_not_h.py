@@ -180,9 +180,7 @@ def calculate_posterior_with_current_formula(
         metrics = accumulator.profile_to_metrics(profile)
 
         # Calculate confidence
-        result = bayesian_scorer.calculate_confidence(
-            metrics, true_format.name, use_uncertainty=False
-        )
+        result = bayesian_scorer.calculate_confidence(metrics, true_format.name)
 
         likelihood = result["likelihood"]
         confidence = result["confidence"]

@@ -621,7 +621,7 @@ class IndependentBayesianScorer:
         return components
 
     def calculate_confidence(
-        self, metrics: EvidenceMetrics, format_name: str, use_uncertainty: bool = False
+        self, metrics: EvidenceMetrics, format_name: str
     ) -> dict[str, float]:
         """Calculate confidence using independent Bayesian approach.
 
@@ -631,7 +631,6 @@ class IndependentBayesianScorer:
         Args:
             metrics: Evidence metrics for the format
             format_name: Name of the format being evaluated
-            use_uncertainty: Has no effect; uncertainty bounds are not computed
 
         Returns:
             Dictionary with confidence score and related metrics
@@ -644,19 +643,11 @@ class IndependentBayesianScorer:
             likelihood, format_name, metrics
         )
 
-        result = {
+        return {
             "confidence": posterior_confidence,
             "likelihood": likelihood,
             "prior": self.format_priors.get(format_name, 0.1),
         }
-
-        # Note: Uncertainty bounds not yet implemented for independent scorer
-        if use_uncertainty:
-            logger.info(
-                "Uncertainty bounds not yet implemented for IndependentBayesianScorer"
-            )
-
-        return result
 
     def get_parameter_summary(self) -> dict[str, Any]:
         """Get summary of Bayesian parameters for transparency."""
