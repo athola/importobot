@@ -547,6 +547,72 @@ def test_limits_without_a_keyword_fail(step: Step) -> None:
     assert _keywords(step) == [f"Fail    Step not converted: {step[0]}"]
 
 
+@pytest.mark.parametrize(
+    ("data", "arguments"),
+    [
+        ("url: /u, body: a, session: s1", "s1    /u    data=a"),
+        ("url: /u, body: a=1, headers: X", "default_session    /u    data=a=1"),
+        (
+            "url: /u, body: name: Bob, age: 3",
+            "default_session    /u    data=name: Bob, age: 3",
+        ),
+        (
+            'url: /u, body: {"a": [{"id": 1}, {"id": 2}], "b": "x}, y"}, session: s1',
+            's1    /u    data={"a": [{"id": 1}, {"id": 2}], "b": "x}, y"}',
+        ),
+        ("url: /u, body: {a: 1, b: 2}, session: s1", "s1    /u    data={a: 1, b: 2}"),
+        (
+            'url: /u, body: {"a": "say \\"hi\\""}, session: s1',
+            's1    /u    data={"a": "say \\\\"hi\\\\""}',
+        ),
+    ],
+)
+@pytest.mark.parametrize("step", ["Send POST request", "Call the API with POST"])
+def test_request_bodies_end_where_the_next_field_starts(
+    step: str, data: str, arguments: str
+) -> None:
+    """The body is sent whole, without the fields that follow it."""
+    (keyword,) = _keywords((step, data, ""))
+    assert keyword.removeprefix("${response}=    ") == f"POST On Session    {arguments}"
+
+
+@pytest.mark.parametrize(
+    ("expected", "check"),
+    [
+        ("contains Bob", "Should Contain    ${response.text}    Bob"),
+        (
+            "The body does not contain Bob",
+            "Should Not Contain    ${response.text}    Bob",
+        ),
+        ("It no longer contains Bob", "Should Not Contain    ${response.text}    Bob"),
+        ("Returns Not Found 404", "Status Should Be    404"),
+        ("The status is not 500", "Fail    Step not converted: The status is not 500"),
+        ("status code below 400", "Fail    Step not converted: status code below 400"),
+    ],
+)
+def test_api_responses_are_checked_as_stated(expected: str, check: str) -> None:
+    """A negation or a limit does not turn into the opposite."""
+    assert _keywords(("Call the API", "url: /u, session: s1", expected)) == [
+        "${response}=    GET On Session    s1    /u",
+        check,
+    ]
+
+
+@pytest.mark.parametrize("expected", ["status is not 500", "status < 400"])
+def test_status_checks_without_a_keyword_fail(expected: str) -> None:
+    """Status Should Be only knows the exact status."""
+    assert _keywords(("Check response status", "", expected)) == [
+        "Fail    Step not converted: Check response status"
+    ]
+
+
+def test_failed_upload_is_not_checked_as_a_success() -> None:
+    """The page would never show a text such as "not uploaded successfully"."""
+    data = "file: a.txt, form: main"
+    keywords = _keywords(("Upload and verify", data, "It is not uploaded successfully"))
+    assert keywords[-1] == "Fail    Step not converted: It is not uploaded successfully"
+
+
 def test_an_equals_sign_does_not_make_an_argument_a_setting() -> None:
     """Run Process would read shell=1 as an option of its own."""
     steps: list[Step] = [

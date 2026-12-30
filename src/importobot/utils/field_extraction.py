@@ -4,7 +4,7 @@ import json
 from typing import Any
 
 
-def _as_text(value: Any) -> str:
+def as_text(value: Any) -> str:
     """Return a value inside a list or an object as text."""
     return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
 
@@ -19,10 +19,10 @@ def _render(value: Any) -> str:
     The generators read "name: value" pairs, not the notation of Python.
     """
     if isinstance(value, dict):
-        return ", ".join(f"{key}: {_as_text(item)}" for key, item in value.items())
+        return ", ".join(f"{key}: {as_text(item)}" for key, item in value.items())
     if isinstance(value, list) and not any(map(_is_nested, value)):
-        return ", ".join(map(_as_text, value))
-    return _as_text(value) if _is_nested(value) else str(value)
+        return ", ".join(map(as_text, value))
+    return as_text(value) if _is_nested(value) else str(value)
 
 
 def extract_field(data: dict[str, Any], field_names: list[str]) -> str:
@@ -42,4 +42,4 @@ def extract_field(data: dict[str, Any], field_names: list[str]) -> str:
     return ""
 
 
-__all__ = ["extract_field"]
+__all__ = ["as_text", "extract_field"]

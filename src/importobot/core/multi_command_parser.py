@@ -13,16 +13,40 @@ from importobot.core.keywords.generators.database_keywords import (
     DatabaseKeywordGenerator,
     find_sql,
 )
-from importobot.core.keywords.generators.step_meaning import read_count
+from importobot.core.keywords.generators.step_meaning import (
+    Polarity,
+    read_check,
+    read_count,
+    unconverted_step,
+)
 from importobot.core.pattern_matcher import LibraryDetector, RobotFrameworkLibrary
+from importobot.utils.field_extraction import as_text
 from importobot.utils.validation.robot_validation import split_shell_words
 
 _FORM = re.compile(
     r"\b(?:fill|enter|input|forms?|details|credentials)\b", re.IGNORECASE
 )
+_CONTENT = re.compile(
+    r"(?P<not>(?:\b(?:not|never|no\s+longer)|n['\u2019]t)\s+)?"
+    r"\bcontains?\s+(?P<text>.+)",
+    re.IGNORECASE,
+)
 _COUNTS_ROWS = re.compile(
     r"\b(?:returns?|rows?|records?|results?|count)\b", re.IGNORECASE
 )
+
+
+def _join_json(parts: list[str]) -> list[str]:
+    """Put values in JSON format back together that were split at their commas."""
+    joined: list[str] = []
+    for part in parts:
+        # Brackets inside of strings do not count
+        last = re.sub(r'"(?:[^"\\]|\\.)*"', "", joined[-1]) if joined else ""
+        if sum(map(last.count, "{[")) > sum(map(last.count, "}]")):
+            joined[-1] += f", {part}"
+        else:
+            joined.append(part)
+    return joined
 
 
 class MultiCommandParser:
@@ -44,7 +68,7 @@ class MultiCommandParser:
             except ValueError:
                 data = None
             if isinstance(data, dict):
-                return {str(key): str(value) for key, value in data.items()}
+                return {str(key): as_text(value) for key, value in data.items()}
 
         # A comma only separates fields when another label follows it
         parts = [text]
@@ -52,7 +76,7 @@ class MultiCommandParser:
             parts = re.split(r"\s*[,\n]\s*(?=[^,:\n]*:(?!//))", text)
         elif text.count(":") > 1:
             parts = re.split(r"\s+(?=[\w.-]+:(?!//))", text)
-        pairs = (part.split(":", 1) for part in parts if ":" in part)
+        pairs = (part.split(":", 1) for part in _join_json(parts) if ":" in part)
         return {key.strip(): value.strip() for key, value in pairs}
 
     def should_generate_multiple_commands(
@@ -307,11 +331,10 @@ class MultiCommandParser:
         keywords = [f"${{response}}=    {request}"]
         if re.search(r"\b[1-5]\d\d\b", expected):
             keywords.append(generator.generate_response_keyword("", expected))
-        content = re.search(r"\bcontains\s+(.+)", expected, re.IGNORECASE)
+        content = _CONTENT.search(expected)
         if content:
-            keywords.append(
-                f"Should Contain    ${{response.text}}    {content.group(1)}"
-            )
+            check = "Should Not Contain" if content.group("not") else "Should Contain"
+            keywords.append(f"{check}    ${{response.text}}    {content.group('text')}")
         return keywords
 
     def _generate_file_upload_keywords(
@@ -328,7 +351,9 @@ class MultiCommandParser:
             keywords.append("SeleniumLibrary.Click Button    id=uploadBtn")
 
             # Add verification
-            if expected and "successfully" in expected.lower():
+            if read_check(expected).polarity is not Polarity.POSITIVE:
+                keywords.append(unconverted_step(expected))
+            elif expected and "successfully" in expected.lower():
                 # Use library-aware verification
                 generator = BuiltInKeywordGenerator()
                 verification = generator._generate_library_aware_page_verification(

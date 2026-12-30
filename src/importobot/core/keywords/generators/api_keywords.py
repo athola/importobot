@@ -1,5 +1,6 @@
 """API keyword generation for Robot Framework."""
 
+import json
 import re
 from typing import Any
 
@@ -10,11 +11,42 @@ from importobot.core.keywords.generators.step_meaning import (
 )
 from importobot.core.keywords.step_values import labelled_value, plain_value
 from importobot.utils.step_processing import extract_step_information
+from importobot.utils.validation import mark_imported_text, unmark_imported_text
 
 _METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS")
 _METHOD = re.compile(rf"\b({'|'.join(_METHODS)})\b", re.IGNORECASE)
 _REQUEST_LINE = re.compile(rf"\b({'|'.join(_METHODS)})\s+((?:/|https?://)\S*)")
 _STATUS = re.compile(r"\b(?:status|code)\b\D{0,20}?(\d{3})\b|\b([1-5]\d\d)\b", re.I)
+# Status Should Be compares to one status: "not 500" and "below 400" need another check
+_NOT_EXACTLY = re.compile(
+    r"(?:\bnot|n['\u2019]t|!=|\bother\s+than|[<>]=?|\b(?:below|under|above|over|than))"
+    r"(?:\s+(?:be|equal|return))?\s*$",
+    re.IGNORECASE,
+)
+_BODY = re.compile(r"\b(?:data|payload|body)\s*:\s*", re.IGNORECASE)
+# Where a body ends that is not JSON. Other labels are part of it: "name: Bob, age: 3"
+_AFTER_BODY = re.compile(
+    r"\s*[,;\n]\s*(?:method|type|url|endpoint|path|session|alias|headers?|status"
+    r"|expected|params|timeout|auth)\s*:",
+    re.IGNORECASE,
+)
+
+
+def _find_body(text: str) -> str:
+    """Return the request body in the text without the fields after it."""
+    label = _BODY.search(text)
+    if not label:
+        return ""
+    body = text[label.end() :].strip()
+    if body.startswith(("{", "[")):
+        plain = unmark_imported_text(body)
+        try:
+            _, end = json.JSONDecoder().raw_decode(plain)
+        except ValueError:
+            closing = "}" if body.startswith("{") else "]"
+            return body[: body.rfind(closing) + 1] or body
+        return mark_imported_text(plain[:end])
+    return _AFTER_BODY.split(body, maxsplit=1)[0]
 
 
 class APIKeywordGenerator(BaseKeywordGenerator):
@@ -39,9 +71,7 @@ class APIKeywordGenerator(BaseKeywordGenerator):
         if not url and plain_value(test_data).startswith(("/", "http")):
             url = plain_value(test_data)
         session = labelled_value(test_data, "session", "alias") or "default_session"
-        data = self._extract_pattern(
-            test_data, r"\b(?:data|payload|body):\s*(.+?)(?:\s*$)"
-        )
+        data = _find_body(test_data)
         arguments = [session, url or "${URL}", *([f"data={data}"] if data else [])]
         return "    ".join([f"{method} On Session", *arguments])
 
@@ -58,10 +88,15 @@ class APIKeywordGenerator(BaseKeywordGenerator):
         # Create Session requires both alias and URL
         return f"Create Session    {alias}    ${{API_BASE_URL}}"
 
-    def generate_response_keyword(self, test_data: str, expected: str = "") -> str:
+    def generate_response_keyword(
+        self, test_data: str, expected: str = "", description: str = ""
+    ) -> str:
         """Generate API response verification keyword."""
         status = _STATUS.search(test_data) or _STATUS.search(expected)
         if status:
+            before = status.string[: status.start(status.lastindex or 0)]
+            if _NOT_EXACTLY.search(before):
+                return unconverted_step(description, expected, test_data)
             return f"Status Should Be    {status.group(1) or status.group(2)}"
         return "Request Should Be Successful"
 

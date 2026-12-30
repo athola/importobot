@@ -393,7 +393,9 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
                 lambda: api_generator.generate_session_keyword(test_data)
             ),
             IntentType.API_RESPONSE: (
-                lambda: api_generator.generate_response_keyword(test_data, expected)
+                lambda: api_generator.generate_response_keyword(
+                    test_data, expected, description
+                )
             ),
             # File operations (check for SSH context first)
             IntentType.FILE_EXISTS: lambda: self._handle_file_verification(
