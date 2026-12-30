@@ -7,6 +7,7 @@ from typing import Any
 
 from importobot.core.keyword_generator import GenericKeywordGenerator
 from importobot.core.keyword_imports import required_libraries
+from importobot.core.keywords.base_generator import unreadable_step
 from importobot.core.pattern_matcher import RobotFrameworkLibrary
 from importobot.utils.logging import get_logger
 from importobot.utils.step_processing import extract_step_information
@@ -199,13 +200,7 @@ def _render_default_suite(
 
         # Steps
         state = RenderState()
-        sorted_steps = sorted(
-            steps,
-            key=lambda step: step.get("index", 0),
-        )
-
-        for step in sorted_steps:
-            step_index = int(step.get("index", len(state.outputs)))
+        for step_index, step in enumerate(_in_order(steps)):
             step_lines = _render_command_step(step, command, state, step_index)
             if step_lines:
                 lines.append("")
@@ -217,6 +212,13 @@ def _render_default_suite(
     }
     settings = render_test_settings(suite_doc, get_resource_imports(), libraries)
     return "\n".join([*settings, "*** Test Cases ***", *lines]) + "\n"
+
+
+def _in_order(steps: list[Step]) -> list[Step]:
+    """Sort steps by their numbers, if every step has one."""
+    if all(isinstance(step.get("index"), int | float) for step in steps):
+        return sorted(steps, key=lambda step: step["index"])
+    return steps
 
 
 def _one_argument(text: str) -> str:
@@ -248,8 +250,13 @@ def _render_command_step(
         step_lines.append(f"    # Data: {to_single_line(data_field)}")
 
     if not command_text:
-        if description:
-            step_lines.append(f"    Log    {description}")
+        # Logging the text instead would let the test pass without the step
+        if description and expected:
+            step_lines.append(f"    # Expected: {expected}")
+        text = description or expected
+        step_lines.append(
+            f"    Fail    Step not converted: {text}" if text else unreadable_step(step)
+        )
         return step_lines
 
     # Try to find learned pattern from templates

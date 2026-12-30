@@ -48,3 +48,10 @@ def test_steps_are_not_repeated_as_metadata(field: str) -> None:
 
     assert "Metadata" not in text
     assert "Not shown" not in text
+
+
+def test_fields_beside_the_name_and_description_are_kept() -> None:
+    """Only the text used as name or description needs no repeating."""
+    _, doc = _convert(summary="Short", title="T", description="D", objective="O")
+
+    assert doc == "D | Metadata: summary: Short | objective: O"

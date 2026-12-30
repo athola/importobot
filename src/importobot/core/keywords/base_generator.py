@@ -27,6 +27,21 @@ from importobot.utils.validation import (
 
 logger = get_logger()
 
+_NAME_FIELDS = ["name", "title", "testname", "summary"]
+_DESCRIPTION_FIELDS = ["description", "objective", "documentation"]
+# Shown as steps or as tags
+_RENDERED_ELSEWHERE = {
+    "steps",
+    "teststeps",
+    "test_steps",
+    "actions",
+    "testscript",
+    "test_script",
+    "tags",
+    "labels",
+    "priority",
+}
+
 
 def unreadable_step(step: dict[str, Any]) -> str:
     """Return a keyword that fails and shows a step with no known fields."""
@@ -49,6 +64,42 @@ def render_tags(tags: list[str]) -> str:
     return "    ".join(
         f"\\{text}" if text.startswith("-") else text for text in arguments if text
     )
+
+
+def render_documentation(test_data: dict[str, Any]) -> list[str]:
+    """Return the description of a test and everything else known about it.
+
+    Fields the converter has no use for are kept as well, since they hold what
+    audits and traceability need: requirements, sprints, milestones, links.
+    """
+    name = extract_field(test_data, _NAME_FIELDS)
+    description = extract_field(test_data, _DESCRIPTION_FIELDS).strip()
+    shown = dict.fromkeys(_NAME_FIELDS, name)
+    shown.update((field, description) for field in _DESCRIPTION_FIELDS)
+
+    metadata = []
+    hidden = []
+    for key, value in test_data.items():
+        if key.lower() in _RENDERED_ELSEWHERE:
+            continue
+        if key in shown and str(value).strip() == shown[key].strip():
+            continue
+        if _is_large_nested_data(value):
+            hidden.append(
+                f"    # Not shown here: the nested data in '{to_single_line(key)}'"
+            )
+        elif isinstance(value, list):
+            metadata.append(f"{key}: {', '.join(str(item) for item in value)}")
+        elif value:
+            metadata.append(f"{key}: {value}")
+
+    parts = [description] if description else []
+    if metadata:
+        parts.append(f"Metadata: {' | '.join(metadata)}")
+    if not parts:
+        return hidden
+    text = to_robot_argument(" | ".join(parts))
+    return [f"    [Documentation]    {text}", *hidden]
 
 
 class BaseKeywordGenerator(KeywordGenerator, ABC):
@@ -74,7 +125,7 @@ class BaseKeywordGenerator(KeywordGenerator, ABC):
         lines = []
 
         # Test name
-        name = self._extract_field(test_data, ["name", "title", "testname", "summary"])
+        name = self._extract_field(test_data, _NAME_FIELDS)
         sanitized_name = sanitize_test_name(name)
         if name and name != sanitized_name:
             lines.append(f"# Original Name: {to_single_line(name)}")
@@ -88,9 +139,7 @@ class BaseKeywordGenerator(KeywordGenerator, ABC):
         lines.append(sanitized_name)
 
         # Documentation (preserve ALL metadata fields)
-        doc_lines = self._build_comprehensive_documentation(test_data)
-        if doc_lines:
-            lines.extend(doc_lines)
+        lines.extend(render_documentation(test_data))
 
         tags = render_tags(find_tags(test_data))
         if tags:
@@ -136,81 +185,6 @@ class BaseKeywordGenerator(KeywordGenerator, ABC):
         """Extract the first non-empty field from data."""
         result = extract_field(data, field_names)
         return result.strip() if result else ""
-
-    def _build_comprehensive_documentation(
-        self, test_data: dict[str, Any]
-    ) -> list[str]:
-        """Build documentation while preserving custom metadata fields.
-
-        Preserves metadata from test management systems:
-        - Zephyr: cycle, sprint, version
-        - TestLink: test_suite, requirements
-        - Xray: test_set, test_execution, linked_issues, evidences
-        - TestRail: milestone, test_run, test_owner, custom fields
-        """
-        lines = []
-
-        # Standard documentation fields (primary description)
-        doc = self._extract_field(
-            test_data, ["description", "objective", "documentation"]
-        )
-
-        # Build comprehensive documentation string with all metadata
-        doc_parts = []
-        if doc:
-            doc_parts.append(doc)
-
-        # Fields that should NOT be included (structural fields, not metadata)
-        excluded_fields = {
-            "name",
-            "title",
-            "testname",
-            "summary",  # Already in test name
-            "steps",
-            "teststeps",
-            "test_steps",  # Test structure
-            "actions",  # Test structure
-            "testscript",  # Test structure
-            "test_script",  # Test structure
-            "description",
-            "objective",
-            "documentation",  # Already added
-            "tags",
-            "labels",
-            "priority",  # Handled separately by engine.py
-        }
-
-        # Preserve ALL other custom fields for traceability
-        custom_metadata = []
-        hidden = []
-        for key, value in test_data.items():
-            # Skip excluded fields
-            if key.lower() in excluded_fields:
-                continue
-            if _is_large_nested_data(value):
-                hidden.append(
-                    f"    # Not shown here: the nested data in '{to_single_line(key)}'"
-                )
-                continue
-
-            # Format the metadata field
-            if isinstance(value, list):
-                # Handle list fields (requirements, evidences, etc.)
-                value_str = ", ".join(str(v) for v in value)
-                custom_metadata.append(f"{key}: {value_str}")
-            elif value:  # Only include non-empty values
-                custom_metadata.append(f"{key}: {value}")
-
-        # Add custom metadata to documentation
-        if custom_metadata:
-            doc_parts.append(f"Metadata: {' | '.join(custom_metadata)}")
-
-        # Generate Robot Framework documentation line
-        if doc_parts:
-            full_doc = " | ".join(doc_parts)
-            lines.append(f"    [Documentation]    {to_robot_argument(full_doc)}")
-
-        return lines + hidden
 
     def _format_test_data_comment(
         self, test_data: str, is_continuation: bool = False

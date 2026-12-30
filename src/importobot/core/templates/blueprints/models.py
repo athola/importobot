@@ -7,8 +7,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from importobot.core.parsers import GenericTestFileParser, find_tags
+
 from .registry import get_template
-from .utils import Step, extract_test_cases, get_steps, iter_step_text
+from .utils import Step, iter_step_text
 
 MatchContext = dict[str, str]
 
@@ -37,16 +39,23 @@ class Blueprint:
     def _prepare_inputs(
         self, data: Any
     ) -> tuple[list[dict[str, Any]], list[list[Step]], list[MatchContext]] | None:
-        test_cases = extract_test_cases(data)
+        parser = GenericTestFileParser()
+        test_cases = parser.find_tests(data)
         if not test_cases:
             return None
+        suite_tags = find_tags(data, skip=test_cases)
+        if suite_tags:
+            test_cases = [
+                {**case, "tags": [*suite_tags, *find_tags({"tags": case.get("tags")})]}
+                for case in test_cases
+            ]
 
         step_groups: list[list[Step]] = []
         contexts: list[MatchContext] = []
         context_found = False
 
         for test_case in test_cases:
-            steps = get_steps(test_case)
+            steps = parser.find_steps(test_case)
             if not steps:
                 return None
             step_groups.append(steps)

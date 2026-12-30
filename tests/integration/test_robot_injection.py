@@ -230,15 +230,18 @@ def test_plain_variables_still_work() -> None:
 
 
 def test_description_stays_one_argument(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A logged description cannot add arguments to Log."""
+    """The description of a failed step cannot add arguments to Fail."""
     monkeypatch.setenv("IMPORTOBOT_FORCE_BLUEPRINTS", "1")
     steps = [_step("Run it", "ls"), _step("note    html=True"), _step("a\tb")]
     calls = [
         n
         for n in ast.walk(_convert({"name": "T", "steps": steps}))
-        if isinstance(n, KeywordCall) and n.keyword == "Log"
+        if isinstance(n, KeywordCall) and n.keyword == "Fail"
     ]
-    assert [call.args for call in calls] == [("note html=True",), ("a b",)]
+    assert [call.args for call in calls] == [
+        ("Step not converted: note html=True",),
+        ("Step not converted: a b",),
+    ]
 
 
 @pytest.mark.parametrize("sigil", ["$", "@", "&"])
