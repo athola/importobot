@@ -150,3 +150,6 @@ bandit-report.json
 
 # Local review reports
 reviews/
+
+# Mutation testing
+mutants/

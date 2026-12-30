@@ -131,7 +131,7 @@ dev = [
     "bandit>=1.7.0",
     "pre-commit>=4.0.0",
     "hypothesis>=6.142.4",
-    "mutmut>=2.4.4",
+    "mutmut>=3.10.0",
     "keyring>=24.3.0",
     "robotframework-appiumlibrary>=2.0.0",
 ]
@@ -229,7 +229,8 @@ exclude = ['^\.venv', '^\.uv-cache']
 strict = true
 
 [tool.mutmut]
-paths_to_mutate = [
+source_paths = ["src"]
+only_mutate = [
     "src/importobot/medallion/bronze/independent_bayesian_scorer.py",
     "src/importobot/medallion/bronze/detection_cache.py",
     "src/importobot/services/optimization_service.py",
@@ -237,7 +238,7 @@ paths_to_mutate = [
     "src/importobot/services/data_ingestion_service.py",
     "src/importobot/telemetry.py",
 ]
-tests_dir = [
+pytest_add_cli_args_test_selection = [
     "tests/unit/medallion/bronze/test_independent_bayesian_scorer.py",
     "tests/unit/medallion/bronze/test_detection_cache.py",
     "tests/unit/services/test_optimization_service.py",

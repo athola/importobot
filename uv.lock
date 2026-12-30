@@ -1989,7 +1989,7 @@ dev = [
     { name = "hypothesis", specifier = ">=6.142.4" },
     { name = "keyring", specifier = ">=24.3.0" },
     { name = "matplotlib", specifier = ">=3.10.7" },
-    { name = "mutmut", specifier = ">=2.4.4" },
+    { name = "mutmut", specifier = ">=3.10.0" },
     { name = "mypy", specifier = ">=2.5.0" },
     { name = "numpy", specifier = ">=2.2.6" },
     { name = "pandas", specifier = ">=2.3.3" },
