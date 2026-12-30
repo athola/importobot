@@ -8,13 +8,13 @@
 - Verify that any new assets you reference here are committed and versioned with the matching release tag.
 - Trim or archive bullets once their supporting docs become obsolete to keep this page focused.
 
-## 0.1.5 (unreleased)
+## 0.1.5 (2026-12-30)
 - The [Migration Guide](Migration-Guide.md) lists what to convert again and what may stop a script.
 - [Key Rotation](Key-Rotation.md) rotates before it replaces the key, and explains passphrases and credentials from 0.1.4.
 - The [User Guide](User-Guide.md#command-line) lists every command-line option, and the [API Reference](API-Reference.md#environment-variables) every environment variable.
 - New pages: [SIEM Integration](SIEM-Integration.md) and [ADR-0007](architecture/ADR-0007-secure-memory-pool-refactoring.md) on the secure memory pool.
 
-## 0.1.4 (2025-11-09)
+## 0.1.4 (2025-11-11)
 - Comprehensive test suite quality improvements with 55 named constants organized into 9 logical categories
 - Modern pytest patterns with `tmp_path` fixtures and comprehensive type annotations
 - Enhanced module architecture with focused client integration modules while maintaining backward compatibility
