@@ -4,6 +4,7 @@ This module provides shared configuration and fixtures for property-based
 invariant testing across the entire codebase.
 """
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +24,23 @@ def pytest_collection_modifyitems(session: Any, config: Any, items: Any) -> None
             continue
         if base_dir in path.parents or path.parent == base_dir:
             item.add_marker(pytest.mark.slow)
+            if "HYPOTHESIS_PROFILE" in os.environ:
+                _run_all_examples_of_profile(item)
+
+
+def _run_all_examples_of_profile(item: Any) -> None:
+    """Raise the number of examples to that of the profile.
+
+    Most tests name a number for the quick default run, and Hypothesis lets that
+    number win over the profile. It has no public way to change it afterwards.
+    """
+    function = getattr(item.obj, "__func__", item.obj)
+    own = getattr(function, "_hypothesis_internal_use_settings", None)
+    if own is not None:
+        examples = max(own.max_examples, settings().max_examples)
+        function._hypothesis_internal_use_settings = settings(
+            own, max_examples=examples
+        )
 
 
 # Configure Hypothesis settings for invariant tests
@@ -50,5 +68,4 @@ settings.register_profile(
     suppress_health_check=[],
 )
 
-# Use CI profile by default
-settings.load_profile("ci")
+settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "ci"))
