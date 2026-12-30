@@ -112,7 +112,7 @@ patterns:
     priority: 7
 
   - intent: SSH_CONFIGURATION
-    pattern: '\bset.*ssh.*client.*configuration\b'
+    pattern: '\bset\b(?=.*\bssh\b).*\b(?:client|default)\b.*\bconfiguration\b'
     priority: 7
 
   - intent: SSH_FILE_UPLOAD

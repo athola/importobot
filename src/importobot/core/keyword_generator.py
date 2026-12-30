@@ -107,6 +107,27 @@ _STATES_DISPLAY = re.compile(
     r"\b(?:display(?:s|ed)?|shown?|shows|appears?|visible|message|page)\b",
     re.IGNORECASE,
 )
+# Words that choose an SSH keyword. They are looked for in the wording of the step
+# and in labels, never in values, and only as whole words: "restart" starts nothing.
+_STARTS_COMMAND = re.compile(
+    r"\bstart(?:s|ing)?\b.*\b(?:command|background|process)\b"
+    r"|\b(?:command|background|process)\b.*\bstart(?:s|ing)?\b",
+    re.IGNORECASE,
+)
+_EXECUTES = re.compile(r"\b(?:execute|run)\b", re.IGNORECASE)
+_READS_OUTPUT = re.compile(r"\bread\b.*\boutput\b|\boutput\b.*\bread\b", re.IGNORECASE)
+_KEY_WORDING = re.compile(r"\bkey(?:s|file|pair)?\b|\bpublic\b", re.IGNORECASE)
+_KEY_LABEL = re.compile(r"\bkey ?(?:file)?\s*[:=]", re.IGNORECASE)
+_ALL_CONNECTIONS = re.compile(
+    r"\bclose all\b|\ball\b[\w\s]*\b(?:connections|sessions)\b", re.IGNORECASE
+)
+_UPLOADS = re.compile(r"\b(?:upload|put|send)(?:s|t?ing)?\b", re.IGNORECASE)
+_DOWNLOADS = re.compile(
+    r"\b(?:download|get|receive|retrieve)s?\b"
+    r"|\bfrom (?:the |a )?(?:remote|server|ssh)\b",
+    re.IGNORECASE,
+)
+_LOCAL_TARGET = re.compile(r"\blocal destination\b", re.IGNORECASE)
 # Nothing to convert: these steps are complete once they are reached
 _ONLY_WAITS = re.compile(
     r"(?:no[ -]?op(?:eration)?\b|do\s+nothing|no\s+action(?:\s+(?:is\s+)?\w+)?"
@@ -443,9 +464,7 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
             IntentType.SSH_CONFIGURATION: lambda: self._handle_ssh_configuration(
                 description, test_data
             ),
-            IntentType.SSH_DISCONNECT: lambda: self._handle_ssh_disconnect(
-                description, test_data
-            ),
+            IntentType.SSH_DISCONNECT: lambda: self._handle_ssh_disconnect(description),
             IntentType.SSH_EXECUTE: lambda: self._handle_ssh_command_execution(
                 description, test_data
             ),
@@ -621,21 +640,14 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
     def _handle_file_transfer(self, description: str, test_data: str) -> str:
         """Handle file transfer operations, routing to SSH or local file operations."""
         if self._is_ssh_context(description, test_data):
-            # Determine if it's upload or download
-            if any(word in description.lower() for word in ["upload", "put", "send"]):
-                return self.ssh_generator.generate_file_transfer_keyword(
-                    test_data, "upload"
-                )
-            if any(
-                word in description.lower()
-                for word in ["download", "get", "receive", "retrieve"]
-            ):
-                return self.ssh_generator.generate_file_transfer_keyword(
-                    test_data, "download"
-                )
-            # Default to upload for SSH file transfers
+            if _UPLOADS.search(description):
+                operation = "upload"
+            elif _DOWNLOADS.search(description) or _LOCAL_TARGET.search(test_data):
+                operation = "download"
+            else:
+                operation = "upload"
             return self.ssh_generator.generate_file_transfer_keyword(
-                test_data, "upload"
+                test_data, operation
             )
         return self.file_generator.generate_transfer_keyword(test_data, description)
 
@@ -666,9 +678,7 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
 
     def _handle_ssh_authentication(self, description: str, test_data: str) -> str:
         """Handle SSH authentication operations."""
-        combined = f"{description} {test_data}".lower()
-
-        if "key" in combined or "public" in combined or "private" in combined:
+        if _KEY_WORDING.search(description) or _KEY_LABEL.search(test_data):
             # SSH key-based authentication
             username = extract_pattern(test_data, r"username:\s*([^,\s]+)")
             keyfile = extract_pattern(test_data, r"(?:keyfile|key):\s*([^,\s]+)")
@@ -688,26 +698,22 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
             return f"Login    {username}    ${{password}}"
         return "Login    ${username}    ${password}"
 
-    def _handle_ssh_disconnect(self, description: str, test_data: str) -> str:
+    def _handle_ssh_disconnect(self, description: str) -> str:
         """Handle SSH disconnect operations."""
-        combined = f"{description} {test_data}".lower()
-
-        if "close all" in combined or ("close" in combined and "all" in combined):
+        if _ALL_CONNECTIONS.search(description):
             return "Close All Connections"
         return "Close Connection"
 
     def _handle_ssh_command_execution(self, description: str, test_data: str) -> str:
         """Handle SSH command execution operations."""
-        combined = f"{description} {test_data}".lower()
-
-        if "start" in combined and (
-            "command" in combined or "background" in combined or "process" in combined
+        # Start Command does not wait, so only the wording of the step may ask for
+        # it: the command itself can hold any of these words.
+        command = extract_pattern(test_data, r"(?:command|cmd):\s*(.+)")
+        if _STARTS_COMMAND.search(description) and (
+            not _EXECUTES.search(description) or "background" in description.lower()
         ):
-            command = extract_pattern(test_data, r"(?:command|cmd):\s*(.+)")
-            if command:
-                return f"Start Command    {command}"
-            return "Start Command    ${command}"
-        if "read" in combined and "output" in combined:
+            return f"Start Command    {command or '${command}'}"
+        if not test_data.strip() and _READS_OUTPUT.search(description):
             return "Read Command Output"
         if self.operating_system_generator.is_command(plain_value(test_data)):
             test_data = f"command: {test_data}"
@@ -715,17 +721,11 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
 
     def _handle_ssh_configuration(self, description: str, test_data: str) -> str:
         """Handle SSH configuration operations."""
-        combined = f"{description} {test_data}".lower()
-
-        if "client" in combined:
-            return self.ssh_generator.generate_configuration_keyword(
-                test_data, "client"
-            )
-        if "default" in combined:
-            return self.ssh_generator.generate_configuration_keyword(
-                test_data, "default"
-            )
-        return self.ssh_generator.generate_configuration_keyword(test_data, "client")
+        words = description.lower()
+        only_default = "default" in words and "client" not in words
+        return self.ssh_generator.generate_configuration_keyword(
+            test_data, "default" if only_default else "client"
+        )
 
     def _generate_credential_input_keywords(self, test_data: str = "") -> list[str]:
         """Generate the keywords that enter a user name and a password.

@@ -15,6 +15,12 @@ from importobot.core.keywords.step_values import find_path, labelled_value
 from importobot.utils.pattern_extraction import extract_pattern
 from importobot.utils.step_processing import extract_step_information
 
+# A variable that holds the content of a file; ${content_file} holds a path
+_CONTENT_VARIABLE = re.compile(
+    r"\$\{\w*content(?!_?(?:file|path|name))\w*\}", re.IGNORECASE
+)
+_SOURCE = r"\b(?:source(?:File)?|from)\s*[:=]\s*([^,\s]+)"
+_DESTINATION = r"\b(?:dest|destination(?:File)?|to)\s*[:=]\s*([^,\s]+)"
 _RM_COMMAND = re.compile(r"(?:^|(?<=[\s:]))rm\s+(.+)", re.DOTALL)
 
 
@@ -33,6 +39,11 @@ class FileKeywordGenerator(BaseKeywordGenerator):
                 return self._extract_copy_move_arguments(
                     f"{verb.title()} File", description, test_data
                 )
+
+        source = extract_pattern(test_data, _SOURCE)
+        destination = extract_pattern(test_data, _DESTINATION)
+        if source and destination:
+            return f"Copy File    {source}    {destination}"
 
         remote = extract_pattern(test_data, r"Remote File Path:\s*([^,\s]+)")
         local = extract_pattern(test_data, r"Local Destination Path:\s*([^,\s]+)")
@@ -63,20 +74,11 @@ class FileKeywordGenerator(BaseKeywordGenerator):
 
     def generate_create_keyword(self, description: str, test_data: str) -> str:
         """Generate file creation keyword."""
-        # Extract variables from description or test data
-        file_var = re.search(r"\$\{(\w+)\}", description)
-        content_var = re.search(r"\$\{(\w+content\w*)\}", description, re.IGNORECASE)
-
-        if file_var and content_var:
-            file_param = file_var.group(1)
-            content_param = content_var.group(1)
-            return f"Create File    ${{{file_param}}}    ${{{content_param}}}"
-        if file_var:
-            file_param = file_var.group(1)
-            return f"Create File    ${{{file_param}}}    ${{FILE_CONTENT}}"
-        # Try to extract from test data
-        path = find_path(test_data) or "${FILE_PATH}"
-        content = extract_pattern(
+        variables = re.findall(r"\$\{\w+\}", description)
+        content = next(filter(_CONTENT_VARIABLE.fullmatch, variables), None)
+        path = next((name for name in variables if name != content), None)
+        path = path or find_path(test_data) or "${FILE_PATH}"
+        content = content or extract_pattern(
             test_data, r"\b(?:file ?content|content|text|data):\s*(.+)"
         )
         return f"Create File    {path}    {content or '${FILE_CONTENT}'}"
@@ -121,12 +123,8 @@ class FileKeywordGenerator(BaseKeywordGenerator):
             pass
 
         # Try to extract from test data with regex
-        source = extract_pattern(
-            test_data, r"\b(?:source(?:File)?|from)\s*[:=]\s*([^,\s]+)"
-        )
-        dest = extract_pattern(
-            test_data, r"\b(?:dest|destination(?:File)?|to)\s*[:=]\s*([^,\s]+)"
-        )
+        source = extract_pattern(test_data, _SOURCE)
+        dest = extract_pattern(test_data, _DESTINATION)
 
         if source and dest:
             return f"{operation}    {source}    {dest}"
