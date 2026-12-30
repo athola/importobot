@@ -365,6 +365,50 @@ def test_compared_commands_are_read_from_their_results() -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    ("step", "expected"),
+    [
+        (("Touch the Save button", "id=save", ""), "Fail    "),
+        (("Click the Hash tab", "Hash", ""), "Click "),
+        (("Select the cat category", "Pets", ""), "Fail    "),
+        (
+            ("Verify the cat picture is displayed", "cat.png", ""),
+            "SeleniumLibrary.Page Should Contain    cat.png",
+        ),
+        (
+            ("Verify the text", "cat is displayed", ""),
+            "SeleniumLibrary.Page Should Contain    cat is displayed",
+        ),
+        (("Call chmod on the file", "a.txt", ""), "Fail    "),
+        (("Echo the input", "abc", ""), "Fail    "),
+        (("Initiate the download", "report", ""), "Fail    "),
+    ],
+    ids=lambda value: value[0] if isinstance(value, tuple) else "",
+)
+def test_ordinary_words_are_not_run_as_commands(step: Step, expected: str) -> None:
+    """Text from a test case is only run when it is a command."""
+    (keyword,) = _keywords(step)
+    assert keyword.startswith(expected)
+
+
+@pytest.mark.parametrize(
+    ("step", "expected"),
+    [
+        (("Look at it", "cat a.txt", ""), "Get File    a.txt"),
+        (("Refresh the marker", "command: touch marker", ""), "Touch    marker"),
+        (("Show the details", "stat -c %s a.txt", ""), "Run    stat -c %s a.txt"),
+        (("Greet", "echo hello world", ""), "Run    echo hello world"),
+        (("Sum it", "sha256sum a.txt", ""), "Run    sha256sum a.txt"),
+        (("Execute remote command", "ls -la", ""), "Execute Command    ls -la"),
+        (("Verify the file exists", "ls /srv/a", ""), "List Directory    /srv/a"),
+    ],
+    ids=lambda value: value[0] if isinstance(value, tuple) else "",
+)
+def test_commands_in_the_data_are_run(step: Step, expected: str) -> None:
+    """The data starts with a command, whatever the step calls it."""
+    assert _keywords(step) == [expected]
+
+
 def test_an_equals_sign_does_not_make_an_argument_a_setting() -> None:
     """Run Process would read shell=1 as an option of its own."""
     steps: list[Step] = [

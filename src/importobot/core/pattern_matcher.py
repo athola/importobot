@@ -111,7 +111,6 @@ class IntentType(Enum):
     FILE_VERIFICATION = "file_verification"
     FILE_REMOVAL = "file_removal"
     FILE_CREATION = "file_creation"
-    FILE_STAT = "file_stat"
     SSH_CONNECT = "ssh_connect"
     SSH_DISCONNECT = "ssh_disconnect"
     SSH_CONFIGURATION = "ssh_configuration"

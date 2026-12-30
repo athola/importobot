@@ -2,21 +2,14 @@
 # Each pattern maps to an IntentType enum value with regex and priority
 
 patterns:
-  # Command execution (highest priority for specific commands)
-  - intent: FILE_STAT
-    pattern: '\bstat\b'
+  # Command execution. Commands in the test data are recognized by the generator:
+  # "touch" and "cat" are also ordinary words
+  - intent: COMMAND_EXECUTION
+    pattern: '\b(?:initiate.*download|execute.*curl|run.*wget)\b'
     priority: 10
 
   - intent: COMMAND_EXECUTION
-    pattern: '\b(?:initiate.*download|execute.*curl|run.*wget|curl|wget)\b'
-    priority: 10
-
-  - intent: COMMAND_EXECUTION
-    pattern: '\b(?:echo|hash|blake2bsum)\b'
-    priority: 9
-
-  - intent: COMMAND_EXECUTION
-    pattern: '\b(?:chmod|chown|stat|truncate|cp|rm|mkdir|rmdir|touch|ls|cat)\b'
+    pattern: '^echo\b'
     priority: 9
 
   # File operations (most specific patterns first)

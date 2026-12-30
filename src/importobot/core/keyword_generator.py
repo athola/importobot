@@ -283,9 +283,15 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
 
     def _recognize_intent(self, description: str, test_data: str) -> IntentType | None:
         """Return what the step wants to do."""
-        return IntentRecognitionEngine.recognize_intent(
+        intent = IntentRecognitionEngine.recognize_intent(
             f"{description} {test_data}".lower()
         )
+        remote = intent == IntentType.SSH_EXECUTE and self._is_ssh_context(
+            description, ""
+        )
+        if self.operating_system_generator.is_command(test_data) and not remote:
+            return IntentType.COMMAND_EXECUTION
+        return intent
 
     def detect_libraries(
         self, steps: list[dict[str, Any]], json_data: dict[str, Any] | None = None
@@ -405,9 +411,6 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
             IntentType.FILE_CREATION: lambda: self._handle_file_creation(
                 description, test_data
             ),
-            IntentType.FILE_STAT: (
-                lambda: os_generator.generate_command_keyword(test_data)
-            ),
             # SSH operations
             IntentType.SSH_CONNECT: (
                 lambda: ssh_generator.generate_connect_keyword(test_data)
@@ -462,7 +465,11 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
             ),
             # Command execution
             IntentType.COMMAND_EXECUTION: (
-                lambda: os_generator.generate_command_keyword(test_data)
+                lambda: (
+                    os_generator.generate_command_keyword(test_data)
+                    if os_generator.is_command(test_data) or not test_data.strip()
+                    else unconverted_step(description, test_data)
+                )
             ),
             # Verification operations
             IntentType.ASSERTION_CONTAINS: (
@@ -681,6 +688,8 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
             return "Start Command    ${command}"
         if "read" in combined and "output" in combined:
             return "Read Command Output"
+        if self.operating_system_generator.is_command(plain_value(test_data)):
+            test_data = f"command: {test_data}"
         return self.ssh_generator.generate_execute_keyword(test_data)
 
     def _handle_ssh_configuration(self, description: str, test_data: str) -> str:

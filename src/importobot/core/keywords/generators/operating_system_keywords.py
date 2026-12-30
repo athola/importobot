@@ -15,6 +15,15 @@ _SHELL_SYNTAX = re.compile(r"[|&;<>*?`'\"\\]|\$\(")
 # The same outside of a URL, where & and ? are ordinary
 _NEEDS_SHELL = re.compile(r"[|;<>`]|&&|\s&|\$\(")
 
+_COMMAND_LABEL = re.compile(r"\s*(?:command|cmd)\s*:\s*", re.IGNORECASE)
+# Command names that are also ordinary words, or appear in sentences about them
+_ORDINARY_WORDS = frozenset(
+    {"cat", "curl", "date", "hash", "head", "ping", "sort", "stat", "tail", "top"}
+    | {"touch", "wget"}
+)
+# An option, a path, an address or a host: what follows those as commands
+_COMMAND_ARGUMENT = re.compile(r"\s(?:-|\S*[/\\.$*]\S|localhost\b)")
+
 _SAFE_DEFAULT_ROOT = os.path.join(os.path.expanduser("~"), "importobot")
 
 
@@ -128,6 +137,25 @@ class OperatingSystemKeywordGenerator(BaseKeywordGenerator):
         }
     )
 
+    @classmethod
+    def is_command(cls, text: str) -> bool:
+        """Tell whether the text is a command, and not a sentence with its name."""
+        label = _COMMAND_LABEL.match(text)
+        command = text[label.end() :] if label else text.strip()
+        name = command.split(maxsplit=1)[0] if command else ""
+        known = (
+            cls.SIMPLE_COMMANDS
+            | cls.NETWORK_COMMANDS
+            | cls.COMMAND_TO_KEYWORD.keys()
+            | cls.COPY_COMMANDS.keys()
+            | {"stat", "truncate"}
+        )
+        if name not in known:
+            return False
+        if label or name not in _ORDINARY_WORDS:
+            return True
+        return bool(_COMMAND_ARGUMENT.search(command))
+
     def generate_command_keyword(self, test_data: str) -> str:
         """Generate appropriate command execution keyword."""
         # First try to extract from "command:" or "cmd:" patterns
@@ -138,7 +166,7 @@ class OperatingSystemKeywordGenerator(BaseKeywordGenerator):
             # Clean up the test data and use it as the command
             command = test_data.strip()
             # Remove common prefixes that aren't part of the actual command
-            command = re.sub(r"^(?:command|cmd):\s*", "", command, flags=re.IGNORECASE)
+            command = _COMMAND_LABEL.sub("", command)
 
         # If still no command, use a placeholder
         if not command:
