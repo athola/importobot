@@ -296,16 +296,14 @@ class LocalStorageBackend(StorageBackend):
         Returns list of (path, mtime) tuples to avoid re-stating files.
         """
         metadata_files = []
-        try:
-            with os.scandir(metadata_path) as entries:
-                for entry in entries:
-                    if entry.is_file() and entry.name.endswith(".json"):
+        with os.scandir(metadata_path) as entries:
+            for entry in entries:
+                if entry.is_file() and entry.name.endswith(".json"):
+                    # Another process may delete a record while it is listed
+                    with suppress(FileNotFoundError):
                         # Get mtime from DirEntry to avoid extra stat() call
                         mtime = entry.stat().st_mtime
                         metadata_files.append((Path(entry.path), mtime))
-        except OSError:
-            # Fall back to empty list if scandir fails
-            pass
         return metadata_files
 
     def _acquire_write_lock(
@@ -350,9 +348,16 @@ class LocalStorageBackend(StorageBackend):
 
         for metadata_path, _mtime in metadata_files:
             should_materialize = len(matching_items) < max_needed
-            match_delta, item = self._process_metadata_entry(
-                metadata_path, layer_path, query, should_materialize
-            )
+            try:
+                match_delta, item = self._process_metadata_entry(
+                    metadata_path, layer_path, query, should_materialize
+                )
+            except Exception as error:
+                # One damaged record must not hide the others
+                logger.warning(
+                    "Skipped damaged record %s: %s", metadata_path.name, error
+                )
+                continue
             match_count += match_delta
             if item is not None:
                 matching_items.append(item)
@@ -366,15 +371,8 @@ class LocalStorageBackend(StorageBackend):
         query: LayerQuery,
         should_materialize: bool,
     ) -> tuple[int, tuple[dict[str, Any], LayerMetadata] | None]:
-        """Process a single metadata file safely for lint performance rules."""
-        try:
-            metadata = self._load_metadata_from_file(metadata_path)
-        except Exception as error:
-            logger.warning(
-                "Failed to process metadata file %s: %s", metadata_path, error
-            )
-            return 0, None
-
+        """Return how many records a metadata file adds, and the record if needed."""
+        metadata = self._load_metadata_from_file(metadata_path)
         data_id = metadata_path.stem
 
         if not self._matches_query(data_id, metadata, query):

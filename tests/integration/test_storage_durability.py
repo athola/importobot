@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import threading
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, tzinfo
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +15,7 @@ import pytest
 from importobot.medallion.bronze_layer import BronzeLayer
 from importobot.medallion.interfaces.data_models import LayerMetadata, LayerQuery
 from importobot.medallion.interfaces.enums import ProcessingStatus
+from importobot.medallion.storage import local
 from importobot.medallion.storage.local import (
     LocalStorageBackend,
     _exclusive_file_lock,
@@ -225,6 +227,71 @@ class TestQueries:
         assert ids({"id": "a"}) == ["a"]
         assert ids({"id": "a"}, limit=1) == ["a"]
         assert ids({"missing": 1}) == []
+
+    @pytest.mark.parametrize("damaged", ["data", "metadata"])
+    @pytest.mark.parametrize("filters", [{}, {"kind": "case"}])
+    def test_one_damaged_record_does_not_hide_the_others(
+        self,
+        backend: LocalStorageBackend,
+        caplog: pytest.LogCaptureFixture,
+        damaged: str,
+        filters: dict[str, Any],
+    ) -> None:
+        """The query used to come back empty."""
+        for name in ("a", "b", "c"):
+            data = {"id": name, "kind": "case"}
+            assert backend.store_data("bronze", name, data, _metadata())
+        path = backend.base_path / "bronze" / damaged / "b.json"
+        path.write_text('{"id": "b"', encoding="utf-8")
+
+        found = backend.query_data("bronze", LayerQuery("bronze", filters=filters))
+
+        assert sorted(record["id"] for record in found.records) == ["a", "c"]
+        assert (found.total_count, found.retrieved_count) == (2, 2)
+        assert "b.json" in caplog.text
+
+    def test_newest_records_come_first(self, backend: LocalStorageBackend) -> None:
+        """Pages follow the time of writing, and the count covers all pages."""
+        _store(backend, "b", "d", "a", "c")
+        for age, name in enumerate("abcd"):
+            path = backend.base_path / "bronze" / "metadata" / f"{name}.json"
+            os.utime(path, (1_000_000 - age, 1_000_000 - age))
+
+        def page(**options: Any) -> tuple[list[str], int]:
+            found = backend.query_data("bronze", LayerQuery("bronze", **options))
+            return [record["id"] for record in found.records], found.total_count
+
+        assert page() == (["a", "b", "c", "d"], 4)
+        assert page(limit=2) == (["a", "b"], 4)
+        assert page(limit=2, offset=1) == (["b", "c"], 4)
+        assert page(limit=2, offset=3) == (["d"], 4)
+        assert page(data_ids=["d", "b"], limit=1) == (["b"], 2)
+
+
+def test_retention_deletes_only_what_is_older(
+    backend: LocalStorageBackend, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A record as old as the retention period is still kept."""
+    now = datetime(2024, 3, 10, 12)
+
+    class Clock(datetime):
+        """A clock that stands still."""
+
+        @classmethod
+        def now(cls, tz: tzinfo | None = None) -> Clock:
+            """Return the same moment every time."""
+            return cls(2024, 3, 10, 12, tzinfo=tz)
+
+    monkeypatch.setattr(local, "datetime", Clock)
+    limit = now - timedelta(days=7)
+    _store(backend, "older", ingestion_timestamp=limit - timedelta(seconds=1))
+    _store(backend, "limit", ingestion_timestamp=limit)
+    _store(backend, "newer", ingestion_timestamp=now)
+
+    assert backend.cleanup_old_data("bronze", 7) == 1
+    assert sorted(backend.list_data_ids("bronze")) == ["limit", "newer"]
+    assert not (backend.base_path / "bronze" / "metadata" / "older.json").exists()
+    assert backend.cleanup_old_data("bronze", 7) == 0
 
 
 class TestBronzeRecords:
