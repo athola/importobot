@@ -336,27 +336,43 @@ class TestSimulatedAnnealing:
     """Test simulated annealing function."""
 
     def test_simple_optimization(self) -> None:
-        """Test simulated annealing on simple function."""
+        """Almost every run ends near the minimum, and none loses its start.
+
+        GIVEN a parabola with its minimum at x=3
+        WHEN annealing runs from x=0 with 100 different seeds
+        THEN at least 90 runs end within 1.0 of the minimum
+        AND no run returns a point worse than its start
+
+        The steps shrink as the temperature falls, so about 1 run in 100 stops
+        too early. A single run without a seed therefore failed now and then.
+        """
 
         def objective_function(params: dict[str, Any]) -> float:
-            x = float(params.get("x", 0))
-            return (x - 3.0) ** 2  # Minimum at x=3
+            return float((params["x"] - 3.0) ** 2)
 
         config = AnnealingConfig(
             initial_temperature=10.0, max_iterations=100, min_temperature=0.01
         )
+        near_minimum = 0
+        state = random.getstate()
+        try:
+            for seed in range(100):
+                random.seed(seed)
+                best_params, best_value, metadata = simulated_annealing(
+                    objective_function=objective_function,
+                    initial_parameters={"x": 0.0},
+                    parameter_bounds={"x": (-10, 10)},
+                    config=config,
+                )
+                near_minimum += abs(best_params["x"] - 3.0) < 1.0
+                assert best_value == objective_function(best_params)
+                assert best_value <= objective_function({"x": 0.0})
+                assert metadata["iterations"] == 100
+                assert 0 <= metadata["acceptance_rate"] <= 1
+        finally:
+            random.setstate(state)
 
-        result = simulated_annealing(
-            objective_function=objective_function,
-            initial_parameters={"x": 0.0},
-            parameter_bounds={"x": (-10, 10)},
-            config=config,
-        )
-
-        best_params, _, metadata = result
-        assert abs(best_params["x"] - 3.0) < 1.0
-        assert metadata["iterations"] > 0
-        assert 0 <= metadata["acceptance_rate"] <= 1
+        assert near_minimum >= 90
 
     def test_default_config(self) -> None:
         """Test simulated annealing with default configuration."""
