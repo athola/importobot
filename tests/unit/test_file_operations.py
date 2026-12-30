@@ -10,6 +10,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from importobot import exceptions
 from importobot.utils.file_operations import display_suggestion_changes
 from importobot.utils.json_utils import load_json_file
 
@@ -82,7 +83,7 @@ class TestLoadJsonFile:
         """User gets clear error message when file doesn't exist."""
         non_existent_file = tmp_path / "non_existent_file.json"
         with pytest.raises(
-            FileNotFoundError,
+            exceptions.FileNotFound,
             match=rf"Could not find JSON file: {re.escape(str(non_existent_file))}",
         ):
             load_json_file(str(non_existent_file))

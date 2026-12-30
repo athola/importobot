@@ -23,7 +23,7 @@ def load_json_file(json_file_path: str | None) -> dict[str, Any]:
 
     Raises:
         ValidationError: For invalid file paths or non-dictionary data
-        FileNotFoundError: If file doesn't exist
+        FileNotFound: If file doesn't exist
         json.JSONDecodeError: If file contains invalid JSON
         FileAccessError: For file permission or access issues
     """
@@ -78,10 +78,10 @@ def _check_file_exists(file_path: str) -> None:
         file_path: Path to check
 
     Raises:
-        FileNotFoundError: If file doesn't exist
+        FileNotFound: If file doesn't exist
     """
     if not os.path.exists(file_path):
-        raise FileNotFoundError(f"Could not find JSON file: {file_path}")
+        raise exceptions.FileNotFound(f"Could not find JSON file: {file_path}")
 
 
 def _load_and_process_json_data(file_path: str) -> dict[str, Any]:

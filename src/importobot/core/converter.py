@@ -149,7 +149,7 @@ def convert_file(input_file: str, output_file: str) -> None:
     Raises:
         `ValidationError`: If input parameters are invalid.
         `ConversionError`: If the conversion process fails.
-        `FileNotFoundError`: If the input file does not exist.
+        `FileNotFound`: If the input file does not exist.
     """
     validate_type(input_file, str, "Input file path")
     validate_type(output_file, str, "Output file path")
