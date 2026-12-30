@@ -11,6 +11,7 @@ from importobot.core.keywords.generators.step_meaning import (
     refused_step,
     unconverted_step,
 )
+from importobot.core.keywords.step_values import find_path
 from importobot.core.keywords_registry import RobotFrameworkKeywordRegistry
 from importobot.utils.pattern_extraction import extract_pattern
 from importobot.utils.step_comments import generate_step_comments
@@ -24,6 +25,11 @@ from importobot.utils.validation import (
     unmark_imported_text,
 )
 
+_SSH_COMMAND = re.compile(
+    r"\bssh\s+(?P<options>(?:-\w+\s+(?:[^\s@-][^\s@]*\s+)?)*)"
+    r"(?P<user>[\w.-]+)@(?P<host>[^\s,]+)",
+    re.IGNORECASE,
+)
 # An opening brace with its sigil, and the name when it is a plain {NAME}.
 _BRACE = re.compile(r"([$@&%]?)\{(?=(?:\s*([A-Za-z_][\w ]*?)\s*\})?)")
 # Robot Framework fills these from the suite itself, so they can carry imported text.
@@ -40,6 +46,11 @@ _AUTOMATIC_VARIABLES = frozenset(
         "message",
     )
 )
+
+
+def _find_file(text: str) -> str:
+    """Return the file a step names, with or without a label."""
+    return extract_pattern(text, r"(?:file|path):\s*([^,\s]+)") or find_path(text)
 
 
 def _escape_brace(match: re.Match[str]) -> str:
@@ -102,18 +113,23 @@ class SSHKeywordGenerator(BaseKeywordGenerator):
             "ssh_connect"
         )
 
-        # First try to parse ssh command format: ssh user@host
-        ssh_match = re.search(r"ssh\s+(\w+)@([^\s]+)", test_data, re.IGNORECASE)
+        port = extract_pattern(test_data, r"\bport\s*[:=]\s*(\d+|\$\{\w+\})")
+        # An ssh command: ssh -p 2222 user@host
+        ssh_match = _SSH_COMMAND.search(test_data)
         if ssh_match:
-            username = ssh_match.group(1)
-            host = ssh_match.group(2)
+            username, host = ssh_match.group("user", "host")
+            port = port or extract_pattern(ssh_match.group("options"), r"-p\s*(\d+)")
         else:
-            # If ssh command format fails, try structured format
             host = extract_pattern(test_data, r"(?:host|server)\s*:\s*([^,\s]+)")
             username = extract_pattern(test_data, r"username\s*:\s*([^,\s]+)")
         password = extract_pattern(test_data, r"password\s*:\s*([^,\s]+)")
+        host_and_port = re.fullmatch(r"([^:]+):(\d+)", host)
+        if host_and_port:
+            host = host_and_port.group(1)
+            port = port or host_and_port.group(2)
 
-        connect = format_robot_framework_arguments(keyword_name, host or "${HOST}")
+        arguments = [host or "${HOST}", *([f"port={port}"] if port else [])]
+        connect = format_robot_framework_arguments(keyword_name, *arguments)
         if username and password:
             login = format_robot_framework_arguments("Login", username, password)
             return f"{connect}\n{login}"
@@ -170,10 +186,7 @@ class SSHKeywordGenerator(BaseKeywordGenerator):
         self, test_data: str, should_exist: bool = True
     ) -> str:
         """Generate SSH file verification keywords."""
-        file_path = extract_pattern(test_data, r"(?:file|path):\s*([^,\s]+)")
-
-        if not file_path:
-            file_path = "${FILE_PATH}"
+        file_path = _find_file(test_data) or "${FILE_PATH}"
 
         if should_exist:
             return format_robot_framework_arguments("File Should Exist", file_path)
@@ -197,7 +210,7 @@ class SSHKeywordGenerator(BaseKeywordGenerator):
 
     def generate_file_creation_keyword(self, test_data: str) -> str:
         """Generate keywords that create a file on the remote host."""
-        path = extract_pattern(test_data, r"(?:file|path):\s*([^,\s]+)")
+        path = _find_file(test_data)
         content = extract_pattern(test_data, r"(?:content|data):\s*(.+)")
         if not path:
             path, content = "${FILE_PATH}", "${CONTENT}"
@@ -212,7 +225,7 @@ class SSHKeywordGenerator(BaseKeywordGenerator):
 
     def generate_file_removal_keyword(self, test_data: str) -> str:
         """Generate keywords that remove a file from the remote host."""
-        path = extract_pattern(test_data, r"(?:file|path):\s*([^,\s]+)")
+        path = _find_file(test_data)
         path = path or "${FILE_PATH}"
         return _remote_command(
             f"rm -f {_shell_quote(path)}", "File Should Not Exist", path
@@ -222,10 +235,11 @@ class SSHKeywordGenerator(BaseKeywordGenerator):
         self, test_data: str, operation: str
     ) -> str:
         """Generate SSH directory operation keywords."""
-        path = extract_pattern(test_data, r"(?:directory|dir|path):\s*([^,\s]+)")
-
-        if not path:
-            path = "${DIRECTORY_PATH}"
+        path = (
+            extract_pattern(test_data, r"(?:directory|dir|path):\s*([^,\s]+)")
+            or find_path(test_data)
+            or "${DIRECTORY_PATH}"
+        )
 
         if operation == "create":
             return _remote_command(

@@ -448,6 +448,57 @@ def test_browser_without_an_address_needs_one() -> None:
     assert keyword.startswith("Open Browser    ${URL}    chrome    options=")
 
 
+@pytest.mark.parametrize(
+    ("data", "expected"),
+    [
+        (
+            "host: h1, port: 2222, username: bob, password: pw",
+            ["Open Connection    h1    port=2222", "Login    bob    pw"],
+        ),
+        ("host: h1:2222", ["Open Connection    h1    port=2222"]),
+        ("ssh -p 2222 bob.x@host-1", ["Open Connection    host-1    port=2222"]),
+        (
+            "ssh -i key.pem my-user@h1:22 password: pw",
+            ["Open Connection    h1    port=22", "Login    my-user    pw"],
+        ),
+        ("host: fe80::1", ["Open Connection    fe80::1"]),
+        (
+            "host: ${HOST}, port: ${PORT}",
+            ["Open Connection    ${HOST}    port=${PORT}"],
+        ),
+    ],
+)
+def test_ssh_connections_use_the_given_port(data: str, expected: list[str]) -> None:
+    """Without it the connection goes to port 22, maybe on another machine."""
+    assert _keywords(("Connect to the ssh server", data, "")) == expected
+
+
+@pytest.mark.parametrize("path", ["/home/bob/a.txt", "/etc/a.conf", "/tmp/a.txt"])
+def test_a_path_alone_does_not_make_a_file_remote(path: str) -> None:
+    """These folders exist on the machine that runs the tests, too."""
+    exists, absent = f"File Should Exist    {path}", f"File Should Not Exist    {path}"
+
+    assert _keywords(("Verify file exists", path, "")) == [exists]
+    assert _keywords(("Delete the file", path, "")) == [f"Remove File    {path}"]
+    assert _keywords(("Verify the file does not exist", path, "")) == [absent]
+
+
+def test_files_are_remote_in_a_test_that_uses_ssh() -> None:
+    """The path of the step is used, and both kinds of step agree on the host."""
+    path = "/home/bob/a.txt"
+    connect = ("Connect via ssh", "host: h1", "")
+    steps = ("Verify file exists", "Delete the file", "Create a file")
+
+    assert _keywords(connect, *((step, path, "") for step in steps)) == [
+        "Open Connection    h1",
+        f"SSHLibrary.File Should Exist    {path}",
+        f"Execute Command    rm -f {path}",
+        f"SSHLibrary.File Should Not Exist    {path}",
+        f"Execute Command    touch {path}",
+        f"SSHLibrary.File Should Exist    {path}",
+    ]
+
+
 def test_an_equals_sign_does_not_make_an_argument_a_setting() -> None:
     """Run Process would read shell=1 as an option of its own."""
     steps: list[Step] = [

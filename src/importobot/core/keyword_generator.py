@@ -581,9 +581,10 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
             "password:",
             "file transfer",
         ]
-        ssh_indicators = (
-            SSH_STRONG_INDICATORS + additional_indicators + SSH_FILE_PATH_INDICATORS
-        )
+        ssh_indicators = SSH_STRONG_INDICATORS + additional_indicators
+        # These folders exist on every machine: they are remote in an SSH test only
+        if RobotFrameworkLibrary.SSH_LIBRARY in self.library_context:
+            ssh_indicators = ssh_indicators + SSH_FILE_PATH_INDICATORS
         return any(indicator in combined for indicator in ssh_indicators)
 
     def _has_email_indicator(self, description: str, test_data: str) -> bool:
