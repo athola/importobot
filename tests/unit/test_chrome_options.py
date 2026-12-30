@@ -1,7 +1,6 @@
 """Unit tests for Chrome options functionality."""
 
 from collections.abc import Generator
-from unittest.mock import patch
 
 import pytest
 
@@ -83,14 +82,10 @@ class TestChromeOptions:
             ],
         }
 
-        with patch(
-            "importobot.config.TEST_LOGIN_URL", "http://localhost:8000/login.html"
-        ):
-            result = converter.convert_json_data(test_data)
+        result = converter.convert_json_data(test_data)
 
-        # Verify that default URL is used and Chrome options are included
-        assert "Open Browser" in result
-        assert "http://localhost:8000/login.html" in result
+        # The author has to define the URL; Chrome options are included
+        assert "Open Browser    ${URL}    chrome" in result
         assert "options=" in result
         assert "--no-sandbox" in result
         assert "--headless" in result

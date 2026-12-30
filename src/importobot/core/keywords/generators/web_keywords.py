@@ -32,11 +32,8 @@ _CLICK_TARGET = re.compile(
     r"\b(?P<kind>button|link)\b",
     re.IGNORECASE,
 )
-_LOCATOR = re.compile(
-    r"\b(?:(?P<strategy>xpath|css):\s*(?P<path>.+)"
-    r"|(?:locator|id):\s*(?P<name>[^,\s]+))",
-    re.IGNORECASE,
-)
+# Ways to find an element. Others, such as "name", are also names of test data.
+_STRATEGIES = ("xpath", "css", "id")
 # Labels of the text a step expects on the page
 _TEXT_LABELS = ("text", "message", "content", "title", "expected", "verify")
 
@@ -52,6 +49,26 @@ def _find_url(text: str) -> str:
     if _DOMAIN.fullmatch(address):
         scheme = "http" if address.startswith("localhost") else "https"
         return f"{scheme}://{address}"
+    return ""
+
+
+def _find_locator(text: str) -> str:
+    """Return the locator of an element in the text, or an empty string."""
+    located = labelled_value(text, "locator", "selector", "element")
+    if located:
+        return located
+    text = text.strip()
+    if text.startswith(("//", "(//")):
+        return text
+    for strategy in _STRATEGIES:
+        match = re.search(
+            rf"(?:^|[,;]\s*){strategy}\s*([:=])\s*\S", text, re.IGNORECASE
+        )
+        if match:
+            # The path itself can contain labels, as in //a[@id="x"]
+            path = text[match.end() - 1 :]
+            value = labelled_value(f"path: {path}", "path") or path
+            return f"{strategy}{match.group(1)}{value}"
     return ""
 
 
@@ -83,7 +100,7 @@ class WebKeywordGenerator(BaseKeywordGenerator):
             _, keyword_name = RobotFrameworkKeywordRegistry.get_intent_keyword(
                 "web_open"
             )
-            url = _find_url(test_data) or config.TEST_LOGIN_URL
+            url = _find_url(test_data) or "${URL}"
             # Add Chrome options to prevent session conflicts in CI/testing environments
             chrome_options = "; ".join(
                 f"add_argument('{option}')" for option in config.CHROME_OPTIONS
@@ -127,7 +144,8 @@ class WebKeywordGenerator(BaseKeywordGenerator):
         labels = (field_type, r"e-?mail", r"user ?name", "user", "login", "value")
         value = step_value(test_data, *labels) or f"${{{field_type.upper()}}}"
         keyword_name = f"{prefix}.Input Text" if prefix else "Input Text"
-        return f"{keyword_name}    id={field_type}    {value}"
+        locator = _find_locator(test_data) or f"id={field_type}"
+        return f"{keyword_name}    {locator}    {value}"
 
     def generate_password_keyword(self, test_data: str) -> str:
         """Generate password input keyword with intelligent library selection."""
@@ -155,23 +173,14 @@ class WebKeywordGenerator(BaseKeywordGenerator):
 
         value = step_value(test_data, "password", "pass", "value") or "${PASSWORD}"
         keyword_name = f"{prefix}.Input Password" if prefix else "Input Password"
-        return f"{keyword_name}    id=password    {value}"
+        locator = _find_locator(test_data) or "id=password"
+        return f"{keyword_name}    {locator}    {value}"
 
     def generate_click_keyword(self, description: str, test_data: str = "") -> str:
         """Generate click keyword."""
-        locator_match = _LOCATOR.search(test_data)
-        if locator_match:
-            strategy, path, name = locator_match.group("strategy", "path", "name")
-            locator = f"{strategy.lower()}:{path.strip()}" if strategy else name
+        locator = _find_locator(test_data)
+        if locator:
             return f"Click Element    {locator}"
-
-        desc_lower = description.lower()
-        if "submit" in desc_lower:
-            if any(term in desc_lower for term in ["button", "form", "login"]):
-                return "Click Button    id=submit_button"
-            return "Click Element    id=submit_button"
-        if "login" in desc_lower and "button" in desc_lower:
-            return "Click Button    id=login_button"
 
         # Selenium finds buttons and links by the text a user sees
         target = _CLICK_TARGET.search(description)
@@ -324,7 +333,7 @@ class WebKeywordGenerator(BaseKeywordGenerator):
         elif "password" in combined:
             keyword = self.generate_password_keyword(test_data)
         elif "click" in combined or "button" in combined:
-            keyword = self.generate_click_keyword(description)
+            keyword = self.generate_click_keyword(description, test_data)
         else:
             keyword = unconverted_step(description, test_data)
 

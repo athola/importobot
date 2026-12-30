@@ -409,6 +409,45 @@ def test_commands_in_the_data_are_run(step: Step, expected: str) -> None:
     assert _keywords(step) == [expected]
 
 
+@pytest.mark.parametrize(
+    ("step", "expected"),
+    [
+        (("Click login button", "", ""), "Click Button    login"),
+        (("Submit the form by clicking", "", ""), "Click Element    ${LOCATOR}"),
+        (("Click the button", "id=btn-9", ""), "Click Element    id=btn-9"),
+        (("Click Save", "css=.a > .b", ""), "Click Element    css=.a > .b"),
+        (
+            ("Click it", "locator: xpath=//a[@id='x' and text()='A b']", ""),
+            "Click Element    xpath=//a[@id='x' and text()='A b']",
+        ),
+        (
+            ("Click it", "xpath: //a[@id='x']", ""),
+            "Click Element    xpath://a[@id='x']",
+        ),
+        (("Click it", "tab: main, id: go, x: 1", ""), "Click Element    id:go"),
+        (("Click it", "//a[@id='x']", ""), "Click Element    //a[@id='x']"),
+        (
+            ("Enter username", "locator: id=user, value: bob", ""),
+            "SeleniumLibrary.Input Text    id=user    bob",
+        ),
+        (
+            ("Enter password", "locator: id=pw, value: secret", ""),
+            "Input Password    id=pw    secret",
+        ),
+    ],
+    ids=lambda value: value[0] if isinstance(value, tuple) else "",
+)
+def test_elements_are_found_the_way_the_step_says(step: Step, expected: str) -> None:
+    """Nothing is clicked or filled in that the step does not name."""
+    assert _keywords(step) == [expected]
+
+
+def test_browser_without_an_address_needs_one() -> None:
+    """The address of a test server on this machine would be a wrong guess."""
+    (keyword,) = _keywords(("Open browser", "", ""))
+    assert keyword.startswith("Open Browser    ${URL}    chrome    options=")
+
+
 def test_an_equals_sign_does_not_make_an_argument_a_setting() -> None:
     """Run Process would read shell=1 as an option of its own."""
     steps: list[Step] = [
