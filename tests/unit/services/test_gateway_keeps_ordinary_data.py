@@ -135,7 +135,7 @@ def test_calls_are_allowed_again_after_the_interval(
 ) -> None:
     """Old calls no longer count once the interval has passed."""
     now = 1000.0
-    monkeypatch.setattr(security_gateway.time, "time", lambda: now)
+    monkeypatch.setattr(time, "time", lambda: now)
     limited = SecurityGateway(rate_limit_max_calls=2, rate_limit_interval_seconds=60)
     limited.sanitize_api_input({"a": 1})
     now = 1040.0

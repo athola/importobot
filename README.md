@@ -110,8 +110,8 @@ Common environment variables:
 | `IMPORTOBOT_MIN_TOKEN_LENGTH` | Token length floor (default 12, hard floor 8) |
 | `IMPORTOBOT_MAX_JSON_SIZE_MB` | Largest JSON input accepted, from a file or a string (default 10) |
 | `IMPORTOBOT_SECURITY_RATE_LIMIT` | Ingestion operations allowed per interval (default: no limit) |
-| `IMPORTOBOT_ALLOW_EXTERNAL_TEMPLATES` | Set to `1` to read templates from outside the working directory |
-| `IMPORTOBOT_DISABLE_BLUEPRINTS` | Set to `1` to ignore Robot templates |
+| `IMPORTOBOT_ALLOW_EXTERNAL_TEMPLATES` | Set to `1` or `true` to read templates from outside the working directory |
+| `IMPORTOBOT_DISABLE_BLUEPRINTS` | Set to `1` or `true` to ignore Robot templates |
 | `IMPORTOBOT_ENABLE_TELEMETRY` | Set to `1` to log cache statistics (off by default) |
 
 Deeper guides:

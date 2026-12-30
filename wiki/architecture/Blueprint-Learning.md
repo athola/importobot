@@ -22,9 +22,9 @@ The pipeline is intentionally stateless between invocations; callers should init
 
 ## Error Handling
 
--   Unreadable templates or resources raise a `TemplateIngestionError`, emit a warning, and the offending path is skipped. Tests cover unreadable files, symlinks, oversized payloads, and directory traversal attempts.
+-   Unreadable templates or resources raise a `TemplateIngestionError`, and a file found in a directory is skipped with a warning. A path that you name yourself stops the run. Tests cover unreadable files, symlinks, oversized payloads, and directory traversal attempts.
 -   Templates and resources with disallowed content (placeholders, inline `Evaluate`, etc.) trigger a `TemplateIngestionError` and do not corrupt the registry.
--   Conversion does not abort due to a bad template; default renderers ensure that output is produced even if all template sources fail.
+-   A path given to `--robot-template` that cannot be used, or a directory without a usable template, ends the run with an error. Suites that no template matches are converted by the default renderers.
 
 ## Troubleshooting
 

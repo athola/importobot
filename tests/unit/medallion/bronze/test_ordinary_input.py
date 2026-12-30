@@ -82,7 +82,8 @@ def test_preview_reports_the_measured_confidence(
 def test_every_validation_method_gives_the_same_answer(tmp_path: Path) -> None:
     """Both names of the layer validation use the same rules."""
     processor = RawDataProcessor(storage_backend=str(tmp_path))
-    for data in ({"tests": []}, "{not json"):
+    inputs: tuple[Any, ...] = ({"tests": []}, "{not json")
+    for data in inputs:
         first, second = processor.validate(data), processor.validate_layer_data(data)
         assert (first.is_valid, first.severity, first.issues) == (
             second.is_valid,

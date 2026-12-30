@@ -15,7 +15,7 @@ All external input must be treated as untrusted and validated before use.
 
 Careless file handling can lead to data exposure or corruption.
 
-- **Temporary Files**: Always create temporary files with restrictive permissions (`0600`). Use helpers like `temporary_json_file` which handle this automatically.
+- **Temporary Files**: Always create temporary files with restrictive permissions (`0600`). `tempfile` does this by default.
 - **File Permissions**: Never write sensitive data to world-readable paths (e.g., `/tmp`). When writing to user-specific locations, use project-specific subdirectories.
 - **Path Normalization**: Before use, all file paths must be normalized with `Path.resolve()` to prevent symbolic link vulnerabilities.
 - **Atomic Operations**: To prevent data corruption from partial writes, use atomic move/copy operations with rollback mechanisms.

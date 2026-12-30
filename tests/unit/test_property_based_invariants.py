@@ -131,7 +131,8 @@ class TestConversionDataCompletenessInvariants:
                     # At least the first word should be in the output
                     first_word = desc_words[0].strip()
                     if len(first_word) > 2:
-                        assert first_word in result, (
+                        # "@{" is written as "@\x7b", so that it stays text
+                        assert first_word in result.replace(r"\x7b", "{"), (
                             f"Description content '{first_word}' not preserved"
                         )
 

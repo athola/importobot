@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 from unittest.mock import patch
 
 import pytest
@@ -131,7 +132,7 @@ def test_real_keys_are_used_as_they_are(
     key: bytes, _ciphertext: bytes, fingerprint: str
 ) -> None:
     """A real key gives the same tokens as before and no key derivation."""
-    with patch.object(credential_manager.hashlib, "scrypt") as scrypt:
+    with patch.object(hashlib, "scrypt") as scrypt:
         encrypted = CredentialManager(key=key).encrypt_credential("value")
     scrypt.assert_not_called()
     assert encrypted.ciphertext.startswith(b"gAAAA")
@@ -153,9 +154,7 @@ def test_passphrase_ciphertext_names_its_format_and_salt() -> None:
 
 def test_key_is_derived_once_per_manager() -> None:
     """The derivation is slow on purpose, so it does not run per credential."""
-    with patch.object(
-        credential_manager.hashlib, "scrypt", wraps=credential_manager.hashlib.scrypt
-    ) as scrypt:
+    with patch.object(hashlib, "scrypt", wraps=hashlib.scrypt) as scrypt:
         manager = CredentialManager(key=SPACED)
         scrypt.assert_not_called()
         credentials = [manager.encrypt_credential(text) for text in ("one", "two")]

@@ -88,7 +88,8 @@ The expected result is only logged. Add an assertion where the test needs one.
 ## Troubleshooting
 
 - **The output did not change.** Look for the warning "The templates were not applied". If there is none, check that the template contains a `Switch Connection` block with the same command.
-- **A template was skipped.** The log gives the reason, for example a file outside the current folder, a binary file or one above the size limit.
+- **The run stopped with "Cannot use template".** The message gives the reason, for example a path outside the current folder, a binary file or one above the size limit.
+- **A file in a template folder was skipped.** The log gives the same kind of reason. The run continues as long as the folder holds one usable template.
 - **The template itself is broken.** Run `robot --dryrun` on it.
 
 ## Related Documentation

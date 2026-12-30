@@ -196,9 +196,9 @@ def test_unusable_files_in_a_folder_are_skipped(
     with pytest.raises(TemplateIngestionError, match="no usable template"):
         registry.configure_template_sources(["templates"])
     assert registry.find_step_pattern(command_token="uptime") is None
-    assert [record.args[0] for record in caplog.records if record.args] == [
-        folder / name for name in ("a.robot", "b.md", "c.robot", "unsafe.robot")
-    ]
+    assert [
+        r.args[0] for r in caplog.records if isinstance(r.args, tuple) and r.args
+    ] == [folder / name for name in ("a.robot", "b.md", "c.robot", "unsafe.robot")]
 
     (folder / "z.robot").write_text(TEMPLATE, encoding="utf-8")
     registry.configure_template_sources(["templates"])

@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from importobot.core.engine import GenericConversionEngine
-from importobot.utils.file_operations import load_json_file as load_json
+from importobot.utils.json_utils import load_json_file as load_json
 from importobot.utils.security import (
     SecurityValidator,
     get_ssh_security_guidelines,
