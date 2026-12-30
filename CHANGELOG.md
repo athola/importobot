@@ -210,6 +210,7 @@ stats = detection_cache.get_stats()
 
 ### Added
 
+- Python 3.13 and 3.14 are supported and tested.
 - Nested suites convert with all their cases, and steps written as plain text
   are read.
 - Jira Cloud results are fetched page by page with its page tokens.

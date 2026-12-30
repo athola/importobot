@@ -227,3 +227,64 @@ def test_only_the_attribution_check_runs_on_commit_messages() -> None:
         if "commit-msg" in hook.get("stages", default)
     ]
     assert hooks == ["no-ai-attribution"]
+
+
+WORKFLOWS = sorted((REPOSITORY / ".github" / "workflows").glob("*.yml"))
+
+
+def _path_filters(workflow_file: Path) -> dict[str, list[str]]:
+    """Return the path filter of each event that has one."""
+    workflow = yaml.safe_load(workflow_file.read_text("utf-8"))
+    # YAML 1.1 reads the key "on" as True.
+    events = workflow[True]
+    return {
+        event: options["paths"]
+        for event, options in events.items()
+        if isinstance(options, dict) and "paths" in options
+    }
+
+
+@pytest.mark.parametrize("workflow_file", WORKFLOWS, ids=lambda path: path.stem)
+def test_path_filters_match_something(workflow_file: Path) -> None:
+    """A filter for a folder that was moved away no longer starts the workflow."""
+    for paths in _path_filters(workflow_file).values():
+        unmatched = [path for path in paths if not any(REPOSITORY.glob(path))]
+        assert unmatched == []
+
+
+@pytest.mark.parametrize("name", ["test.yml", "security.yml"])
+def test_package_data_starts_the_checks(name: str) -> None:
+    """The patterns and templates in the package decide what a test becomes."""
+    for paths in _path_filters(REPOSITORY / ".github/workflows" / name).values():
+        assert "src/**" in paths
+
+
+def test_commit_messages_are_checked_for_every_change() -> None:
+    """A path filter would let a commit that only touches documents pass."""
+    assert _path_filters(REPOSITORY / ".github/workflows/pre-commit.yml") == {}
+
+
+def test_every_supported_python_is_tested() -> None:
+    """The package metadata promises these versions."""
+    metadata = (REPOSITORY / "pyproject.toml").read_text("utf-8")
+    supported = re.findall(r'"Programming Language :: Python :: (3\.\d+)"', metadata)
+    workflow = yaml.safe_load(
+        (REPOSITORY / ".github/workflows/test.yml").read_text("utf-8")
+    )
+    matrix = workflow["jobs"]["test"]["strategy"]["matrix"]
+    assert matrix["python-version"] == supported
+
+
+def test_workflows_call_make_targets_that_exist() -> None:
+    """A renamed target would only fail after the push."""
+    makefile = (REPOSITORY / "Makefile").read_text("utf-8")
+    targets = set(re.findall(r"^([\w-]+):", makefile, re.M))
+    called = {
+        target
+        for workflow_file in WORKFLOWS
+        for target in re.findall(
+            r"run:\s*make ([\w-]+)", workflow_file.read_text("utf-8")
+        )
+    }
+    assert called
+    assert called <= targets

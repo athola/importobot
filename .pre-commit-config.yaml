@@ -52,7 +52,7 @@ repos:
         name: ty
         entry: uv run ty check
         language: system
-        files: ^src/.*\.py$
+        types_or: [python, pyi]
         pass_filenames: false
 
       - id: bandit

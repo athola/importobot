@@ -11,10 +11,8 @@ on:
   push:
     branches: [ main ]
     paths:
-      - "src/**/*.py"
+      - "src/**"
       - "tests/**/*.py"
-      - "examples/json/**/*.json"
-      - "config/**"
       - "pyproject.toml"
       - "uv.lock"
       - "scripts/**"
@@ -25,10 +23,8 @@ on:
     types: [opened, synchronize]
     branches: [ main ]
     paths:
-      - "src/**/*.py"
+      - "src/**"
       - "tests/**/*.py"
-      - "examples/json/**/*.json"
-      - "config/**"
       - "pyproject.toml"
       - "uv.lock"
       - "scripts/**"

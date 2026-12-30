@@ -11,28 +11,18 @@ on:
   push:
     branches: [ main ]
     paths:
-      - "src/**/*.py"
-      - "tests/**/*.py"
-      - "scripts/**/*.py"
-      - "examples/json/**/*.json"
-      - "config/**"
+      - "**/*.py"
       - "pyproject.toml"
       - "uv.lock"
-      - "benchmarks/**/*.py"
       - "Makefile"
       - ".github/workflows/**"
   pull_request:
     types: [opened, synchronize]
     branches: [ main ]
     paths:
-      - "src/**/*.py"
-      - "tests/**/*.py"
-      - "scripts/**/*.py"
-      - "examples/json/**/*.json"
-      - "config/**"
+      - "**/*.py"
       - "pyproject.toml"
       - "uv.lock"
-      - "benchmarks/**/*.py"
       - "Makefile"
       - ".github/workflows/**"
 
@@ -66,7 +56,7 @@ jobs:
       run: uv run ruff format --check .
 
     - name: Run pydocstyle
-      run: uv run pydocstyle src/ scripts/
+      run: uv run pydocstyle .
 
     - name: Minimize uv cache
       run: uv cache prune --ci

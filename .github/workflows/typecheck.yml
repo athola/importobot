@@ -11,13 +11,9 @@ on:
   push:
     branches: [ main ]
     paths:
-      - "src/**/*.py"
-      - "tests/**/*.py"
-      - "examples/json/**/*.json"
-      - "config/**"
+      - "**/*.py"
       - "pyproject.toml"
       - "uv.lock"
-      - "benchmarks/**/*.py"
       - "scripts/**"
       - "Makefile"
       - ".github/workflows/**"
@@ -25,13 +21,9 @@ on:
     types: [opened, synchronize]
     branches: [ main ]
     paths:
-      - "src/**/*.py"
-      - "tests/**/*.py"
-      - "examples/json/**/*.json"
-      - "config/**"
+      - "**/*.py"
       - "pyproject.toml"
       - "uv.lock"
-      - "benchmarks/**/*.py"
       - "scripts/**"
       - "Makefile"
       - ".github/workflows/**"
