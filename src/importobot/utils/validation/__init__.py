@@ -2,7 +2,6 @@
 
 from .core import (
     ValidationError,
-    merge_validation_results,
     validate_json_dict,
     validate_json_size,
     validate_not_empty,
@@ -11,7 +10,6 @@ from .core import (
 )
 from .field_validation import FieldValidator
 from .path_validation import (
-    validate_directory_path,
     validate_file_path,
     validate_safe_path,
 )
@@ -39,7 +37,6 @@ __all__ = [
     "escape_line_breaks",
     "format_robot_framework_arguments",
     "mark_imported_text",
-    "merge_validation_results",
     "sanitize_error_message",
     # Robot Framework specific
     "sanitize_robot_string",
@@ -48,7 +45,6 @@ __all__ = [
     "to_robot_argument",
     "to_single_line",
     "unmark_imported_text",
-    "validate_directory_path",
     "validate_file_path",
     "validate_json_dict",
     "validate_json_size",

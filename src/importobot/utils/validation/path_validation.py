@@ -84,31 +84,3 @@ def validate_file_path(path: str, must_exist: bool = False) -> Path:
         raise exceptions.FileNotFound(f"File not found: {path}")
 
     return path_obj
-
-
-def validate_directory_path(path: str, must_exist: bool = False) -> Path:
-    """Validate a directory path.
-
-    Args:
-        path: The directory path to validate
-        must_exist: Whether the directory must exist
-
-    Returns:
-        Validated Path object
-
-    Raises:
-        ValidationError: If the path is invalid
-        FileNotFound: If must_exist is True and directory doesn't exist
-    """
-    validate_type(path, str, "Directory path")
-    validate_not_empty(path, "Directory path")
-
-    path_obj = Path(path).resolve()
-
-    if must_exist:
-        if not path_obj.exists():
-            raise exceptions.FileNotFound(f"Directory not found: {path}")
-        if not path_obj.is_dir():
-            raise exceptions.ValidationError(f"Path is not a directory: {path}")
-
-    return path_obj

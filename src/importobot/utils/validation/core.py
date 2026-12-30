@@ -1,15 +1,8 @@
 """Core validation functions and utilities."""
 
-from collections.abc import Iterable
 from typing import Any, TypeVar
 
 from importobot import exceptions
-from importobot.utils.validation_models import (
-    QualitySeverity,
-    ValidationResult,
-    ValidationSeverity,
-    create_validation_result,
-)
 
 T = TypeVar("T")
 
@@ -108,71 +101,3 @@ def validate_json_size(json_string: Any, max_size_mb: int = 10) -> None:
             f"Consider reducing the input size or increasing the limit. "
             f"Large JSON files can cause memory exhaustion and system instability."
         )
-
-
-def merge_validation_results(
-    results: Iterable[ValidationResult], *, pipeline_name: str | None = None
-) -> ValidationResult:
-    """Merge multiple ValidationResult objects into a single roll-up result."""
-    results = list(results)
-    if not results:
-        return create_validation_result(
-            messages=["No validators executed"],
-            severity=ValidationSeverity.INFO,
-        )
-
-    messages: list[str] = []
-    issues: list[str] = []
-    context: dict[str, Any] = {}
-    details: dict[str, Any] = {}
-    error_count = 0
-    warning_count = 0
-    is_valid = True
-    highest_rank = -1
-    chosen_severity: ValidationSeverity | QualitySeverity = ValidationSeverity.INFO
-
-    for index, result in enumerate(results):
-        messages.extend(result.messages)
-        issues.extend(result.issues)
-        error_count += result.error_count
-        warning_count += result.warning_count
-        is_valid = is_valid and result.is_valid
-
-        if result.context:
-            context[f"validator_{index}"] = result.context
-        if result.details:
-            details[f"validator_{index}"] = result.details
-
-        rank = _severity_rank(result.severity)
-        if rank > highest_rank:
-            highest_rank = rank
-            chosen_severity = result.severity
-
-    if pipeline_name:
-        context.setdefault("pipeline", pipeline_name)
-
-    return ValidationResult(
-        is_valid=is_valid,
-        severity=chosen_severity,
-        messages=messages,
-        context=context,
-        error_count=error_count,
-        warning_count=warning_count,
-        issues=issues,
-        details=details,
-    )
-
-
-def _severity_rank(severity: ValidationSeverity | QualitySeverity) -> int:
-    """Get the numerical rank of a validation severity."""
-    order = {
-        "info": 0,
-        "low": 1,
-        "warning": 2,
-        "medium": 2,
-        "error": 3,
-        "high": 3,
-        "critical": 4,
-    }
-    key = severity.value.lower()
-    return order.get(key, 0)
