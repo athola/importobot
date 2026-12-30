@@ -2,7 +2,6 @@
 
 import os
 from dataclasses import dataclass, field
-from typing import Any
 
 _SAFE_HOME_ROOT = os.path.join(os.path.expanduser("~"), "importobot")
 
@@ -63,23 +62,14 @@ class FileDefaults:
 class DataDefaults:
     """Organized default values for test data generation."""
 
-    def __init__(self, **kwargs: Any) -> None:
-        """Initialize defaults with optional overrides."""
+    def __init__(self) -> None:
+        """Initialize the defaults."""
         self.web = WebDefaults()
         self.user = UserDefaults()
         self.ssh = SSHDefaults()
         self.database = DatabaseDefaults()
         self.api = APIDefaults()
         self.file = FileDefaults()
-
-        # Apply any provided overrides using dot notation
-        for key, value in kwargs.items():
-            if "." in key:
-                category, attr = key.split(".", 1)
-                if hasattr(self, category):
-                    category_obj = getattr(self, category)
-                    if hasattr(category_obj, attr):
-                        setattr(category_obj, attr, value)
 
 
 @dataclass
@@ -145,27 +135,10 @@ class KeywordPatterns:
     )
 
 
-@dataclass
-class LibraryMapping:
-    """Mapping of library names to their common aliases."""
-
-    library_aliases: dict[str, list[str]] = field(
-        default_factory=lambda: {
-            "selenium": ["SeleniumLibrary", "selenium", "Selenium"],
-            "ssh": ["SSHLibrary", "ssh", "SSH"],
-            "requests": ["RequestsLibrary", "requests", "Requests"],
-            "database": ["DatabaseLibrary", "database", "Database"],
-            "builtin": ["BuiltIn", "builtin", "Built-in"],
-            "os": ["OperatingSystem", "os", "OS"],
-        }
-    )
-
-
 # Global configuration instances
 TEST_DATA_DEFAULTS = DataDefaults()
 PROGRESS_CONFIG = ProgressReportingConfig()
 KEYWORD_PATTERNS = KeywordPatterns()
-LIBRARY_MAPPING = LibraryMapping()
 
 
 def get_default_value(category: str, key: str, default_value: str = "") -> str:
@@ -204,42 +177,6 @@ def get_default_value(category: str, key: str, default_value: str = "") -> str:
     }
 
     return defaults_map.get(category, {}).get(key, default_value)
-
-
-def configure_defaults(**kwargs: Any) -> None:
-    """Configure default values at runtime using dot notation."""
-    test_defaults = TEST_DATA_DEFAULTS
-    progress_config = PROGRESS_CONFIG
-    keyword_patterns = KEYWORD_PATTERNS
-
-    for key, value in kwargs.items():
-        # Handle nested defaults with dot notation (web.url, user.username, etc.)
-        if "." in key:
-            category, attr = key.split(".", 1)
-            if hasattr(test_defaults, category):
-                category_obj = getattr(test_defaults, category)
-                if hasattr(category_obj, attr):
-                    setattr(category_obj, attr, value)
-        # Check top-level DataDefaults attributes
-        elif hasattr(test_defaults, key):
-            setattr(test_defaults, key, value)
-        # Check progress config
-        elif hasattr(progress_config, key):
-            setattr(progress_config, key, value)
-        # Check keyword patterns
-        elif hasattr(keyword_patterns, key):
-            setattr(keyword_patterns, key, value)
-
-
-def get_library_canonical_name(library_name: str) -> str:
-    """Get the canonical name for a library from its alias."""
-    library_lower = library_name.lower()
-
-    for canonical, aliases in LIBRARY_MAPPING.library_aliases.items():
-        if library_lower in [alias.lower() for alias in aliases]:
-            return canonical
-
-    return library_name.lower()
 
 
 # Internal utility - not part of public API

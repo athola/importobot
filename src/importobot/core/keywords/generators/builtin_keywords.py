@@ -227,20 +227,6 @@ class AssertionKeywordsMixin:
             item = expected
         return generate(test_data, item).replace("Should ", "Should Not ", 1)
 
-    def generate_verification_keyword(
-        self, description: str, test_data: str, expected: str
-    ) -> str:
-        """Generate verification keyword based on description."""
-        if "equal" in description.lower():
-            return f"Should Be Equal    {test_data}    {expected}"
-        if "contain" in description.lower():
-            return f"Should Contain    {test_data}    {expected}"
-        return f"Should Be Equal    {test_data}    {expected}"
-
-    def generate_verify_keyword(self, expected: str) -> str:
-        """Generate verification keyword."""
-        return f"Should Be True    {expected}"
-
 
 class ControlFlowKeywordsMixin:
     """Mixin for control flow keywords."""
@@ -367,14 +353,6 @@ class DataStructureKeywordsMixin:
                 for item in _split_items(pairs)
             ]
         return "    ".join(["Create Dictionary", *map(_as_argument, items)])
-
-    def generate_comparison_keyword(self, description: str, test_data: str) -> str:
-        """Generate comparison keyword based on description."""
-        if "greater" in description.lower():
-            return f"Should Be True    {test_data}"
-        if "less" in description.lower():
-            return f"Should Be True    {test_data}"
-        return f"Should Be Equal    {test_data}    ${{EXPECTED}}"
 
 
 class BuiltInKeywordGenerator(
@@ -566,85 +544,6 @@ class BuiltInKeywordGenerator(
             "Please provide proper parameters."
         )
 
-    def generate_verification_keyword(
-        self, description: str, test_data: str, expected: str
-    ) -> str:
-        """Generate verification keyword based on description."""
-        desc_lower = description.lower()
-        test_data_lower = test_data.lower()
-        combined = f"{desc_lower} {test_data_lower}"
-
-        # Try element verification first
-        element_result = self._try_element_verification(test_data_lower, test_data)
-        if element_result:
-            return element_result
-
-        # Try web page verification
-        web_result = self._try_web_page_verification(combined, test_data, expected)
-        if web_result:
-            return web_result
-
-        # Try specific verification patterns
-        pattern_result = self._try_pattern_verification(desc_lower, test_data, expected)
-        if pattern_result:
-            return pattern_result
-
-        # Default web verification
-        return self.generate_verify_keyword(expected or test_data)
-
-    def _try_element_verification(
-        self, test_data_lower: str, test_data: str
-    ) -> str | None:
-        """Try to generate element verification keyword."""
-        if "element" not in test_data_lower:
-            return None
-
-        # Try element= format
-        element_match = re.search(r"element=([^,]+)", test_data_lower)
-        text_match = re.search(r"text=([^,]+)", test_data)  # Use original case for text
-        if element_match and text_match:
-            return (
-                f"Element Should Contain    {element_match.group(1)}    "
-                f"{text_match.group(1)}"
-            )
-
-        # Try element: format
-        element_match = re.search(r"element:\s*([^,]+)", test_data_lower)
-        expected_match = re.search(
-            r"expected:\s*(.+)", test_data
-        )  # Use original case for expected text
-        if element_match and expected_match:
-            return (
-                f"Element Should Contain    {element_match.group(1)}    "
-                f"{expected_match.group(1)}"
-            )
-
-        return None
-
-    def _try_web_page_verification(
-        self, combined: str, test_data: str, expected: str
-    ) -> str | None:
-        """Try to generate web page verification keyword."""
-        web_terms = ["page", "message", "display", "welcome", "verify:", "check:"]
-
-        if not any(web_term in combined for web_term in web_terms):
-            return None
-
-        # Extract message text from test_data
-        if ":" in test_data:
-            message_part = test_data.split(":", 1)[1].strip()
-            if message_part:
-                return self._generate_library_aware_page_verification(message_part)
-
-        # Fall back to expected result
-        if expected and any(
-            web_term in expected.lower()
-            for web_term in ["message", "text", "display", "show", "welcome", "success"]
-        ):
-            return self._generate_library_aware_page_verification(expected)
-
-        return None
-
     def _generate_library_aware_page_verification(
         self, content: str, full_test_context: str = ""
     ) -> str:
@@ -670,60 +569,3 @@ class BuiltInKeywordGenerator(
         else:
             # Default to SeleniumLibrary for backward compatibility
             return f"SeleniumLibrary.Page Should Contain    {content}"
-
-    def _try_pattern_verification(
-        self, desc_lower: str, test_data: str, expected: str
-    ) -> str | None:
-        """Try to generate pattern-based verification keyword."""
-        pattern_methods = {
-            "contains": self.generate_assert_contains_keyword,
-            "length": self.generate_length_should_be_keyword,
-            "start": self.generate_should_start_with_keyword,
-            "end": self.generate_should_end_with_keyword,
-            "match": self.generate_should_match_keyword,
-        }
-
-        for pattern, method in pattern_methods.items():
-            if pattern in desc_lower:
-                return method(test_data, expected)
-
-        return None
-
-    def generate_verify_keyword(self, expected: str) -> str:
-        """Generate context-aware verification keyword."""
-        if not expected:
-            return self._generate_library_aware_page_verification("Expected content")
-
-        # For web-related content (message, text, page content), use SeleniumLibrary
-        web_indicators = [
-            "message",
-            "text",
-            "page",
-            "display",
-            "show",
-            "appear",
-            "welcome",
-            "error",
-            "success",
-            "confirm",
-        ]
-        expected_lower = expected.lower()
-
-        if any(indicator in expected_lower for indicator in web_indicators):
-            # Extract the actual message text to verify
-            message_text = expected.strip()
-            # Remove common prefixes that aren't part of the actual text
-            message_text = re.sub(
-                r"^(.*?(?:message|text|content|page)\s*"
-                r"(?:displayed?|shown?|appears?)?[\s:]*)",
-                "",
-                message_text,
-                flags=re.IGNORECASE,
-            ).strip()
-
-            if message_text:
-                return self._generate_library_aware_page_verification(message_text)
-            return self._generate_library_aware_page_verification(expected)
-
-        # For non-web content, use generic assertion
-        return f"Should Be Equal    ${{actual}}    {expected}"

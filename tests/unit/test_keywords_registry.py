@@ -81,56 +81,6 @@ class TestRobotFrameworkKeywordRegistry:
         assert intent_mapping.get("web_open") == ("SeleniumLibrary", "Open Browser")
         assert intent_mapping.get("ssh_connect") == ("SSHLibrary", "Open Connection")
 
-    def test_get_keyword_info_existing_keyword(self) -> None:
-        """Test get_keyword_info for existing keyword."""
-        info = RobotFrameworkKeywordRegistry.get_keyword_info("builtin", "Log")
-
-        assert isinstance(info, dict)
-        assert "args" in info
-        assert "description" in info
-        assert info["args"] == ["message", "level=INFO"]
-
-    def test_get_keyword_info_nonexistent_keyword(self) -> None:
-        """Test get_keyword_info for nonexistent keyword."""
-        info = RobotFrameworkKeywordRegistry.get_keyword_info("builtin", "Nonexistent")
-
-        assert info == {}
-
-    def test_get_keyword_info_nonexistent_library(self) -> None:
-        """Test get_keyword_info for nonexistent library."""
-        info = RobotFrameworkKeywordRegistry.get_keyword_info("NonexistentLib", "Log")
-
-        assert info == {}
-
-    def test_get_required_libraries_with_builtin(self) -> None:
-        """Test get_required_libraries filters out builtin."""
-        keywords = [
-            {"library": "builtin", "keyword": "Log"},
-            {"library": "SeleniumLibrary", "keyword": "Open Browser"},
-            {"library": "builtin", "keyword": "Sleep"},
-            {"library": "SSHLibrary", "keyword": "Execute Command"},
-        ]
-
-        libraries = RobotFrameworkKeywordRegistry.get_required_libraries(keywords)
-
-        assert "SeleniumLibrary" in libraries
-        assert "SSHLibrary" in libraries
-        assert "builtin" not in libraries
-
-    def test_get_required_libraries_empty_list(self) -> None:
-        """Test get_required_libraries with empty list."""
-        libraries = RobotFrameworkKeywordRegistry.get_required_libraries([])
-
-        assert not libraries
-
-    def test_get_required_libraries_no_library_field(self) -> None:
-        """Test get_required_libraries with missing library field."""
-        keywords = [{"keyword": "Log"}, {"keyword": "Open Browser"}]
-
-        libraries = RobotFrameworkKeywordRegistry.get_required_libraries(keywords)
-
-        assert not libraries
-
     def test_get_intent_keyword_existing_intent(self) -> None:
         """Test get_intent_keyword for existing intent."""
         library, keyword = RobotFrameworkKeywordRegistry.get_intent_keyword(
@@ -149,58 +99,19 @@ class TestRobotFrameworkKeywordRegistry:
         assert library == "builtin"
         assert keyword == "No Operation"
 
-    def test_validate_registry_integrity(self) -> None:
-        """Test registry validation finds no integrity issues."""
-        errors = RobotFrameworkKeywordRegistry.validate_registry_integrity()
-
-        # Debug prints removed for cleaner test output
-
-        assert isinstance(errors, list)
-        # There should be no validation errors in the registry
-        assert len(errors) == 0, f"Registry validation failed with errors: {errors}"
-
-    def test_get_registry_metrics(self) -> None:
-        """Test registry metrics functionality."""
-        metrics = RobotFrameworkKeywordRegistry.get_registry_metrics()
-
-        assert isinstance(metrics, dict)
-        assert "total_libraries" in metrics
-        assert "total_keywords" in metrics
-        assert "total_intents" in metrics
-        assert "keywords_by_library" in metrics
-        assert "intents_by_library" in metrics
-        assert "security_warnings_count" in metrics
-        assert "coverage_ratio" in metrics
-
-        # Verify reasonable values
-        assert metrics["total_libraries"] > 0
-        assert metrics["total_keywords"] > 0
-        assert metrics["total_intents"] > 0
-        assert 0 <= metrics["coverage_ratio"] <= 1
-
-        # Verify builtin library is included
-        assert "builtin" in metrics["keywords_by_library"]
-        assert "builtin" in metrics["intents_by_library"]
-
-    def test_ssh_keywords_completeness(self) -> None:
-        """Test that all SSH intent mappings reference valid keywords."""
-        ssh_intents = {
+    def test_intents_reference_known_keywords(self) -> None:
+        """Every intent maps to a keyword the registry describes."""
+        registry = RobotFrameworkKeywordRegistry
+        unknown = {
             intent: (library, keyword)
             for intent, (
                 library,
                 keyword,
-            ) in RobotFrameworkKeywordRegistry.INTENT_TO_LIBRARY_KEYWORDS.items()
-            if library == "SSHLibrary"
+            ) in registry.INTENT_TO_LIBRARY_KEYWORDS.items()
+            if keyword not in registry.KEYWORD_LIBRARIES.get(library, {})
         }
 
-        ssh_keywords = RobotFrameworkKeywordRegistry.KEYWORD_LIBRARIES.get(
-            "SSHLibrary", {}
-        )
-
-        for intent, (_library, keyword) in ssh_intents.items():
-            assert keyword in ssh_keywords, (
-                f"SSH intent '{intent}' references unknown keyword '{keyword}'"
-            )
+        assert unknown == {}
 
     def test_ssh_keywords_match_installed_library(self) -> None:
         """Registry SSH keywords and arguments must exist in SSHLibrary."""
@@ -233,7 +144,7 @@ class TestRobotFrameworkKeywordRegistry:
     )
     def test_registry_covers_ssh_keyword(self, keyword: str) -> None:
         """Common SSHLibrary keywords are described in the registry."""
-        info = RobotFrameworkKeywordRegistry.get_keyword_info("SSHLibrary", keyword)
+        info = RobotFrameworkKeywordRegistry.KEYWORD_LIBRARIES["SSHLibrary"][keyword]
 
         assert info["description"]
 
@@ -411,20 +322,6 @@ class TestIntentRecognitionEngine:
 
         assert result == IntentType.COMMAND_EXECUTION
 
-    def test_detect_all_intents_functionality(self) -> None:
-        """Test detect_all_intents functionality."""
-        # Test that multiple intents can be detected from complex text
-        text = "connect to ssh server and upload file then verify content"
-        intents = IntentRecognitionEngine.detect_all_intents(text)
-
-        # Should detect multiple intents from the text
-        assert len(intents) > 0
-        assert isinstance(intents, list)
-
-        # Test empty text
-        empty_intents = IntentRecognitionEngine.detect_all_intents("")
-        assert not empty_intents
-
     def test_intent_recognition_uses_pattern_matcher_integration(self) -> None:
         """Test that IntentRecognitionEngine properly integrates with PatternMatcher."""
         # Import PatternMatcher to compare behavior
@@ -453,36 +350,3 @@ class TestIntentRecognitionEngine:
                 f"IntentRecognitionEngine='{intent_engine_result}' vs "
                 f"PatternMatcher='{pattern_matcher_result}'"
             )
-
-    def test_get_security_warnings_for_keyword_with_warning(self) -> None:
-        """Test getting security warnings for keyword with warnings."""
-        warnings = IntentRecognitionEngine.get_security_warnings_for_keyword(
-            "SSHLibrary", "Open Connection"
-        )
-
-        assert len(warnings) > 0
-        assert any("password" in w.lower() for w in warnings)
-
-    def test_get_security_warnings_for_keyword_no_warning(self) -> None:
-        """Test getting security warnings for keyword without warnings."""
-        warnings = IntentRecognitionEngine.get_security_warnings_for_keyword(
-            "builtin", "Log"
-        )
-
-        assert not warnings
-
-    def test_get_security_warnings_for_nonexistent_keyword(self) -> None:
-        """Test getting security warnings for nonexistent keyword."""
-        warnings = IntentRecognitionEngine.get_security_warnings_for_keyword(
-            "NonexistentLib", "NonexistentKeyword"
-        )
-
-        assert not warnings
-
-    def test_get_ssh_security_guidelines(self) -> None:
-        """Test getting SSH security guidelines."""
-        guidelines = IntentRecognitionEngine.get_ssh_security_guidelines()
-
-        assert isinstance(guidelines, list)
-        assert len(guidelines) > 0
-        assert any("SSH Security Guidelines" in g for g in guidelines)

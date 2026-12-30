@@ -4,8 +4,7 @@ from typing import Any
 
 import pytest
 
-from importobot.core.keywords_registry import IntentRecognitionEngine
-from importobot.utils.security import SecurityValidator
+from importobot.utils.security import SecurityValidator, get_ssh_security_guidelines
 
 
 class TestSSHSecurityValidation:
@@ -15,11 +14,6 @@ class TestSSHSecurityValidation:
     def security_validator(self) -> SecurityValidator:
         """Return a SecurityValidator instance."""
         return SecurityValidator()
-
-    @pytest.fixture
-    def intent_engine(self) -> IntentRecognitionEngine:
-        """Return an IntentRecognitionEngine instance."""
-        return IntentRecognitionEngine()
 
     def test_ssh_password_security_warning(
         self, security_validator: SecurityValidator
@@ -256,11 +250,9 @@ class TestSSHSecurityValidation:
             "Should warn about sensitive file access"
         )
 
-    def test_ssh_security_recommendations_generation(
-        self, intent_engine: IntentRecognitionEngine
-    ) -> None:
+    def test_ssh_security_recommendations_generation(self) -> None:
         """Test generation of SSH security recommendations."""
-        ssh_guidelines = intent_engine.get_ssh_security_guidelines()
+        ssh_guidelines = get_ssh_security_guidelines()
 
         assert ssh_guidelines is not None
         assert len(ssh_guidelines) > 0
@@ -453,11 +445,9 @@ class TestSSHSecurityValidation:
                     f"Should not have critical warnings for: {test_case['name']}"
                 )
 
-    def test_ssh_security_guidelines_comprehensive(
-        self, intent_engine: IntentRecognitionEngine
-    ) -> None:
+    def test_ssh_security_guidelines_comprehensive(self) -> None:
         """Test comprehensive SSH security guidelines."""
-        guidelines = intent_engine.get_ssh_security_guidelines()
+        guidelines = get_ssh_security_guidelines()
 
         # Verify comprehensive coverage
         essential_topics = [

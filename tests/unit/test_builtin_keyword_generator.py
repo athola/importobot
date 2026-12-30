@@ -149,33 +149,6 @@ class TestControlFlowKeywords:
         assert result == "Fail    Test failed"
 
 
-class TestVerificationKeywords:
-    """Test coverage for verification and comparison keywords."""
-
-    def test_verification_keyword(self, generator: BuiltInKeywordGenerator) -> None:
-        """Test verification keyword generation."""
-        description = "verify values are equal"
-        test_data = "actual: 5 expected: 5"
-        expected = "5"
-        result = generator.generate_verification_keyword(
-            description, test_data, expected
-        )
-        assert "Should Be Equal" in result
-
-    def test_verify_keyword(self, generator: BuiltInKeywordGenerator) -> None:
-        """Test verify keyword generation."""
-        expected = "test_value"
-        result = generator.generate_verify_keyword(expected)
-        assert result == "Should Be Equal    ${actual}    test_value"
-
-    def test_comparison_keyword(self, generator: BuiltInKeywordGenerator) -> None:
-        """Test comparison keyword generation."""
-        description = "check if values are equal"
-        test_data = "actual: 5 expected: 5"
-        result = generator.generate_comparison_keyword(description, test_data)
-        assert "Should Be Equal" in result
-
-
 class TestIntegrationAndEdgeCases:
     """Test coverage for integration scenarios and edge cases."""
 

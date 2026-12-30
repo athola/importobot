@@ -4,13 +4,9 @@ This module centralizes keyword definitions, library patterns, and intent recogn
 for Robot Framework conversion operations.
 """
 
-from typing import Any, ClassVar, cast
+from typing import Any, ClassVar
 
 from importobot.core.pattern_matcher import IntentType, PatternMatcher
-from importobot.security.recommendations import (
-    SSH_SECURITY_GUIDELINES,
-    extract_security_warnings,
-)
 
 
 class RobotFrameworkKeywordRegistry:
@@ -833,94 +829,9 @@ class RobotFrameworkKeywordRegistry:
     }
 
     @classmethod
-    def get_keyword_info(cls, library: str, keyword: str) -> dict[str, Any]:
-        """Retrieve information about a specific keyword."""
-        if library in cls.KEYWORD_LIBRARIES:
-            return cast(dict[str, Any], cls.KEYWORD_LIBRARIES[library].get(keyword, {}))
-        return {}
-
-    @classmethod
-    def get_required_libraries(cls, keywords: list[dict[str, Any]]) -> list[str]:
-        """Retrieve the required libraries for a given set of keywords."""
-        libraries = set()
-        for kw in keywords:
-            if kw.get("library") and kw["library"] != "builtin":
-                libraries.add(kw["library"])
-        return sorted(libraries)
-
-    @classmethod
     def get_intent_keyword(cls, intent: str) -> tuple[str, str]:
         """Retrieve the library and keyword associated with a specific intent."""
         return cls.INTENT_TO_LIBRARY_KEYWORDS.get(intent, ("builtin", "No Operation"))
-
-    @classmethod
-    def validate_registry_integrity(cls) -> list[str]:
-        """Validate that all intent mappings reference valid keywords.
-
-        Returns:
-            A list of validation errors found in the registry.
-        """
-        errors = []
-
-        # Validate intent mappings reference valid libraries and keywords
-        for intent, (library, keyword) in cls.INTENT_TO_LIBRARY_KEYWORDS.items():
-            if library not in cls.KEYWORD_LIBRARIES:
-                errors.append(
-                    f"Intent '{intent}' references unknown library '{library}'"
-                )
-            elif keyword not in cls.KEYWORD_LIBRARIES[library]:
-                errors.append(
-                    f"Intent '{intent}' references unknown keyword "
-                    f"'{keyword}' in library '{library}'"
-                )
-
-        # Note: LibraryDetector validation moved to avoid circular import
-        # This can be validated separately or with a registry initialization check
-
-        return errors
-
-    @classmethod
-    def get_registry_metrics(cls) -> dict[str, Any]:
-        """Retrieve metrics regarding registry usage and coverage.
-
-        Returns:
-            A dictionary containing registry metrics.
-        """
-        total_libraries = len(cls.KEYWORD_LIBRARIES)
-        total_keywords = sum(
-            len(keywords) for keywords in cls.KEYWORD_LIBRARIES.values()
-        )
-        total_intents = len(cls.INTENT_TO_LIBRARY_KEYWORDS)
-
-        # Count keywords by library
-        keywords_by_library = {
-            library: len(keywords)
-            for library, keywords in cls.KEYWORD_LIBRARIES.items()
-        }
-
-        # Count intents by library
-        intents_by_library: dict[str, int] = {}
-        for library, _ in cls.INTENT_TO_LIBRARY_KEYWORDS.values():
-            intents_by_library[library] = intents_by_library.get(library, 0) + 1
-
-        # Count security warnings
-        security_warnings_count = 0
-        for library_keywords in cls.KEYWORD_LIBRARIES.values():
-            for keyword_info in library_keywords.values():
-                if "security_warning" in keyword_info:
-                    security_warnings_count += 1
-
-        return {
-            "total_libraries": total_libraries,
-            "total_keywords": total_keywords,
-            "total_intents": total_intents,
-            "keywords_by_library": keywords_by_library,
-            "intents_by_library": intents_by_library,
-            "security_warnings_count": security_warnings_count,
-            "coverage_ratio": (
-                total_intents / total_keywords if total_keywords > 0 else 0
-            ),
-        }
 
 
 class IntentRecognitionEngine:
@@ -940,29 +851,3 @@ class IntentRecognitionEngine:
 
         detected_intent = cls._pattern_matcher.detect_intent(text)
         return detected_intent  # Return enum directly, not .value
-
-    @classmethod
-    def detect_all_intents(cls, text: str) -> list[IntentType]:
-        """Detect all matching intents from a text description using `PatternMatcher`.
-
-        Returns:
-            A list of `IntentType` enums for all detected intents.
-        """
-        detected_intents = cls._pattern_matcher.detect_all_intents(text)
-        return detected_intents  # Return enums directly, not .value
-
-    @classmethod
-    def get_security_warnings_for_keyword(cls, library: str, keyword: str) -> list[str]:
-        """Retrieve security warnings for a specific keyword."""
-        warnings = []
-        if library in RobotFrameworkKeywordRegistry.KEYWORD_LIBRARIES:
-            keyword_info = RobotFrameworkKeywordRegistry.KEYWORD_LIBRARIES[library].get(
-                keyword, {}
-            )
-            warnings.extend(extract_security_warnings(keyword_info))
-        return warnings
-
-    @classmethod
-    def get_ssh_security_guidelines(cls) -> list[str]:
-        """Retrieve comprehensive SSH security guidelines."""
-        return SSH_SECURITY_GUIDELINES

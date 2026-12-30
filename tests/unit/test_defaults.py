@@ -4,16 +4,12 @@ import os
 
 from importobot.utils.defaults import (
     KEYWORD_PATTERNS,
-    LIBRARY_MAPPING,
     PROGRESS_CONFIG,
     TEST_DATA_DEFAULTS,
     DataDefaults,
     KeywordPatterns,
-    LibraryMapping,
     ProgressReportingConfig,
-    configure_defaults,
     get_default_value,
-    get_library_canonical_name,
 )
 
 
@@ -57,26 +53,6 @@ class TestDataDefaults:
         )
         assert defaults.file.path == expected_path
         assert defaults.file.content == "test content"
-
-    def test_custom_values_with_dot_notation(self) -> None:
-        """Test that DataDefaults can be customized using dot notation."""
-        custom_defaults = DataDefaults(
-            **{
-                "web.url": "https://custom.com",
-                "web.browser": "firefox",
-                "user.username": "customuser",
-                "database.port": 3306,
-            }
-        )
-
-        assert custom_defaults.web.url == "https://custom.com"
-        assert custom_defaults.web.browser == "firefox"
-        assert custom_defaults.user.username == "customuser"
-        assert custom_defaults.database.port == 3306
-
-        # Other values should remain default
-        assert custom_defaults.user.password == "testpass"
-        assert custom_defaults.database.host == "localhost"
 
 
 class TestProgressReportingConfig:
@@ -127,21 +103,6 @@ class TestKeywordPatterns:
         assert "API" in patterns.api_patterns
 
 
-class TestLibraryMapping:
-    """Test LibraryMapping dataclass."""
-
-    def test_default_values(self) -> None:
-        """Test that LibraryMapping has expected default values."""
-        mapping = LibraryMapping()
-
-        assert "SeleniumLibrary" in mapping.library_aliases["selenium"]
-        assert "SSHLibrary" in mapping.library_aliases["ssh"]
-        assert "RequestsLibrary" in mapping.library_aliases["requests"]
-        assert "DatabaseLibrary" in mapping.library_aliases["database"]
-        assert "BuiltIn" in mapping.library_aliases["builtin"]
-        assert "OperatingSystem" in mapping.library_aliases["os"]
-
-
 class TestGetDefaultValue:
     """Test get_default_value function."""
 
@@ -164,67 +125,6 @@ class TestGetDefaultValue:
         assert get_default_value("nonexistent", "url") == ""
 
 
-class TestGetLibraryCanonicalName:
-    """Test get_library_canonical_name function."""
-
-    def test_get_canonical_names(self) -> None:
-        """Test getting canonical library names."""
-        assert get_library_canonical_name("SeleniumLibrary") == "selenium"
-        assert get_library_canonical_name("selenium") == "selenium"
-        assert get_library_canonical_name("Selenium") == "selenium"
-        assert get_library_canonical_name("SELENIUM") == "selenium"
-
-        assert get_library_canonical_name("SSHLibrary") == "ssh"
-        assert get_library_canonical_name("ssh") == "ssh"
-
-        assert get_library_canonical_name("BuiltIn") == "builtin"
-        assert get_library_canonical_name("Built-in") == "builtin"
-
-    def test_get_unknown_library(self) -> None:
-        """Test getting canonical name for unknown library."""
-        assert get_library_canonical_name("UnknownLibrary") == "unknownlibrary"
-        assert get_library_canonical_name("Custom") == "custom"
-
-
-class TestConfigureDefaults:
-    """Test configure_defaults function."""
-
-    def test_configure_with_dot_notation(self) -> None:
-        """Test configuring defaults with dot notation."""
-        # Store original values
-        original_url = TEST_DATA_DEFAULTS.web.url
-        original_username = TEST_DATA_DEFAULTS.user.username
-
-        try:
-            configure_defaults(
-                **{
-                    "web.url": "https://configured.com",
-                    "user.username": "configureduser",
-                }
-            )
-
-            assert TEST_DATA_DEFAULTS.web.url == "https://configured.com"
-            assert TEST_DATA_DEFAULTS.user.username == "configureduser"
-
-        finally:
-            # Restore original values
-            configure_defaults(
-                **{"web.url": original_url, "user.username": original_username}
-            )
-
-    def test_configure_progress_config(self) -> None:
-        """Test configuring progress configuration."""
-        original_percentage = PROGRESS_CONFIG.progress_report_percentage
-
-        try:
-            configure_defaults(progress_report_percentage=25)
-            assert PROGRESS_CONFIG.progress_report_percentage == 25
-
-        finally:
-            # Restore original value
-            configure_defaults(progress_report_percentage=original_percentage)
-
-
 class TestGlobalInstances:
     """Test global configuration instances."""
 
@@ -233,7 +133,6 @@ class TestGlobalInstances:
         assert isinstance(TEST_DATA_DEFAULTS, DataDefaults)
         assert isinstance(PROGRESS_CONFIG, ProgressReportingConfig)
         assert isinstance(KEYWORD_PATTERNS, KeywordPatterns)
-        assert isinstance(LIBRARY_MAPPING, LibraryMapping)
 
     def test_global_instances_have_default_values(self) -> None:
         """Test that global instances have expected default values."""
