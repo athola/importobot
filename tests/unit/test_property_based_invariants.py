@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
+from robot.utils import unescape  # type: ignore[import-untyped]
 
 from importobot import JsonToRobotConverter
 
@@ -116,9 +117,11 @@ class TestConversionDataCompletenessInvariants:
         try:
             test_json = json.dumps(test_case)
             result = converter.convert_json_string(test_json)
+            # Names and documentation as Robot Framework reads them
+            resolved = unescape(result)
 
             # Property 1: Test name always preserved
-            assert test_case["name"] in result, (
+            assert test_case["name"] in resolved, (
                 f"Test name '{test_case['name']}' not preserved in output"
             )
 
@@ -131,8 +134,7 @@ class TestConversionDataCompletenessInvariants:
                     # At least the first word should be in the output
                     first_word = desc_words[0].strip()
                     if len(first_word) > 2:
-                        # "@{" is written as "@\x7b", so that it stays text
-                        assert first_word in result.replace(r"\x7b", "{"), (
+                        assert first_word in resolved, (
                             f"Description content '{first_word}' not preserved"
                         )
 
