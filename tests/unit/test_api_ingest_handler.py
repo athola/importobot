@@ -57,7 +57,7 @@ def test_handle_api_ingest_writes_payload(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """Handler should stream payloads to a single JSON file."""
-    payloads = [
+    payloads: list[dict[str, object]] = [
         {"items": [{"id": 1}], "page": 1, "total": 2},
         {"items": [{"id": 2}], "page": 2, "total": 2},
     ]
@@ -98,7 +98,7 @@ def test_handler_provides_progress_feedback(
                 calls.append(payload)
                 yield payload
 
-    payloads = [
+    payloads: list[dict[str, object]] = [
         {"items": [{"id": "A"}], "page": 1, "total": 3},
         {"items": [{"id": "B"}], "page": 2, "total": 3},
         {"items": [{"id": "C"}], "page": 3, "total": 3},

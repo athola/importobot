@@ -6,7 +6,7 @@ import json
 import os
 import shutil
 import uuid
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import AbstractContextManager, contextmanager, suppress
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -64,7 +64,7 @@ def _is_current_file(lock_file: IO[str], lock_path: Path) -> bool:
 
 
 @contextmanager
-def _exclusive_file_lock(lock_path: Path) -> Iterator[None]:
+def _exclusive_file_lock(lock_path: Path) -> Generator[None, None, None]:
     """Cross-platform exclusive file lock using advisory locking primitives.
 
     The lock file is removed while the lock is still held. A process that was

@@ -5,7 +5,7 @@ Following TDD principles with interface contract validation.
 """
 
 from abc import ABC
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -27,8 +27,7 @@ class TestTestFileParserInterface:
     def test_test_file_parser_cannot_be_instantiated(self) -> None:
         """Test that TestFileParser cannot be instantiated directly."""
         with pytest.raises(TypeError, match="Can't instantiate abstract class"):
-            # pylint: disable=abstract-class-instantiated
-            TestFileParser()  # type: ignore[abstract]
+            cast(Any, TestFileParser)()
 
     def test_test_file_parser_has_required_abstract_methods(self) -> None:
         """Test that TestFileParser has the required abstract methods."""
@@ -55,8 +54,7 @@ class TestKeywordGeneratorInterface:
     def test_keyword_generator_cannot_be_instantiated(self) -> None:
         """Test that KeywordGenerator cannot be instantiated directly."""
         with pytest.raises(TypeError, match="Can't instantiate abstract class"):
-            # pylint: disable=abstract-class-instantiated
-            KeywordGenerator()  # type: ignore[abstract]
+            cast(Any, KeywordGenerator)()
 
     def test_keyword_generator_has_required_abstract_methods(self) -> None:
         """Test that KeywordGenerator has the required abstract methods."""
@@ -102,8 +100,7 @@ class TestSuggestionEngineInterface:
     def test_suggestion_engine_cannot_be_instantiated(self) -> None:
         """Test that SuggestionEngine cannot be instantiated directly."""
         with pytest.raises(TypeError, match="Can't instantiate abstract class"):
-            # pylint: disable=abstract-class-instantiated
-            SuggestionEngine()  # type: ignore[abstract]
+            cast(Any, SuggestionEngine)()
 
     def test_suggestion_engine_has_required_abstract_methods(self) -> None:
         """Test that SuggestionEngine has the required abstract methods."""
@@ -138,8 +135,7 @@ class TestConversionEngineInterface:
     def test_conversion_engine_cannot_be_instantiated(self) -> None:
         """Test that ConversionEngine cannot be instantiated directly."""
         with pytest.raises(TypeError, match="Can't instantiate abstract class"):
-            # pylint: disable=abstract-class-instantiated
-            ConversionEngine()  # type: ignore[abstract]
+            cast(Any, ConversionEngine)()
 
     def test_conversion_engine_has_required_abstract_methods(self) -> None:
         """Test that ConversionEngine has the required abstract methods."""

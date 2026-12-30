@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any, cast
+
 import pytest
 
 from importobot.security.secure_memory import (
@@ -276,7 +278,7 @@ class TestEnhancedSecureString:
     def test_invalid_type_validation(self) -> None:
         """Test invalid type validation."""
         with pytest.raises(SecurityError, match="SecureString requires string input"):
-            SecureString(123)  # type: ignore[arg-type]
+            SecureString(cast(Any, 123))
 
 
 class TestLanguageSpecificHelpers:
@@ -371,7 +373,7 @@ class TestSecureComparisonWithNormalization:
         with pytest.raises(
             SecurityError, match="Both arguments must be SecureString instances"
         ):
-            secure_compare_strings(str1, "regular_string")  # type: ignore[arg-type]
+            secure_compare_strings(str1, cast(Any, "regular_string"))
 
 
 class TestComplexUnicodeScenarios:

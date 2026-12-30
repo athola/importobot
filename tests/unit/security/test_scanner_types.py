@@ -8,6 +8,8 @@ cascade silently into reports.
 
 from __future__ import annotations
 
+from typing import Any, cast
+
 import pytest
 
 from importobot.security import scanner_types
@@ -21,7 +23,7 @@ class TestSecurityIssue:
     """SecurityIssue dataclass behaviour."""
 
     def _make_issue(self, **overrides: object) -> SecurityIssue:
-        defaults: dict[str, object] = {
+        defaults: dict[str, Any] = {
             "issue_type": "credential",
             "severity": "high",
             "file_path": "/tmp/example.robot",
@@ -34,7 +36,7 @@ class TestSecurityIssue:
             "context": "*** Variables ***",
         }
         defaults.update(overrides)
-        return SecurityIssue(**defaults)  # type: ignore[arg-type]
+        return SecurityIssue(**defaults)
 
     def test_construction_with_required_fields_succeeds(self) -> None:
         issue = self._make_issue()
@@ -61,7 +63,7 @@ class TestSecurityIssue:
     def test_missing_required_field_raises_type_error(self) -> None:
         with pytest.raises(TypeError):
             # Omit file_path on purpose to verify it is required.
-            SecurityIssue(  # type: ignore[call-arg]
+            cast(Any, SecurityIssue)(
                 issue_type="credential",
                 severity="low",
                 line_number=1,
@@ -78,7 +80,7 @@ class TestTemplateSecurityReport:
     """TemplateSecurityReport dataclass behaviour."""
 
     def _make_report(self, **overrides: object) -> TemplateSecurityReport:
-        defaults: dict[str, object] = {
+        defaults: dict[str, Any] = {
             "file_path": "/tmp/example.robot",
             "scan_timestamp": 1_700_000_000.0,
             "scan_duration": 0.42,
@@ -91,7 +93,7 @@ class TestTemplateSecurityReport:
             "statistics": {},
         }
         defaults.update(overrides)
-        return TemplateSecurityReport(**defaults)  # type: ignore[arg-type]
+        return TemplateSecurityReport(**defaults)
 
     def test_empty_report_is_safe_with_zero_issues(self) -> None:
         report = self._make_report()

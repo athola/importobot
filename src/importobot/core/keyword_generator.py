@@ -482,8 +482,8 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
             IntentType.SSH_SWITCH_CONNECTION: lambda: (
                 "Switch Connection    ${connection_alias}"
             ),
-            IntentType.SSH_ENABLE_LOGGING: lambda: (
-                self._handle_ssh_enable_logging(test_data)
+            IntentType.SSH_ENABLE_LOGGING: lambda: self._handle_ssh_enable_logging(
+                test_data
             ),
             # Command execution
             IntentType.COMMAND_EXECUTION: (
@@ -516,8 +516,8 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
             IntentType.CONVERT_TO_NUMBER: lambda: (
                 self.builtin_generator.generate_convert_to_number_keyword(test_data)
             ),
-            IntentType.LOG_MESSAGE: lambda: (
-                self.builtin_generator.generate_log_keyword(test_data)
+            IntentType.LOG_MESSAGE: lambda: self.builtin_generator.generate_log_keyword(
+                test_data
             ),
             IntentType.SET_VARIABLE: lambda: (
                 self.builtin_generator.generate_set_variable_keyword(test_data)
@@ -534,8 +534,8 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
             IntentType.GET_LENGTH: lambda: (
                 self.builtin_generator.generate_get_length_keyword(test_data)
             ),
-            IntentType.LENGTH_SHOULD_BE: lambda: (
-                self._generate_length_check(description, test_data, expected)
+            IntentType.LENGTH_SHOULD_BE: lambda: self._generate_length_check(
+                description, test_data, expected
             ),
             IntentType.SHOULD_START_WITH: lambda: (
                 self.builtin_generator.generate_should_start_with_keyword(
@@ -561,8 +561,8 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
             IntentType.REPEAT_KEYWORD: lambda: (
                 self.builtin_generator.generate_repeat_keyword_keyword(test_data)
             ),
-            IntentType.FAIL_TEST: lambda: (
-                self.builtin_generator.generate_fail_keyword(test_data)
+            IntentType.FAIL_TEST: lambda: self.builtin_generator.generate_fail_keyword(
+                test_data
             ),
             IntentType.GET_COUNT: lambda: (
                 self.builtin_generator.generate_get_count_keyword(test_data, expected)

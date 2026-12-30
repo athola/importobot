@@ -554,7 +554,7 @@ class CredentialPatternRegistry:
         Returns:
             List of dictionaries with match information
         """
-        matches = []
+        matches: list[dict[str, Any]] = []
         patterns_to_use = self.get_patterns_by_confidence(min_confidence)
 
         for pattern in patterns_to_use:
@@ -610,9 +610,7 @@ class CredentialPatternRegistry:
                 )
 
         # Sort by confidence and position
-        matches.sort(
-            key=lambda m: (-m["confidence"], m["start_pos"])  # type: ignore[operator]
-        )
+        matches.sort(key=lambda m: (-m["confidence"], m["start_pos"]))
         return matches
 
     def scan_file(

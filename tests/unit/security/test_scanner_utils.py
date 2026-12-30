@@ -8,6 +8,8 @@ directly catches regressions before they propagate into reports.
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from importobot.security import scanner_utils
@@ -26,7 +28,7 @@ from importobot.security.scanner_utils import (
 
 
 def _make_issue(**overrides: object) -> SecurityIssue:
-    defaults: dict[str, object] = {
+    defaults: dict[str, Any] = {
         "issue_type": "credential",
         "severity": "high",
         "file_path": "/tmp/x.robot",
@@ -39,7 +41,7 @@ def _make_issue(**overrides: object) -> SecurityIssue:
         "context": "...",
     }
     defaults.update(overrides)
-    return SecurityIssue(**defaults)  # type: ignore[arg-type]
+    return SecurityIssue(**defaults)
 
 
 class TestGetContext:

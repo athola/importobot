@@ -10,7 +10,7 @@ import logging
 import sys
 import time
 import traceback
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
@@ -158,7 +158,7 @@ class DemoLogger:
         self.debug(f"Business metrics: {metrics}")
 
     @contextmanager
-    def operation_timer(self, operation_name: str) -> Iterator[None]:
+    def operation_timer(self, operation_name: str) -> Generator[None, None, None]:
         """Context manager to time operations."""
         start_time = time.time()
         self.debug(f"Starting operation: {operation_name}")

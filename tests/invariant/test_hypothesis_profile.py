@@ -33,6 +33,8 @@ def test_profile_sets_the_number_of_examples(
         timeout=60,
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    ran = re.search(r"generate phase.*?(\d+) passing examples", result.stdout, re.S)
+    ran = re.search(
+        r"generate phase.*?(\d+) passing(?: examples|,)", result.stdout, re.S
+    )
     assert ran is not None, result.stdout
     assert int(ran[1]) == examples

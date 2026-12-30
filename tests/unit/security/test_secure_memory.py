@@ -6,6 +6,7 @@ import gc
 import threading
 import time
 import weakref
+from typing import Any, cast
 
 import pytest
 
@@ -39,7 +40,7 @@ class TestSecureMemory:
         with pytest.raises(
             SecurityError, match="SecureMemory requires bytes or bytearray"
         ):
-            SecureMemory("invalid_string")  # type: ignore[arg-type]
+            SecureMemory(cast(Any, "invalid_string"))
 
     def test_reveal_data(self) -> None:
         """Test revealing data from SecureMemory."""
@@ -201,7 +202,7 @@ class TestSecureString:
     def test_init_with_invalid_type(self) -> None:
         """Test SecureString initialization with invalid type."""
         with pytest.raises(SecurityError, match="SecureString requires string input"):
-            SecureString(123)  # type: ignore[arg-type]
+            SecureString(cast(Any, 123))
 
     def test_context_manager_zeroizes_string(self) -> None:
         """SecureString context manager should zeroize on exit."""
@@ -314,7 +315,7 @@ class TestSecureMemoryConvenienceFunctions:
     def test_create_secure_string_invalid_type(self) -> None:
         """Test create_secure_string with invalid type."""
         with pytest.raises(SecurityError, match="Expected string"):
-            create_secure_string(123)  # type: ignore[arg-type]
+            create_secure_string(cast(Any, 123))
 
     def test_create_secure_string_empty_string(self) -> None:
         """Test create_secure_string with empty string."""
@@ -341,7 +342,7 @@ class TestSecureMemoryConvenienceFunctions:
         str2 = "regular_string"
 
         with pytest.raises(SecurityError, match="Both arguments must be SecureString"):
-            secure_compare_strings(str1, str2)  # type: ignore[arg-type]
+            secure_compare_strings(str1, cast(Any, str2))
 
 
 class TestSecureMemoryPool:

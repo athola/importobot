@@ -20,9 +20,10 @@ NO_STEPS = [("Fail", ("No test steps found in the source",))]
 def _convert(data: Any) -> dict[str, list[tuple[str, tuple[str, ...]]]]:
     """Return the keywords of each generated test, as Robot Framework reads them."""
     text = JsonToRobotConverter().convert_json_data(data)
+    tests: list[Any] = list(TestSuite.from_string(text).tests)
     return {
         test.name: [(item.name, tuple(item.args)) for item in test.body]
-        for test in TestSuite.from_string(text).tests
+        for test in tests
     }
 
 

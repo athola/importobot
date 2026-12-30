@@ -294,11 +294,9 @@ class TestComplexStepData:
         analyzer.improve_steps(test_case, 0, changes_made)
 
         # Should handle nested structures without errors
-        step = test_case["testScript"]["steps"][0]
-        assert isinstance(step["test_data"], dict)
         # Nested structure should be preserved
-        assert "nested" in step["test_data"]
-        assert step["test_data"]["nested"]["deep"] == "value"
+        step: dict[str, Any] = test_case["testScript"]["steps"][0]
+        assert step["test_data"]["nested"] == {"deep": "value"}
         assert isinstance(changes_made, list)
 
     def test_edge_case_step_data(self, analyzer: StepAnalyzer) -> None:

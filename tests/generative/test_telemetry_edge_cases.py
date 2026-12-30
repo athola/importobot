@@ -120,7 +120,7 @@ class TestUnusualDataTypes:
         client.register_exporter(safe_exporter)
 
         # Extras with non-serializable objects
-        extras = {
+        extras: dict[str, object] = {
             "decimal": Decimal("3.14"),
             "complex": complex(1, 2),
             "set": {1, 2, 3},

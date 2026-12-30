@@ -43,7 +43,7 @@ def _safe_placeholder() -> st.SearchStrategy[str]:
     tail = st.text(alphabet=body_chars, min_size=0, max_size=5)
     return (
         st.tuples(head, tail)
-        .map(lambda parts: "".join(parts))
+        .map("".join)
         .filter(lambda name: not name.startswith("__"))
     )
 

@@ -253,7 +253,7 @@ KNOWLEDGE_BASE = KnowledgeBase()
 RESOURCE_IMPORTS: list[str] = []
 SUITE_SETTINGS_REGISTRY: list[SuiteSettings] = []
 # Stores base directory and enabled status for template system
-TEMPLATE_STATE: dict[str, Path | None | bool] = {"base_dir": None, "enabled": False}
+TEMPLATE_STATE: dict[str, Path | bool | None] = {"base_dir": None, "enabled": False}
 
 
 __all__ = [

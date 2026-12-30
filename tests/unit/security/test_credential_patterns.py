@@ -8,6 +8,7 @@ import threading
 import time
 from dataclasses import FrozenInstanceError
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 
@@ -132,7 +133,7 @@ class TestCredentialPatternRegistry:
             assert isinstance(pattern.examples, tuple)
             assert isinstance(pattern.context_keywords, tuple)
         with pytest.raises(FrozenInstanceError):
-            patterns[0].confidence = 0.0  # type: ignore[misc]
+            cast(Any, patterns[0]).confidence = 0.0
 
         registry.search_text(text)[0]["examples"].clear()
         registry.get_statistics()["patterns_by_type"].clear()

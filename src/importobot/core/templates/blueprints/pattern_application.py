@@ -28,7 +28,7 @@ def apply_pattern_generic(
     extract_assigned_variable: Callable[[str], str | None],
 ) -> list[str]:
     """Apply a learned pattern from templates."""
-    command_token = command_text.split()[0] if command_text.split() else ""
+    command_token = command_text.split(maxsplit=1)[0] if command_text.split() else ""
     lines = step_lines.copy()
 
     # Apply pattern with placeholders

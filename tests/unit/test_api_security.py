@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from argparse import Namespace
 from collections.abc import Iterator
-from typing import Any, ClassVar
+from typing import Any, ClassVar, cast
 
 import pytest
 
@@ -151,7 +151,7 @@ def test_request_rejects_http_method_injection(monkeypatch: pytest.MonkeyPatch) 
         max_concurrency=None,
         verify_ssl=True,
     )
-    client._session = _FakeSession()  # type: ignore[assignment]
+    client._session = cast(Any, _FakeSession())
 
     with pytest.raises(ValueError, match="Unsupported HTTP method"):
         client._request(
@@ -178,7 +178,7 @@ def test_rate_limiter_blocks_request_bypass(monkeypatch: pytest.MonkeyPatch) -> 
         verify_ssl=True,
     )
     fake_session = _FakeSession()
-    client._session = fake_session  # type: ignore[assignment]
+    client._session = cast(Any, fake_session)
 
     response = client._request(
         "GET", "https://api.example/resource", headers={}, params={}, json=None

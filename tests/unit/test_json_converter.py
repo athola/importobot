@@ -405,12 +405,12 @@ class TestJsonToRobotConverterPublicAPI:
         converter = JsonToRobotConverter()
 
         # Create a large test case to simulate enterprise scale
+        steps: list[dict[str, str]] = []
         large_test_data = {
             "name": "Large Scale Enterprise Test",
             "description": "Test case with many steps for enterprise automation",
-            "steps": [],
+            "steps": steps,
         }
-        steps: list[dict[str, str]] = large_test_data["steps"]  # type: ignore
 
         # Add 100 steps to simulate large test case
         for i in range(100):

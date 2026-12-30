@@ -9,6 +9,8 @@ refactor renaming the canonical module would be caught.
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from importobot.security import memory as memory_module
@@ -44,9 +46,9 @@ class TestConstructorInputValidation:
         assert mem.size() == 5
 
     @pytest.mark.parametrize("bad", ["string", 42, None, [1, 2, 3], (1, 2)])
-    def test_non_bytes_input_raises_security_error(self, bad: object) -> None:
+    def test_non_bytes_input_raises_security_error(self, bad: Any) -> None:
         with pytest.raises(SecurityError):
-            SecureMemory(bad)  # type: ignore[arg-type]
+            SecureMemory(bad)
 
 
 class TestLargeBufferChecksumPath:

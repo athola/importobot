@@ -1,6 +1,7 @@
 """Tests for public API structure and contracts."""
 
 import json
+import re
 from typing import Any
 
 import pytest
@@ -41,8 +42,7 @@ class TestMainPublicInterface:
 
     def test_version_information_available(self) -> None:
         """Version metadata is exposed as a non-empty string."""
-        assert isinstance(importobot.__version__, str)
-        assert importobot.__version__
+        assert re.fullmatch(r"\d+\.\d+\.\d+", importobot.__version__)
 
     def test_main_converter_instantiation(self) -> None:
         """Converter performs real conversion via public import."""

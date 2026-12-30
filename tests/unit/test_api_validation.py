@@ -130,12 +130,12 @@ class TestCICDIntegrationScenarios:
     def test_enterprise_scale_validation(self) -> None:
         """Test validation performance with enterprise-scale data."""
         # Create large test case to simulate enterprise workload
+        steps: list[dict[str, str]] = []
         large_test_case = {
             "name": "Enterprise Scale Test",
             "description": "Large test case for performance testing",
-            "steps": [],
+            "steps": steps,
         }
-        steps: list[dict[str, str]] = large_test_case["steps"]  # type: ignore
 
         # Add many steps to simulate real enterprise test case
         for i in range(1000):
@@ -260,12 +260,12 @@ class TestEnterpriseValidationRequirements:
     def test_memory_efficiency_with_large_datasets(self) -> None:
         """Test memory efficiency with large enterprise datasets."""
         # Create test case with large amount of test data
+        steps: list[dict[str, str]] = []
         large_enterprise_test = {
             "name": "Large Enterprise Test Suite",
             "description": "Memory efficiency test for large datasets",
-            "steps": [],
+            "steps": steps,
         }
-        steps: list[dict[str, str]] = large_enterprise_test["steps"]  # type: ignore
 
         # Add substantial test data
         for i in range(5000):

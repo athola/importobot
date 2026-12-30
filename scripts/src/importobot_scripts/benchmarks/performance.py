@@ -311,16 +311,14 @@ class ConversionPerformanceBenchmark:
 
     def generate_test_case(self, complexity: str = "medium") -> dict[str, Any]:
         """Generate test case with varying complexity levels."""
-        base_case: dict[str, Any] = {
-            "testCase": {
-                "name": "Performance Test Case",
-                "description": "Benchmark test case for performance measurement",
-                "preConditions": "System is running and accessible",
-                "postConditions": "System state is restored",
-                "priority": "Medium",
-                "labels": ["performance", "benchmark"],
-                "steps": [],
-            }
+        test_case: dict[str, Any] = {
+            "name": "Performance Test Case",
+            "description": "Benchmark test case for performance measurement",
+            "preConditions": "System is running and accessible",
+            "postConditions": "System state is restored",
+            "priority": "Medium",
+            "labels": ["performance", "benchmark"],
+            "steps": [],
         }
 
         # Convert string to enum if needed
@@ -361,11 +359,11 @@ class ConversionPerformanceBenchmark:
                 "action": "execute_operation",
                 "object": f"test_object_{i + 1}",
             }
-            base_case["testCase"]["steps"].append(step)
+            test_case["steps"].append(step)
 
         # Add some metadata for enterprise complexity
         if complexity_enum == ComplexityLevel.ENTERPRISE:
-            base_case["testCase"]["metadata"] = {
+            test_case["metadata"] = {
                 "business_domain": "enterprise",
                 "compliance_level": "high",
                 "security_classification": "confidential",
@@ -374,7 +372,7 @@ class ConversionPerformanceBenchmark:
                 "dependencies": ["service_a", "service_b", "service_c"],
             }
 
-        return base_case
+        return {"testCase": test_case}
 
     def benchmark_single_conversion(
         self,
@@ -480,10 +478,11 @@ class ConversionPerformanceBenchmark:
             else 0
         )
 
-        # Build result dictionary
+        cold_stats: dict[str, Any] = {**self._calculate_statistics(cold_times)}
+        cached_stats: dict[str, Any] = {**self._calculate_statistics(cached_times)}
         result: dict[str, Any] = {
-            "first_access_cold": self._calculate_statistics(cold_times),
-            "cached_access": self._calculate_statistics(cached_times),
+            "first_access_cold": cold_stats,
+            "cached_access": cached_stats,
             "performance_improvement_percent": improvement,
             "cache_effectiveness": (
                 "High" if improvement > 50 else "Medium" if improvement > 20 else "Low"
@@ -492,11 +491,11 @@ class ConversionPerformanceBenchmark:
 
         # Add memory statistics
         if cold_memory:
-            result["first_access_cold"]["memory_usage"] = self._calculate_statistics(
+            cold_stats["memory_usage"] = self._calculate_statistics(
                 [float(m) for m in cold_memory]
             )
         if cached_memory:
-            result["cached_access"]["memory_usage"] = self._calculate_statistics(
+            cached_stats["memory_usage"] = self._calculate_statistics(
                 [float(m) for m in cached_memory]
             )
 

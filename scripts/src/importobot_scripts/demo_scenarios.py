@@ -164,7 +164,7 @@ class ScenarioModeler:
         self, base_scenario: EnterpriseScenario, base_metrics: BusinessMetrics
     ) -> list[dict[str, Any]]:
         """Model different timeline scenarios (normal, accelerated, rush)."""
-        scenarios = []
+        scenarios: list[dict[str, Any]] = []
 
         # Normal timeline
         normal_scenario = EnterpriseScenario(
@@ -219,11 +219,11 @@ class ScenarioModeler:
 
         # Calculate metrics for each scenario
         for scenario_data in scenarios:
-            scenario: EnterpriseScenario = scenario_data["scenario"]  # type: ignore
+            scenario: EnterpriseScenario = scenario_data["scenario"]
             metrics = scenario.calculate_metrics(base_metrics)
 
             # Add timeline-specific adjustments
-            pressure = float(scenario_data["pressure_multiplier"])  # type: ignore
+            pressure = float(scenario_data["pressure_multiplier"])
             metrics["stress_factor"] = pressure
             metrics["coordination_overhead"] = (
                 float(scenario.team_size - base_scenario.team_size)

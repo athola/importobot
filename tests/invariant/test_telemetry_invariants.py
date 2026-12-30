@@ -440,7 +440,7 @@ class TestMetricConsistencyInvariants:
         client.register_exporter(lambda n, p: emitted.append((n, p)))
 
         # Try to override core fields via extras
-        extras = {
+        extras: dict[str, object] = {
             "cache_name": "malicious_override",
             "hits": 999,
             "misses": 888,

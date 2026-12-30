@@ -12,6 +12,8 @@ and the methods that the existing facade-driven tests don't exercise
 
 from __future__ import annotations
 
+from typing import Any, cast
+
 import pytest
 
 from importobot.security import secure_string as ss_mod
@@ -152,8 +154,7 @@ class TestCompareWithNormalization:
         try:
             # The contract is: if other is not a SecureString, return
             # False (not raise) — keeps the call site simple.
-            wrong_type: object = "hello"
-            result = a.compare_with_normalization(wrong_type)  # type: ignore[arg-type]
+            result = a.compare_with_normalization(cast(Any, "hello"))
             assert result is False
         finally:
             a.zeroize()
@@ -231,7 +232,7 @@ class TestSecureCompareStringsWrapper:
         a = SecureString("hello")
         try:
             with pytest.raises(SecurityError):
-                secure_compare_strings(a, "hello")  # type: ignore[arg-type]
+                secure_compare_strings(a, cast(Any, "hello"))
         finally:
             a.zeroize()
 
@@ -305,7 +306,7 @@ class TestCreateSecureStringValidationEdge:
 
     def test_non_string_input_raises(self) -> None:
         with pytest.raises(SecurityError):
-            create_secure_string(42)  # type: ignore[arg-type]
+            create_secure_string(cast(Any, 42))
 
     def test_empty_string_raises(self) -> None:
         with pytest.raises(SecurityError):

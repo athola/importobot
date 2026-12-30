@@ -2,6 +2,8 @@
 
 # pylint: disable=protected-access
 
+from typing import Any, cast
+
 import pytest
 
 from importobot.core.pattern_matcher import (
@@ -288,7 +290,7 @@ class TestConflictProneLibrariesCache:
         result = RobotFrameworkLibrary.get_conflict_prone_libraries()
 
         try:
-            result.add(RobotFrameworkLibrary.SSH_LIBRARY)  # type: ignore[attr-defined]
+            cast(Any, result).add(RobotFrameworkLibrary.SSH_LIBRARY)
             raise AssertionError("Expected AttributeError was not raised")
         except AttributeError:
             pass

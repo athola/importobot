@@ -235,7 +235,7 @@ class CommandWhitelist:
     def is_command_allowed(cls, command: str, security_level: SecurityLevel) -> bool:
         """Check if a command is in the allowed list."""
         # Extract base command (first word)
-        base_command = command.split()[0] if command.split() else ""
+        base_command = command.split(maxsplit=1)[0] if command.split() else ""
 
         # Check against allowed commands
         allowed_commands = cls.get_allowed_commands(security_level)
@@ -496,7 +496,9 @@ class CommandValidator:
         context: dict[str, Any] | None,
     ) -> tuple[CommandValidationResult, str, list[str]] | None:
         base_command = (
-            processed_command.split()[0] if processed_command.split() else "unknown"
+            processed_command.split(maxsplit=1)[0]
+            if processed_command.split()
+            else "unknown"
         )
         if (
             self.policy == SecurityPolicy.BLOCK

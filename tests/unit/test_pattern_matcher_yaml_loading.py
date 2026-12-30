@@ -27,6 +27,18 @@ YAML_FILE_PATH = (
 )
 
 
+@pytest.fixture(scope="module")
+def yaml_entries() -> list[dict[str, Any]]:
+    with open(YAML_FILE_PATH, encoding="utf-8") as f:
+        config = yaml.safe_load(f)
+    return cast(list[dict[str, Any]], config.get("patterns", []))
+
+
+@pytest.fixture(scope="module")
+def matcher() -> PatternMatcher:
+    return PatternMatcher()
+
+
 class TestYamlFileExists:
     """Verify the YAML configuration file exists and is loadable."""
 
@@ -71,12 +83,6 @@ class TestPatternCount:
 
 class TestRequiredFields:
     """Verify every pattern entry contains the required fields."""
-
-    @pytest.fixture(scope="class")
-    def yaml_entries(self) -> list[dict[str, Any]]:
-        with open(YAML_FILE_PATH, encoding="utf-8") as f:
-            config = yaml.safe_load(f)
-        return cast(list[dict[str, Any]], config.get("patterns", []))
 
     def test_every_entry_has_intent_field(
         self, yaml_entries: list[dict[str, Any]]
@@ -135,12 +141,6 @@ class TestRequiredFields:
 
 class TestPatternIntegrity:
     """Verify every pattern in the YAML compiles to a valid regex."""
-
-    @pytest.fixture(scope="class")
-    def yaml_entries(self) -> list[dict[str, Any]]:
-        with open(YAML_FILE_PATH, encoding="utf-8") as f:
-            config = yaml.safe_load(f)
-        return cast(list[dict[str, Any]], config.get("patterns", []))
 
     def test_all_patterns_compile_to_valid_regex(
         self, yaml_entries: list[dict[str, Any]]
@@ -211,10 +211,6 @@ class TestFallbackBehavior:
 
 class TestRoundTripConsistency:
     """Patterns from YAML produce expected matching behavior."""
-
-    @pytest.fixture(scope="class")
-    def matcher(self) -> PatternMatcher:
-        return PatternMatcher()
 
     # SSH intents
     @pytest.mark.parametrize(
