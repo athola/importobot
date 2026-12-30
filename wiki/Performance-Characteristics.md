@@ -27,3 +27,5 @@ CI does not enforce these. Compare `make bench` results before and after a chang
 ### JSON Cache Serialization
 
 `PerformanceCache` looks up text, numbers and `None` by type and value, so `1` and `True` have separate entries. It looks up every other object by identity, which avoids serializing the object to find it.
+
+If you change a dictionary or list after it was cached, the cache still returns the old text. Pass a new object, or call `clear_cache()` after the change. Do not rely on expiry: it is off by default, and with `IMPORTOBOT_PERFORMANCE_CACHE_TTL_SECONDS` set, every use of an entry starts its time again.

@@ -56,7 +56,12 @@ class _CacheKey:
 
 
 class PerformanceCache:
-    """Centralized caching service for expensive operations."""
+    """Centralized caching service for expensive operations.
+
+    Dictionaries, lists and other objects are looked up by identity. If you
+    change such an object after it was cached, the cache still returns the old
+    text. Pass a new object, or call ``clear_cache()`` after the change.
+    """
 
     def __init__(
         self,
