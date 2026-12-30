@@ -142,7 +142,7 @@ class GenericSuggestionEngine(SuggestionEngine):
                     return value
             for key, value in json_data.items():
                 if key.lower() in TEST_CONTAINER_FIELD_NAMES:
-                    return value
+                    return f"Invalid JSON structure: '{key}' is not a list"
                 if key.lower() in TEST_CASE_WRAPPER_FIELD_NAMES and isinstance(
                     value, dict
                 ):

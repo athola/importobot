@@ -26,8 +26,6 @@ from importobot.cli.handlers import (
     requires_output_directory,
     validate_input_and_output,
 )
-from importobot.core.converter import convert_file
-from importobot.utils.file_operations import display_suggestion_changes
 
 
 class TestInputTypeDetection:
@@ -446,6 +444,7 @@ class TestApplySuggestionsSingleFile:
         """Test applying suggestions to single file."""
         args = MagicMock()
         args.input = "input.json"
+        args.output_file = "output.robot"
         args.no_suggestions = False
 
         with (
@@ -456,12 +455,7 @@ class TestApplySuggestionsSingleFile:
         ):
             apply_suggestions_single_file(args)
 
-            mock_process.assert_called_once()
-            kwargs = mock_process.call_args.kwargs
-            assert kwargs["args"] is args
-            assert kwargs["convert_file_func"] is convert_file
-            assert kwargs["display_changes_func"] is display_suggestion_changes
-            assert kwargs["use_stem_for_basename"] is False
+            mock_process.assert_called_once_with(args)
             mock_display.assert_called_once_with("input.json", False)
 
 
@@ -611,12 +605,7 @@ class TestHandleFilesConversion:
         ):
             handle_files_conversion(args, parser)
 
-            mock_process.assert_called_once()
-            kwargs = mock_process.call_args.kwargs
-            assert kwargs["args"] is args
-            assert kwargs["convert_file_func"] is convert_file
-            assert kwargs["display_changes_func"] is display_suggestion_changes
-            assert kwargs["use_stem_for_basename"] is False
+            mock_process.assert_called_once_with(args)
             mock_display.assert_called_once_with("test.json", False)
 
     def test_handle_files_conversion_multiple_files(self, capsys: Any) -> None:

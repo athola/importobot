@@ -20,12 +20,10 @@ from importobot.core.converter import (
     convert_file,
     convert_multiple_files,
     get_conversion_suggestions,
+    output_filename,
 )
 from importobot.integrations.clients import get_api_client
-from importobot.utils.file_operations import (
-    display_suggestion_changes,
-    process_single_file_with_suggestions,
-)
+from importobot.utils.file_operations import process_single_file_with_suggestions
 from importobot.utils.json_utils import load_json_file
 from importobot.utils.logging import get_logger
 
@@ -199,11 +197,23 @@ def display_suggestions(json_file_path: str, no_suggestions: bool = False) -> No
         logger.warning("Could not generate suggestions: %s", str(e))
 
 
+def _suite_path(source: str, output: str) -> str:
+    """Return where to write a suite, given a file or an existing folder."""
+    if os.path.isdir(output):
+        return os.path.join(output, output_filename(source))
+    return output
+
+
+def _convert_one(source: str, output: str, no_suggestions: bool) -> None:
+    dest = _suite_path(source, output)
+    convert_file(source, dest)
+    print(SUCCESS_FILE_MSG.format(src=source, dest=dest))
+    display_suggestions(source, no_suggestions)
+
+
 def convert_single_file(args: argparse.Namespace) -> None:
     """Convert a single file."""
-    convert_file(args.input, args.output_file)
-    print(SUCCESS_FILE_MSG.format(src=args.input, dest=args.output_file))
-    display_suggestions(args.input, args.no_suggestions)
+    _convert_one(args.input, args.output_file, args.no_suggestions)
 
 
 def convert_directory_handler(args: argparse.Namespace) -> None:
@@ -215,9 +225,7 @@ def convert_directory_handler(args: argparse.Namespace) -> None:
 def convert_wildcard_files(args: argparse.Namespace, detected_files: list[str]) -> None:
     """Convert files matching wildcard pattern."""
     if len(detected_files) == 1:
-        convert_file(detected_files[0], args.output_file)
-        print(SUCCESS_FILE_MSG.format(src=detected_files[0], dest=args.output_file))
-        display_suggestions(detected_files[0], args.no_suggestions)
+        _convert_one(detected_files[0], args.output_file, args.no_suggestions)
     else:
         convert_multiple_files(detected_files, args.output_file)
         print(
@@ -227,12 +235,8 @@ def convert_wildcard_files(args: argparse.Namespace, detected_files: list[str]) 
 
 def apply_suggestions_single_file(args: argparse.Namespace) -> None:
     """Apply suggestions and convert for a single file."""
-    process_single_file_with_suggestions(
-        args=args,
-        convert_file_func=convert_file,
-        display_changes_func=display_suggestion_changes,
-        use_stem_for_basename=False,
-    )
+    args.output_file = _suite_path(args.input, args.output_file)
+    process_single_file_with_suggestions(args)
     display_suggestions(args.input, args.no_suggestions)
 
 
@@ -247,9 +251,7 @@ def handle_bulk_conversion_with_suggestions(
         convert_directory(args.input, args.output_file)
         print(SUCCESS_DIRECTORY_MSG.format(src=args.input, dest=args.output_file))
     elif len(detected_files) == 1:
-        convert_file(detected_files[0], args.output_file)
-        print(SUCCESS_FILE_MSG.format(src=detected_files[0], dest=args.output_file))
-        display_suggestions(detected_files[0], args.no_suggestions)
+        _convert_one(detected_files[0], args.output_file, args.no_suggestions)
     else:
         convert_multiple_files(detected_files, args.output_file)
         print(
@@ -428,22 +430,11 @@ def handle_files_conversion(
 
     if args.apply_suggestions and len(args.files) == 1:
         # Set up args for single file processing
-        input_file = args.files[0]
-        args.input = input_file
+        args.input = args.files[0]
         args.output_file = args.output
-
-        process_single_file_with_suggestions(
-            args=args,
-            convert_file_func=convert_file,
-            display_changes_func=display_suggestion_changes,
-            use_stem_for_basename=False,
-        )
-        display_suggestions(input_file, args.no_suggestions)
+        apply_suggestions_single_file(args)
     elif len(args.files) == 1:
-        # Single file conversion - output should be a file
-        convert_file(args.files[0], args.output)
-        print(SUCCESS_FILE_MSG.format(src=args.files[0], dest=args.output))
-        display_suggestions(args.files[0], args.no_suggestions)
+        _convert_one(args.files[0], args.output, args.no_suggestions)
     else:
         if args.apply_suggestions:
             print(WARNING_APPLY_SUGGESTIONS_SINGLE)
