@@ -63,8 +63,8 @@ class QualityAssessmentService:
         """Initialize quality assessment service.
 
         Args:
-            high_threshold: Overall score at or above which severity is HIGH
-            medium_threshold: Overall score at or above which severity is MEDIUM
+            high_threshold: Overall score at or above which data is good
+            medium_threshold: Overall score at or above which data is moderate
             min_quality_for_valid: Minimum overall score to consider data valid
                 before ingestion
         """
@@ -107,15 +107,6 @@ class QualityAssessmentService:
             [completeness_score, validity_score, consistency_score], [0.4, 0.4, 0.2]
         )
 
-        # Determine severity based on overall score for issue categorization
-        if overall_score >= self._high_threshold:
-            severity = QualitySeverity.HIGH  # High quality data
-        elif overall_score >= self._medium_threshold:
-            severity = QualitySeverity.MEDIUM  # Medium quality data
-        else:
-            severity = QualitySeverity.LOW  # Low quality data, needs attention
-
-        # Create quality issues with severity-based categorization
         quality_issues = []
         if completeness_score < 0.8:
             quality_issues.append(f"Low completeness: {completeness_score:.2f}")
@@ -124,23 +115,18 @@ class QualityAssessmentService:
         if consistency_score < 0.8:
             quality_issues.append(f"Low consistency: {consistency_score:.2f}")
 
-        # Add severity-based issue if overall quality is concerning
-        if severity == QualitySeverity.LOW:
+        # The score decides whether the issues count as errors or as warnings
+        validation_errors = validation_warnings = 0
+        if overall_score < self._medium_threshold:
             quality_issues.append(
                 f"Overall data quality is low (score: {overall_score:.2f})"
             )
-        elif severity == QualitySeverity.MEDIUM:
+            validation_errors = len(quality_issues)
+        elif overall_score < self._high_threshold:
             quality_issues.append(
                 f"Data quality is moderate (score: {overall_score:.2f})"
             )
-
-        # Determine validation error count based on severity
-        validation_errors = len(
-            [issue for issue in quality_issues if severity == QualitySeverity.LOW]
-        )
-        validation_warnings = len(
-            [issue for issue in quality_issues if severity == QualitySeverity.MEDIUM]
-        )
+            validation_warnings = len(quality_issues)
 
         return DataQualityMetrics(
             completeness_score=completeness_score,
@@ -180,42 +166,44 @@ class QualityAssessmentService:
         Returns:
             ValidationResult indicating if data is ready for ingestion
         """
-        # Get basic validation result
         base_result = self.validator.validate_raw_data(data)
+        metrics = self.calculate_quality_metrics(data)
 
-        # Calculate quality metrics to determine severity
-        quality_metrics = self.calculate_quality_metrics(data)
+        issues = [*base_result.issues, *metrics.quality_issues]
+        good_enough = metrics.overall_score >= self._min_quality_for_valid
+        if not good_enough:
+            issues.append(
+                f"Quality score {metrics.overall_score:.2f} is below the required "
+                f"{self._min_quality_for_valid:.2f}"
+            )
+        is_valid = base_result.is_valid and good_enough
 
-        # Determine severity based on overall quality score
-        if quality_metrics.overall_score >= self._high_threshold:
-            severity = QualitySeverity.HIGH  # High quality
-            # data
-        elif quality_metrics.overall_score >= self._medium_threshold:
-            severity = QualitySeverity.MEDIUM  # Medium quality
-            # data
-        else:
-            severity = QualitySeverity.LOW  # Low quality data,
-            # needs attention
-
-        # Enhance validation result with quality-based severity and metrics
-        enhanced_result = ValidationResult(
-            is_valid=base_result.is_valid
-            and quality_metrics.overall_score >= self._min_quality_for_valid,
-            # Require minimum quality
-            severity=severity,
-            error_count=base_result.error_count + quality_metrics.validation_errors,
+        return ValidationResult(
+            is_valid=is_valid,
+            severity=self._severity(is_valid, metrics.overall_score),
+            error_count=base_result.error_count + metrics.validation_errors,
+            warning_count=base_result.warning_count + metrics.validation_warnings,
+            issues=issues,
             details={
                 **base_result.details,
                 "quality_metrics": {
-                    "overall_score": quality_metrics.overall_score,
-                    "completeness": quality_metrics.completeness_score,
-                    "validity": quality_metrics.validity_score,
-                    "consistency": (quality_metrics.consistency_score),
+                    "overall_score": metrics.overall_score,
+                    "completeness": metrics.completeness_score,
+                    "validity": metrics.validity_score,
+                    "consistency": metrics.consistency_score,
                 },
             },
         )
 
-        return enhanced_result
+    def _severity(self, is_valid: bool, overall_score: float) -> QualitySeverity:
+        """Return how serious the problems are: the better the data, the lower."""
+        if not is_valid:
+            return QualitySeverity.CRITICAL
+        if overall_score >= self._high_threshold:
+            return QualitySeverity.INFO
+        if overall_score >= self._medium_threshold:
+            return QualitySeverity.MEDIUM
+        return QualitySeverity.HIGH
 
     def _calculate_completeness(self, data: Any) -> float:
         """Calculate data completeness score (0.0 to 1.0)."""

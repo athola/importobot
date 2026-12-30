@@ -612,9 +612,9 @@ class TestBronzeDataIngestionAdvanced(unittest.TestCase):
         # Create intentionally borderline-quality data where overall_score ~ 0.6
         borderline_data = {"a": "", "b": ""}
 
-        # Default thresholds should classify as LOW (medium threshold=0.7)
+        # Default thresholds find a serious problem (medium threshold=0.7)
         default_result = self.ingestion.validate_before_ingestion(borderline_data)
-        assert default_result.severity == QualitySeverity.LOW
+        assert default_result.severity == QualitySeverity.HIGH
 
         # Lower the medium threshold so this data becomes MEDIUM severity
         self.ingestion.configure_quality_thresholds(medium=0.5)
