@@ -11,6 +11,10 @@ from typing import Any, ClassVar
 
 from importobot.utils.env import int_from_env
 
+# The cache is limited by the number of entries, so whole documents, which are
+# rarely the same twice, would only fill the memory
+MAX_CACHED_LENGTH = 1000
+
 
 @lru_cache(maxsize=1000)
 def cached_string_lower(data_str: str) -> str:
@@ -38,9 +42,12 @@ def data_to_lower_cached(data: Any) -> str:
         data: Data to convert to lowercase string
 
     Returns:
-        Cached lowercase string representation
+        Lowercase string representation, cached unless it is long
     """
-    result = cached_string_lower(str(data))
+    text = str(data)
+    if len(text) > MAX_CACHED_LENGTH:
+        return text.lower()
+    result = cached_string_lower(text)
     _increment_operation_counter()
     return result
 
