@@ -308,7 +308,7 @@ def test_failing_step_shows_the_original_text(text: str, tmp_path: Path) -> None
     [
         ({"testData": "red balls"}, "red balls"),
         ({"expectedResult": "It worked"}, "It worked"),
-        ({}, "empty step"),
+        ({}, '{"id": 1}'),
     ],
 )
 def test_failing_step_names_what_is_there(fields: dict[str, str], text: str) -> None:
