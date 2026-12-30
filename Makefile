@@ -1,7 +1,8 @@
 # Development tasks
 
-# Force uv to use a repo-local cache to avoid permission issues in shared environments
-export UV_CACHE_DIR := $(abspath ./.uv-cache)
+# Use a repo-local cache to avoid permission issues in shared environments,
+# unless the environment names one, as CI does.
+export UV_CACHE_DIR ?= $(abspath ./.uv-cache)
 # Define newline variable for use in info messages
 define NEWLINE
 
@@ -14,13 +15,13 @@ help:
 	@echo "  help         - Show this help menu"
 	@echo "  init         - Install dependencies"
 	@echo "  sync         - Sync environment and install dev dependencies"
-	@echo "  test         - Run tests (~2 minutes)"
-	@echo "  coverage     - Run tests with coverage"
-	@echo "  lint         - Run all linting checks (~2 minutes)"
-
+	@echo "  test         - Run tests without the slow ones"
+	@echo "  test-all     - Run all tests and measure coverage"
+	@echo "  coverage     - Run all tests and show the coverage report"
+	@echo "  lint         - Run all linting checks"
 	@echo "  format       - Format code"
-	@echo "  typecheck    - Run type checking (~5 seconds)"
-	@echo "  validate     - Validate PR readiness (~5 minutes total)"
+	@echo "  typecheck    - Run type checking"
+	@echo "  validate     - Validate PR readiness"
 	@echo "  clean        - Clean temp files"
 	@echo "  examples     - Run all example conversions and usage examples"
 	@echo "  example-basic           - Basic login example"
@@ -65,17 +66,11 @@ help:
 .PHONY: init
 init:
 	$(info $(NEWLINE)==================== Installing dependencies ====================$(NEWLINE))
-	uv sync --dev
-	uv pip install -e ./scripts
+	uv sync --dev --all-packages
 
-# Sync and install all development dependencies
+# The same as init, for an environment that exists
 .PHONY: sync
-sync:
-	$(info $(NEWLINE)==================== Syncing environment and installing development dependencies ====================$(NEWLINE))
-	# Sync the base environment
-	uv sync
-	# Install the scripts package in development mode
-	uv pip install -e ./scripts
+sync: init
 
 # Run tests
 .PHONY: test
@@ -122,14 +117,6 @@ typecheck:
 	cd scripts && uv run mypy tests
 
 # Validate PR readiness
-# Expected timing breakdown (~5 minutes total):
-#   - lint: ~30s (ruff + pydocstyle; pycodestyle dropped in 0.1.5)
-#   - typecheck: ~5s (ty + mypy)
-#   - test: ~60s
-#   - detect-secrets: ~10s
-#   - bandit: ~5s
-#   - pre-commit: ~20s
-#   - Total: ~130s
 .PHONY: validate
 validate: lint typecheck test scripts-test
 	$(info $(NEWLINE)==================== Validating PR readiness ====================$(NEWLINE))
@@ -163,12 +150,13 @@ clean:
 	rm -f *.xml *.html *.log
 	rm -rf robot-tests/ zephyr-tests/
 	rm -rf .ruff_cache/
-	rm -rf visualizations/
+	rm -rf visualizations/ mutants/ examples/output/
+	rm -f .coverage.*
 	rm -rf examples/json/*improved.json
 
 # Examples
 .PHONY: examples
-examples: example-basic example-login example-suggestions example-hash-compare example-user-registration example-file-transfer example-database-api example-usage-basic example-usage-advanced example-usage-cli
+examples: example-basic example-login example-suggestions example-hash-compare example-user-registration example-file-transfer example-database-api example-usage-basic example-usage-advanced example-usage-cli example-parameters example-library-detection
 
 .PHONY: example-basic
 example-basic:
@@ -342,25 +330,25 @@ example-library-detection: example-selenium example-appium
 .PHONY: interactive-demo
 interactive-demo:
 	$(info $(NEWLINE)==================== Running interactive business benefits demo ====================$(NEWLINE))
-	uv run interactive-demo
+	uv run --all-packages interactive-demo
 
 .PHONY: interactive-demo-test
 interactive-demo-test:
 	$(info $(NEWLINE)==================== Running interactive demo in non-interactive mode ====================$(NEWLINE))
-	uv run interactive-demo --non-interactive
+	uv run --all-packages interactive-demo --non-interactive
 
 # Performance benchmark
 .PHONY: bench
 bench:
 	$(info $(NEWLINE)==================== Running performance benchmarks ====================$(NEWLINE))
-	uv run python -m importobot_scripts.benchmarks.performance
+	uv run --all-packages python -m importobot_scripts.benchmarks.performance
 
 # Mutation testing
 .PHONY: mutation
 mutation:
 	$(info $(NEWLINE)==================== Running mutation tests ====================$(NEWLINE))
 	uv run mutmut run
-	uv run mutmut results --all 1 || true
+	uv run mutmut results
 
 # Performance regression tests
 .PHONY: perf-test
@@ -372,14 +360,14 @@ perf-test:
 .PHONY: benchmark-dashboard
 benchmark-dashboard:
 	$(info $(NEWLINE)==================== Building benchmark dashboard ====================$(NEWLINE))
-	uv run python -m importobot_scripts.benchmarks.benchmark_dashboard
+	uv run --all-packages python -m importobot_scripts.benchmarks.benchmark_dashboard
 
 # Enterprise demo - bulk conversion test
 .PHONY: enterprise-demo
 enterprise-demo:
 	$(info $(NEWLINE)==================== Running enterprise demo - bulk conversion test ====================$(NEWLINE))
 	@echo "Generating test files..."
-	uv run generate-enterprise-tests --output-dir zephyr-tests --count 800
+	uv run --all-packages generate-enterprise-tests --output-dir zephyr-tests --count 800
 	@echo "Converting to Robot Framework..."
 	uv run importobot --robot-template examples/resources/ --directory zephyr-tests --output robot-tests
 	@echo "Conversion complete: $$(find robot-tests -name '*.robot' | wc -l | tr -d ' ') files generated"

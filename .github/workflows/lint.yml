@@ -45,9 +45,7 @@ jobs:
         python-version: "3.11"
 
     - name: Install dependencies
-      run: |
-        uv sync --dev
-        uv pip install -e ./scripts
+      run: uv sync --dev
 
     - name: Run ruff check
       run: uv run ruff check .

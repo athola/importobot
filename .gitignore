@@ -32,6 +32,7 @@ ENV/
 # Testing
 .pytest_cache/
 .coverage
+.coverage.*
 coverage.xml
 htmlcov/
 *.bak
@@ -118,6 +119,7 @@ performance-metrics/
 .asv/
 asv_results/
 performance_benchmark_results.json
+performance_benchmark_dashboard.html
 
 # Generated test data
 tests/generated/
