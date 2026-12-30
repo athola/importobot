@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
 from importobot.services.security_types import SecurityLevel
@@ -35,21 +36,24 @@ class FileValidationStrategy:
         severity = ValidationSeverity.INFO
 
         try:
-            if isinstance(data, str | bytes):
-                path_str = str(data)
-
-                # Basic path validation
-                validate_file_path(path_str)
-                validate_safe_path(path_str)
-
-                # Security validation - check for file operation warnings
-                file_warnings = self.security_validator.validate_file_operations(
-                    path_str, "access"
+            if not isinstance(data, str | bytes | os.PathLike):
+                raise ValidationError(
+                    f"A file path must be text or a path, not {type(data).__name__}"
                 )
+            path_str = os.fsdecode(data)
 
-                if file_warnings:
-                    messages.extend(file_warnings)
-                    severity = ValidationSeverity.ERROR
+            # Basic path validation
+            validate_file_path(path_str)
+            validate_safe_path(path_str)
+
+            # Security validation - check for file operation warnings
+            file_warnings = self.security_validator.validate_file_operations(
+                path_str, "access"
+            )
+
+            if file_warnings:
+                messages.extend(file_warnings)
+                severity = ValidationSeverity.ERROR
 
         except ValidationError as e:
             messages.append(str(e))
