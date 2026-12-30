@@ -388,7 +388,7 @@ def test_unreadable_steps_do_not_run_python(sigil: str, prefix: str) -> None:
             if isinstance(node, KeywordCall) and node.keyword == "Fail"
         ]
         assert len(messages) == 1
-        assert messages[0].startswith("Step not converted: ")
+        assert str(messages[0]).startswith("Step not converted: ")
 
         variables = Variables()
         variables["${record}"] = ran

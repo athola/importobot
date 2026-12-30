@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
+from numpy.typing import NDArray
 
 # TODO: Implement proper test data feeding system for learning P(E|¬H) parameters
 # Issue: https://github.com/athola/importobot/issues/83
@@ -90,7 +91,7 @@ class PENotHLearner:
         """Learn parameters using scipy optimization."""
         assert optimize is not None
 
-        def objective(params: np.ndarray) -> float:
+        def objective(params: NDArray[np.float64]) -> float:
             a, b, c = params
             mse = 0.0
             for likelihood, observed_p in observations:

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -104,8 +104,8 @@ def test_only_refused_data_has_errors(
     issues = processor.validate_before_ingestion(data).issues
     assert "High percentage of null/empty values (33.3%)" in issues
 
-    record: Any = processor.ingest_with_detection(data, {})
-    result = record["processing_result"]
+    record = processor.ingest_with_detection(data, {})
+    result = cast(dict[str, Any], record)["processing_result"]
     assert result.errors == (issues if refused else [])
     if not refused:
         assert result.warnings == issues

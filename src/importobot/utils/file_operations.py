@@ -2,7 +2,7 @@
 
 import json
 import os
-from typing import Any
+from typing import Any, cast
 
 from importobot.core import converter
 from importobot.utils.json_utils import load_json_file
@@ -18,11 +18,12 @@ def process_single_file_with_suggestions(args: Any) -> None:
     improved_filename = f"{base_name}_improved.json"
     converter.reject_same_file(args.input, robot_filename)
 
-    improved_data: Any
     improved_data, changes_made = converter.apply_conversion_suggestions(
         load_json_file(args.input)
     )
-    suite = converter.JsonToRobotConverter().convert_json_data(improved_data)
+    suite = converter.JsonToRobotConverter().convert_json_data(
+        cast(dict[str, Any], improved_data)
+    )
     converter.save_robot_file(suite, robot_filename)
     with open(improved_filename, "w", encoding="utf-8") as json_file:
         json.dump(improved_data, json_file, indent=2, ensure_ascii=False)

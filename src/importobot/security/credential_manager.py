@@ -152,7 +152,8 @@ class CredentialManager:
         salt = self._try_decode_base64(encoded_salt)
         if salt is None or len(salt) != _SALT_BYTES:
             raise ValueError("decryption failed")
-        return *self._salted_cipher(self._key, salt), token
+        cipher, fingerprint = self._salted_cipher(self._key, salt)
+        return cipher, fingerprint, token
 
     def _salted_cipher(self, passphrase: bytes, salt: bytes) -> tuple[Any, bytes]:
         """Return the cipher and key fingerprint of the passphrase with a salt."""

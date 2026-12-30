@@ -1,6 +1,6 @@
 """Severity says how serious a problem is, as everywhere else."""
 
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -31,7 +31,7 @@ def test_worse_data_has_a_higher_severity(
 
 def test_invalid_data_is_critical_and_says_why() -> None:
     """The reasons found by the validator are kept."""
-    data: Any = ["not a dictionary"]
+    data = cast(dict[str, Any], ["not a dictionary"])
     service = QualityAssessmentService()
     reasons = service.validator.validate_raw_data(data).issues
     assert reasons
