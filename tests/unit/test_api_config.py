@@ -36,6 +36,20 @@ def make_args(**overrides: object) -> Namespace:
     return Namespace(**defaults)
 
 
+def test_testrail_needs_a_user(monkeypatch: pytest.MonkeyPatch) -> None:
+    """TestRail signs in with a user and a key; other systems need only the key."""
+    monkeypatch.delenv("IMPORTOBOT_TESTRAIL_API_USER", raising=False)
+    given = {"api_url": "https://testrail.example", "api_tokens": [SAMPLE_TOKEN]}
+    with pytest.raises(exceptions.ConfigurationError, match="API user for testrail"):
+        resolve_api_ingest_config(make_args(**given))
+
+    config = resolve_api_ingest_config(make_args(api_user="qa", **given))
+    assert config.user == "qa"
+
+    args = make_args(fetch_format=SupportedFormat.JIRA_XRAY, **given)
+    assert resolve_api_ingest_config(args).user is None
+
+
 def test_cli_overrides_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     """CLI arguments should take precedence over environment variables."""
     monkeypatch.setenv("IMPORTOBOT_TESTRAIL_API_URL", "https://env.example/api")
