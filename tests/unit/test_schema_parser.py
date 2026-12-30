@@ -207,6 +207,15 @@ class TestSchemaParser:
         assert "Priority" in aliases
         assert "Importance" in aliases
 
+    def test_registry_lists_a_field_with_aliases_once(self) -> None:
+        """It is indexed under every alias, but is still one field."""
+        title = FieldSchema(name="Title", description="", aliases=["Name", "Label"])
+        other = FieldSchema(name="Owner", description="")
+        registry = SchemaRegistry()
+        registry.register(SchemaDocument(fields={"title": title, "owner": other}))
+
+        assert registry.get_all_fields() == [title, other]
+
     def test_register_schema_file(self) -> None:
         """Test registering schema from file."""
         content = """

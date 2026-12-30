@@ -475,8 +475,9 @@ class SchemaRegistry:
         return []
 
     def get_all_fields(self) -> list[FieldSchema]:
-        """Get all registered field schemas."""
-        return list(self._field_index.values())
+        """Get all registered field schemas, each one once."""
+        # The index holds a schema under its name and under every alias
+        return list({id(field): field for field in self._field_index.values()}.values())
 
     def clear(self) -> None:
         """Clear all registered schemas."""

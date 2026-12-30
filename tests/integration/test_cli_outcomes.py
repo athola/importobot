@@ -12,6 +12,7 @@ from robot.api import TestSuite
 from importobot import exceptions
 from importobot.__main__ import main
 from importobot.core.converter import JsonToRobotConverter, apply_conversion_suggestions
+from importobot.core.schema_parser import get_schema_registry
 from importobot.utils import json_utils
 
 CASE = {"name": "T", "steps": [{"step": "Log it", "testData": "message: hi"}]}
@@ -158,3 +159,31 @@ def test_a_byte_order_mark_is_not_corruption(cli: Any) -> None:
     assert _test_names("o.robot") == ["T"]
     text = Path("x.json").read_text(encoding="utf-8")
     assert "\nT\n" in JsonToRobotConverter().convert(text)
+
+
+def test_input_schema_says_that_it_has_no_effect(
+    cli: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """One warning is enough, however many files are given."""
+    _write("x.json")
+    for name in ("a.md", "b.md"):
+        Path(name).write_text("# Fields\n\n## Title\n\nThe name.\n", encoding="utf-8")
+    assert cli("x.json", "plain.robot") == 0
+    assert capsys.readouterr().err == ""
+
+    args = ["--input-schema", "a.md", "--input-schema", "b.md"]
+    try:
+        assert cli("x.json", "o.robot", *args) == 0
+    finally:
+        get_schema_registry().clear()
+
+    warnings = [
+        line
+        for line in capsys.readouterr().err.splitlines()
+        if "--input-schema" in line
+    ]
+    assert warnings == [
+        "Warning: --input-schema does not change the conversion. "
+        "The files are read, but nothing uses them yet."
+    ]
+    assert Path("o.robot").read_bytes() == Path("plain.robot").read_bytes()

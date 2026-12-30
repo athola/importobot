@@ -142,6 +142,11 @@ def main() -> None:
         # Load input schema documentation if provided
         schema_sources = getattr(args, "input_schemas", None)
         if schema_sources:
+            print(
+                "Warning: --input-schema does not change the conversion. "
+                "The files are read, but nothing uses them yet.",
+                file=sys.stderr,
+            )
             for schema_path in schema_sources:
                 register_schema_file(schema_path)
 
