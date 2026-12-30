@@ -1,6 +1,7 @@
 """Robot Framework specific validation and formatting utilities."""
 
 import re
+import shlex
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +15,9 @@ _LINE_BREAK = re.compile(r"\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]")
 _IMPORTED = "\x1f"
 # Stands for a hash in imported text, which starts a comment after a separator.
 IMPORTED_HASH = "\ue000"
+# A backslash is an escape to Robot Framework but only a character in imported text.
+# The exception is the escape that escape_evaluated_variables writes.
+_BACKSLASH = re.compile(r"(?<![$@&])\\|\\(?!x7b)")
 
 
 # Robot Framework evaluates ${{...}} and ${NAME.method()} as Python. Names, numbers
@@ -43,11 +47,13 @@ def escape_line_breaks(text: str) -> str:
 
 
 def mark_imported_text(text: str) -> str:
-    """Mark the parts of imported text that split_keywords must escape.
+    """Prepare imported text for use in a keyword.
 
-    These are line breaks, tabs, repeated spaces and hashes. Generators can then
-    copy the text into a keyword without knowing about Robot Framework syntax.
+    Backslashes are escaped, and line breaks, tabs, repeated spaces and hashes are
+    marked for split_keywords to escape. Generators can then copy the text into a
+    keyword without knowing about Robot Framework syntax.
     """
+    text = _BACKSLASH.sub(r"\\\\", text)
     text = re.sub(r"\r\n?|\n", f"\n{_IMPORTED}", text.strip())
     text = re.sub(r"(?<=[^\S\n]) |\t", lambda match: _IMPORTED + match.group(), text)
     return text.replace("#", IMPORTED_HASH)
@@ -55,7 +61,18 @@ def mark_imported_text(text: str) -> str:
 
 def unmark_imported_text(text: str) -> str:
     """Undo mark_imported_text."""
-    return text.replace(_IMPORTED, "").replace(IMPORTED_HASH, "#")
+    text = text.replace(_IMPORTED, "").replace(IMPORTED_HASH, "#")
+    return text.replace("\\\\", "\\")
+
+
+def split_shell_words(command: str) -> list[str]:
+    """Split an imported command into words the way a shell does.
+
+    Raises:
+        ValueError: If a quotation mark is not closed
+    """
+    words = shlex.split(unmark_imported_text(command))
+    return [mark_imported_text(word) for word in words if word.strip()]
 
 
 def split_keywords(keywords: str) -> list[str]:
@@ -81,6 +98,7 @@ def sanitize_test_name(text: Any) -> str:
     """Return text as a test name Robot Framework cannot read as anything else."""
     # Two spaces would end the name and start a keyword on the same line.
     name = re.sub(r"\s{2,}|\t", " ", sanitize_robot_string(text))
+    name = _BACKSLASH.sub(r"\\\\", name)
     # These start a section, a comment, a pipe-separated row or a continuation.
     if name.startswith(("*", "#", "|", "...")):
         return f"\\{name}"

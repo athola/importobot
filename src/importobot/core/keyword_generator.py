@@ -121,13 +121,19 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
         if expected:
             lines.append(f"{indent}# Expected Result: {to_single_line(expected)}")
 
+        # Parsed first: escaped backslashes would break data in JSON format
+        parsed_data = {
+            mark_imported_text(key): mark_imported_text(value)
+            for key, value in self.multi_command_parser.parse_test_data(
+                test_data
+            ).items()
+        }
         description, test_data, expected = (
             mark_imported_text(text) for text in (description, test_data, expected)
         )
 
         # Check if test_data contains multiple fields that should generate multiple
         # commands (prioritize MultiCommandParser for structured data)
-        parsed_data = self.multi_command_parser.parse_test_data(test_data)
         keyword_lines: list[str] = []
         if len(
             parsed_data
@@ -487,9 +493,7 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
         """Handle file verification operations."""
         if self._is_ssh_context(description, test_data):
             return self.ssh_generator.generate_file_verification_keyword(test_data)
-        # Un-escape double backslashes for proper file path handling
-        processed_data = test_data.replace("\\\\", "\\")
-        return self.file_generator.generate_exists_keyword(processed_data)
+        return self.file_generator.generate_exists_keyword(test_data)
 
     def _handle_file_removal(self, description: str, test_data: str) -> str:
         """Handle file removal operations."""

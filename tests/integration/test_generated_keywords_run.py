@@ -11,6 +11,7 @@ from robot.api import ExecutionResult
 from robot.errors import DataError  # type: ignore[import-untyped]
 from robot.libdocpkg import LibraryDocumentation  # type: ignore[import-untyped]
 from robot.run import run  # type: ignore[import-untyped]
+from robot.variables import Variables  # type: ignore[import-untyped]
 
 from importobot import JsonToRobotConverter
 from importobot.core.keywords.generators.database_keywords import (
@@ -327,6 +328,16 @@ def test_form_values_stay_whole() -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    ("value", "keyword"), [("yes", "Select Checkbox"), ("no", "Unselect Checkbox")]
+)
+def test_checkboxes_get_the_given_state(value: str, keyword: str) -> None:
+    """A checkbox in a form is cleared unless the data says otherwise."""
+    step = ("Fill the form", f"username: a, password: b, remember: {value}", "")
+
+    assert _keywords(step)[-1] == f"{keyword}    id=remember"
+
+
 def test_values_that_start_with_a_hash_are_not_comments() -> None:
     """Robot Framework ignores the rest of a line after an unescaped hash."""
     assert _keywords(("Log message", "#42 is fixed", "")) == [r"Log    \#42 is fixed"]
@@ -352,6 +363,70 @@ def test_compared_commands_are_read_from_their_results() -> None:
         "${hash_target}=    Run Process    md5sum    b",
         "Should Be Equal As Strings    ${hash_source.stdout}    ${hash_target.stdout}",
     ]
+
+
+def test_an_equals_sign_does_not_make_an_argument_a_setting() -> None:
+    """Run Process would read shell=1 as an option of its own."""
+    steps: list[Step] = [
+        ("Compare hash", "command_1: dd if=a, command_2: dd if=b", ""),
+        ("Run curl", "command: curl -d shell=1 http://x.io", ""),
+        ("Run curl", "command: curl x.io/?a=1 && ls", ""),
+    ]
+
+    assert _keywords(*steps) == [
+        r"${hash_source}=    Run Process    dd    if\=a",
+        r"${hash_target}=    Run Process    dd    if\=b",
+        "Should Be Equal As Strings    ${hash_source.stdout}    ${hash_target.stdout}",
+        r"Run Process    curl    -d    shell\=1    http://x.io",
+        r"Run Process    curl x.io/?a\=1 && ls    shell=True",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("steps", "resolved"),
+    [
+        (("Log message", r"C:\temp\new.txt", ""), [r"C:\temp\new.txt"]),
+        (("Verify file exists", r"path: C:\temp\new.txt", ""), [r"C:\temp\new.txt"]),
+        (("Delete the file", r"path: \\nas\new\a.txt", ""), [r"\\nas\new\a.txt"]),
+        (
+            ("Run command", r"command: grep '\bnew\b' C:\temp\x=1", ""),
+            [r"grep '\bnew\b' C:\temp\x=1"],
+        ),
+        (
+            ("Run curl", r"command: curl -d 'a\nb=c' http://x.io", ""),
+            ["curl", "-d", r"a\nb=c", "http://x.io"],
+        ),
+        (
+            ("Fill the form", r'{"username": "dom\\new", "password": "p"}', ""),
+            ["id=username", r"dom\new"],
+        ),
+        (
+            ("Create file on remote server", r"file: /a content: C:\new", ""),
+            [r"printf '%s' 'C:\new' > /a"],
+        ),
+    ],
+    ids=lambda value: value[0] if isinstance(value, tuple) else "",
+)
+def test_backslashes_reach_the_keyword(steps: Step, resolved: list[str]) -> None:
+    """A backslash in imported text is a character, not a Robot Framework escape."""
+    cells = re.split(r" {2,}", _keywords(steps)[0])
+
+    assert [Variables().replace_scalar(cell) for cell in cells[1:]] == resolved
+
+
+def test_backslashes_in_names_and_documentation_are_kept(tmp_path: Path) -> None:
+    """Test names and documentation resolve escapes as well."""
+    content = _convert(
+        ("Log message", "hi", ""), name=r"Read C:\new", description=r"\d+"
+    )
+    suite = tmp_path / "suite.robot"
+    suite.write_text(content, encoding="utf-8")
+    output = tmp_path / "output.xml"
+    with (tmp_path / "console.txt").open("w", encoding="utf-8") as console:
+        run(str(suite), output=str(output), log=None, report=None, stdout=console)
+    test = ExecutionResult(str(output)).suite.tests[0]
+
+    assert (test.name, test.doc) == (r"Read C:\new", r"\d+")
 
 
 def test_tags_and_documentation_keep_their_text(tmp_path: Path) -> None:

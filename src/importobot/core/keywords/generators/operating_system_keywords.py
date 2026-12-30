@@ -2,12 +2,12 @@
 
 import os
 import re
-import shlex
 from typing import Any, ClassVar
 
 from importobot.core.keywords.base_generator import BaseKeywordGenerator
 from importobot.utils.pattern_extraction import extract_pattern
 from importobot.utils.step_processing import extract_step_information
+from importobot.utils.validation.robot_validation import split_shell_words
 
 # Characters a shell gives a meaning to
 _SHELL_SYNTAX = re.compile(r"[|&;<>*?`'\"\\]|\$\(")
@@ -180,7 +180,7 @@ class OperatingSystemKeywordGenerator(BaseKeywordGenerator):
         if _NEEDS_SHELL.search(command):
             return None
         try:
-            parts = [part for part in shlex.split(command) if part.strip()]
+            parts = split_shell_words(command)
         except ValueError:
             return None
         # An equals sign would make it a setting of Run Process
@@ -220,7 +220,7 @@ class OperatingSystemKeywordGenerator(BaseKeywordGenerator):
     def _choose_command_library(self, command: str) -> str:
         """Choose between OperatingSystem.Run and Run Process based on command needs."""
         # Line continuations only format the command
-        command = re.sub(r"\\\s*\n\s*", " ", command)
+        command = re.sub(r"\\{1,2}\s*\n\s*", " ", command)
         name = command.split()[0]
 
         known_keyword = self._check_known_keywords(command)

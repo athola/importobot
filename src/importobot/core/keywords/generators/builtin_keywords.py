@@ -58,7 +58,7 @@ class ConversionKeywordsMixin:
         return f"Convert To Number    {value}"
 
 
-_VARIABLE_NAME = re.compile(r"\\?([$@&]?)(?:([\w.-]+)|\{([\w.-]+)\})")
+_VARIABLE_NAME = re.compile(r"\\*([$@&]?)(?:([\w.-]+)|\{([\w.-]+)\})")
 
 
 def _unresolved_name(name: str) -> str:

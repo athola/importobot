@@ -6,12 +6,12 @@ Robot Framework commands, enabling more sophisticated test automation scenarios.
 
 import json
 import re
-import shlex
 
 from importobot.core.keywords.generators.api_keywords import APIKeywordGenerator
 from importobot.core.keywords.generators.builtin_keywords import BuiltInKeywordGenerator
 from importobot.core.keywords.generators.database_keywords import find_sql
 from importobot.core.pattern_matcher import LibraryDetector, RobotFrameworkLibrary
+from importobot.utils.validation.robot_validation import split_shell_words
 
 _FORM = re.compile(
     r"\b(?:fill|enter|input|forms?|details|credentials)\b", re.IGNORECASE
@@ -203,10 +203,9 @@ class MultiCommandParser:
     def _split_command(self, command: str) -> list[str]:
         """Split a shell command into arguments suitable for Robot Framework."""
         try:
-            tokens = shlex.split(command)
+            return split_shell_words(command)
         except ValueError:
-            tokens = command.split()
-        return [token for token in tokens if token]
+            return command.split()
 
     def _format_run_process_command(self, tokens: list[str], var_name: str) -> str:
         """Format a `Run Process` command that keeps its result in a variable."""

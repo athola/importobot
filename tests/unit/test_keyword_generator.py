@@ -511,7 +511,7 @@ class TestFileOperationHandling:
         generator = GenericKeywordGenerator()
         # pylint: disable=protected-access
         result = generator._handle_file_verification(
-            "verify file", "C:\\\\temp\\\\file.txt"
+            "verify file", "C:\\temp\\file.txt"
         )
         assert result == "File Should Exist"
         mock_file_generator.generate_exists_keyword.assert_called_once_with(
