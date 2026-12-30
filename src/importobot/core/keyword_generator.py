@@ -10,14 +10,24 @@ from importobot.core.keywords.generators.builtin_keywords import BuiltInKeywordG
 from importobot.core.keywords.generators.database_keywords import (
     DatabaseKeywordGenerator,
     contains_sql,
+    find_sql,
 )
 from importobot.core.keywords.generators.file_keywords import FileKeywordGenerator
 from importobot.core.keywords.generators.operating_system_keywords import (
     OperatingSystemKeywordGenerator,
 )
 from importobot.core.keywords.generators.ssh_keywords import SSHKeywordGenerator
+from importobot.core.keywords.generators.step_meaning import (
+    Check,
+    Polarity,
+    denies_existence_of,
+    is_check,
+    is_prohibition,
+    read_check,
+    unconverted_step,
+)
 from importobot.core.keywords.generators.web_keywords import WebKeywordGenerator
-from importobot.core.keywords.step_values import labelled_value, plain_value
+from importobot.core.keywords.step_values import find_path, labelled_value, plain_value
 from importobot.core.keywords_registry import IntentRecognitionEngine
 from importobot.core.multi_command_parser import MultiCommandParser
 from importobot.core.parsers import GenericTestFileParser
@@ -48,6 +58,13 @@ _PAGE_CHECKS = frozenset(
         IntentType.ELEMENT_VERIFICATION,
     }
 )
+# Assertions about a text, and what a negated one of that kind denies
+_TEXT_CHECKS = {
+    IntentType.ASSERTION_CONTAINS: "contain",
+    IntentType.SHOULD_START_WITH: "start",
+    IntentType.SHOULD_END_WITH: "end",
+    IntentType.SHOULD_MATCH: "match",
+}
 _SSH_INTENTS = frozenset(
     intent for intent in IntentType if intent.name.startswith("SSH_")
 )
@@ -70,6 +87,22 @@ _CONVERT_AND_VERIFY = re.compile(
     r"|\bvalidate.*(?:\band\b|\bthen\b|&).*\b(?:convert|transform)"
 )
 _LENGTH = re.compile(r"\b(?:check|verify|get)\b.*\blength\b")
+_AND_VERIFY = re.compile(r"\b(?:and|then)\b(?=\s+(?:verify|check|ensure|confirm)\b)")
+_DELETES_FILE = re.compile(r"\s*(?:delete|remove)\b[^.;]*\bfile\b", re.IGNORECASE)
+_STATES_EXISTENCE = re.compile(r"\b(?:exists?|present|there)\b", re.IGNORECASE)
+_THE_FILE = re.compile(r"\b(?:it|file)\b", re.IGNORECASE)
+_STATES_DISPLAY = re.compile(
+    r"\b(?:display(?:s|ed)?|shown?|shows|appears?|visible|message|page)\b",
+    re.IGNORECASE,
+)
+# Nothing to convert: these steps are complete once they are reached
+_ONLY_WAITS = re.compile(
+    r"(?:no[ -]?op(?:eration)?\b|do\s+nothing|no\s+action(?:\s+(?:is\s+)?\w+)?"
+    r"|(?:wait|pause|sleep)(?:\s+(?:for\s+)?(?:about\s+)?\d+\s*\w+)?"
+    r"|wait\s+(?:for|while)\s+(?:(?!and\b|then\b)[\w-]+\s+)+"
+    r"(?:(?:to\s+)?(?:load|finish|complete)s?|(?:is|are)\s+loading))\W*",
+    re.IGNORECASE,
+)
 _COUNT = re.compile(r"\bcount\b.*\b(?:items|elements)\b")
 
 
@@ -132,47 +165,127 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
             mark_imported_text(text) for text in (description, test_data, expected)
         )
 
-        # Check if test_data contains multiple fields that should generate multiple
-        # commands (prioritize MultiCommandParser for structured data)
-        keyword_lines: list[str] = []
-        if len(
-            parsed_data
-        ) > 1 and self.multi_command_parser.should_generate_multiple_commands(
-            description, parsed_data
+        keywords = self._generate_keywords(
+            description, test_data, expected, parsed_data
+        )
+        # Some steps need more than one keyword, one per line
+        lines.extend(f"    {line}" for line in split_keywords(keywords))
+        return lines
+
+    def _generate_keywords(
+        self,
+        description: str,
+        test_data: str,
+        expected: str,
+        parsed_data: dict[str, str],
+    ) -> str:
+        """Generate the keywords of a step, one per line."""
+        # Data with several fields can need a keyword for each
+        parser = self.multi_command_parser
+        if (
+            len(parsed_data) > 1
+            and parser.should_generate_multiple_commands(description, parsed_data)
+            and not self._generate_guarded_keywords(description, test_data, expected)
         ):
-            # Generate multiple Robot Framework commands from structured testData
-            keyword_lines = self.multi_command_parser.generate_multiple_robot_keywords(
+            keywords = parser.generate_multiple_robot_keywords(
                 description, parsed_data, expected
             )
-        # The data may lack what those commands need; treat it as any other step then
-        if keyword_lines:
-            lines.extend(
-                f"    {line}"
-                for keyword_line in keyword_lines
-                for line in split_keywords(keyword_line)
-            )
-        else:
-            # Check for composite credential input intent (when no structured data)
-            combined = f"{description} {test_data}".lower()
-            intent = IntentRecognitionEngine.recognize_intent(combined)
+            # The data may lack what those need; treat it as any other step then
+            if keywords:
+                return "\n".join(keywords)
+        return self._determine_robot_keyword(description, test_data, expected)
 
-            if intent == IntentType.CREDENTIAL_INPUT:
-                # Generate multiple keywords for credential composite intent
-                lines.extend(
-                    f"    {line}"
-                    for keyword_line in self._generate_credential_input_keywords(
-                        test_data
-                    )
-                    for line in split_keywords(keyword_line)
+    def _generate_guarded_keywords(
+        self, description: str, test_data: str, expected: str
+    ) -> str:
+        """Generate keywords for steps that say what must not be or be done.
+
+        The other generators choose a keyword by the words a step uses, so they
+        would do the opposite. Returns an empty string for any other step.
+        """
+        sentence = description or test_data
+        check = read_check(sentence)
+        outcome = read_check(expected)
+        if is_prohibition(sentence):
+            return unconverted_step(sentence)
+        if not is_check(sentence):
+            return ""
+
+        if check.polarity is Polarity.UNCLEAR:
+            outcome = read_check(_AND_VERIFY.split(sentence)[-1])
+            if (
+                _DELETES_FILE.match(sentence)
+                and outcome.is_negative
+                and outcome.kind in ("exist", "present")
+                and _THE_FILE.search(outcome.subject)
+            ):
+                return self._remove_and_check_file(sentence, test_data)
+            return unconverted_step(sentence)
+        if check.is_negative:
+            return self._generate_negated_check(check, sentence, test_data, expected)
+        # Without words of its own, the step leaves the check to the expected result
+        if denies_existence_of(outcome) and not _STATES_DISPLAY.search(sentence):
+            if _STATES_EXISTENCE.search(sentence):
+                return unconverted_step(sentence)
+            return self._generate_negated_check(outcome, sentence, test_data, expected)
+        return ""
+
+    def _remove_and_check_file(self, sentence: str, test_data: str) -> str:
+        """Generate keywords that remove a file and check that it is gone."""
+        removal = self._handle_file_removal(sentence, test_data)
+        # The keywords for a remote file include the check
+        if "File Should Not Exist" in removal:
+            return removal
+        return f"{removal}\n{self.file_generator.generate_absence_keyword(test_data)}"
+
+    def _generate_negated_check(
+        self, check: Check, sentence: str, test_data: str, expected: str
+    ) -> str:
+        """Generate the keyword for a check that something is not so."""
+        absent = denies_existence_of(check)
+        if absent:
+            return self._generate_absence_keyword(absent, sentence, test_data)
+
+        intent = self._recognize_intent(sentence, test_data)
+        sql = find_sql(test_data) if contains_sql(test_data) else ""
+        if sql and check.kind in ("exist", "present"):
+            return f"Check Row Count    {sql}    ==    0"
+        if intent in _TEXT_CHECKS and check.kind in _TEXT_CHECKS.values():
+            return self.builtin_generator.generate_negated_keyword(
+                check.kind, test_data, expected
+            )
+        names_file = re.search(
+            r"\bfile\s*$|\bfile\s+(?:does|do|should)\b", check.subject
+        )
+        on_page = check.kind in ("exist", "present", "display", "contain")
+        if sql or names_file or intent not in _PAGE_CHECKS or not on_page:
+            return unconverted_step(sentence)
+        return self.web_generator.generate_absence_keyword(
+            check, sentence, test_data, self.library_context
+        )
+
+    def _generate_absence_keyword(
+        self, kind: str, sentence: str, test_data: str
+    ) -> str:
+        """Generate a check that a file or directory does not exist."""
+        data = test_data if find_path(test_data) else sentence
+        if self._is_ssh_context(sentence, test_data):
+            if kind == "directory":
+                keyword = self.ssh_generator.generate_directory_operations_keyword(
+                    data, "verify_not_exists"
                 )
             else:
-                keyword_line = self._determine_robot_keyword(
-                    description, test_data, expected
+                keyword = self.ssh_generator.generate_file_verification_keyword(
+                    data, should_exist=False
                 )
-                # Some steps need more than one keyword, one per line
-                lines.extend(f"    {line}" for line in split_keywords(keyword_line))
+            return _name_ssh_library(keyword)
+        return self.file_generator.generate_absence_keyword(data, kind)
 
-        return lines
+    def _recognize_intent(self, description: str, test_data: str) -> IntentType | None:
+        """Return what the step wants to do."""
+        return IntentRecognitionEngine.recognize_intent(
+            f"{description} {test_data}".lower()
+        )
 
     def detect_libraries(
         self, steps: list[dict[str, Any]], json_data: dict[str, Any] | None = None
@@ -192,8 +305,10 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
         self, description: str, test_data: str, expected: str
     ) -> str:
         """Determine Robot Framework keyword based on step content."""
-        combined = f"{description} {test_data}".lower()
-        intent = IntentRecognitionEngine.recognize_intent(combined)
+        guarded = self._generate_guarded_keywords(description, test_data, expected)
+        if guarded:
+            return guarded
+        intent = self._recognize_intent(description, test_data)
 
         combined_keywords = self._generate_combined_keywords(
             description, test_data, expected
@@ -233,6 +348,9 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
             ),
             IntentType.INPUT_PASSWORD: (
                 lambda: web.generate_password_keyword(test_data)
+            ),
+            IntentType.CREDENTIAL_INPUT: (
+                lambda: "\n".join(self._generate_credential_input_keywords(test_data))
             ),
             IntentType.CLICK_ACTION: (
                 lambda: web.generate_click_keyword(description, test_data)
@@ -433,11 +551,15 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
                 return _name_ssh_library(keywords)
             return keywords
 
-        # Check if this is SSH context but unrecognized operation
+        if _ONLY_WAITS.fullmatch(description.strip()):
+            return "No Operation"
         if self._is_ssh_context(description, test_data):
-            return "No Operation  # SSH operation not recognized"
-
-        return "No Operation"
+            logging = self.ssh_generator.generate_logging_keyword(
+                description, test_data
+            )
+            if logging:
+                return logging
+        return unconverted_step(description, test_data, expected)
 
     def _is_ssh_context(self, description: str, test_data: str) -> bool:
         """Check if the operation is in SSH context."""

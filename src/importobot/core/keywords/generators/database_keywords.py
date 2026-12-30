@@ -6,6 +6,10 @@ from urllib.parse import unquote
 
 from importobot import exceptions
 from importobot.core.keywords.base_generator import BaseKeywordGenerator
+from importobot.core.keywords.generators.step_meaning import (
+    refused_step,
+    unconverted_step,
+)
 from importobot.core.keywords.step_values import labelled_value
 from importobot.utils.step_comments import generate_step_comments
 from importobot.utils.step_processing import extract_step_information
@@ -173,7 +177,10 @@ class DatabaseKeywordGenerator(BaseKeywordGenerator):
         # Generate Robot keyword based on step content
         combined = f"{description} {test_data}".lower()
 
-        if "connect" in combined or "database" in combined:
+        refusal = refused_step(description, test_data, negatable=False)
+        if refusal:
+            keyword = refusal
+        elif "connect" in combined or "database" in combined:
             keyword = self.generate_connect_keyword(test_data)
         elif "query" in combined or "select" in combined:
             keyword = self.generate_query_keyword(test_data)
@@ -184,7 +191,7 @@ class DatabaseKeywordGenerator(BaseKeywordGenerator):
         elif "count" in combined or "row" in combined:
             keyword = self.generate_row_count_keyword(test_data)
         else:
-            keyword = "No Operation  # Database operation not recognized"
+            keyword = unconverted_step(description, test_data)
 
         lines.append(keyword)
         return lines

@@ -10,7 +10,7 @@ import yaml
 
 from importobot.core.pattern_matcher import IntentType, PatternMatcher
 
-EXPECTED_PATTERN_COUNT = 93
+EXPECTED_PATTERN_COUNT = 92
 YAML_CONFIG_PATH = (
     Path(__file__).parent.parent.parent
     / "src"
@@ -51,8 +51,8 @@ class TestYamlFileExists:
 class TestPatternCount:
     """Verify the expected number of patterns is present in the YAML."""
 
-    def test_pattern_count_is_93(self) -> None:
-        """YAML must contain exactly 93 pattern entries."""
+    def test_pattern_count_is_92(self) -> None:
+        """YAML must contain exactly 92 pattern entries."""
         with open(YAML_FILE_PATH, encoding="utf-8") as f:
             config = yaml.safe_load(f)
         entries = config.get("patterns", [])

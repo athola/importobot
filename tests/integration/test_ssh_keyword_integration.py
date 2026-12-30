@@ -464,7 +464,7 @@ class TestSSHKeywordIntegration:
             "Put File    ${SOURCE_FILE}    ${DESTINATION_PATH}" in robot_content
         )  # Default file transfer
         assert (
-            "No Operation  # SSH operation not recognized" in robot_content
+            "Fail    Step not converted: Unknown SSH operation" in robot_content
         )  # Unrecognized operation
 
     def test_ssh_keyword_generation_performance(self, tmp_path: Path) -> None:

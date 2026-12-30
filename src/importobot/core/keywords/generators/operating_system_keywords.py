@@ -5,6 +5,7 @@ import re
 from typing import Any, ClassVar
 
 from importobot.core.keywords.base_generator import BaseKeywordGenerator
+from importobot.core.keywords.generators.step_meaning import refused_step
 from importobot.utils.pattern_extraction import extract_pattern
 from importobot.utils.step_processing import extract_step_information
 from importobot.utils.validation.robot_validation import split_shell_words
@@ -403,7 +404,10 @@ class OperatingSystemKeywordGenerator(BaseKeywordGenerator):
         combined = f"{description} {test_data}".lower()
 
         # Determine the type of operation
-        if any(
+        refusal = refused_step(description, test_data, negatable=False)
+        if refusal:
+            keyword = refusal
+        elif any(
             file_op in combined
             for file_op in [
                 "file",

@@ -5,7 +5,13 @@ import re
 from typing import Any
 
 from importobot.core.keywords.base_generator import BaseKeywordGenerator
-from importobot.core.keywords.step_values import find_path
+from importobot.core.keywords.generators.step_meaning import (
+    denies_existence_of,
+    read_check,
+    refused_step,
+    unconverted_step,
+)
+from importobot.core.keywords.step_values import find_path, labelled_value
 from importobot.utils.pattern_extraction import extract_pattern
 from importobot.utils.step_processing import extract_step_information
 
@@ -38,6 +44,14 @@ class FileKeywordGenerator(BaseKeywordGenerator):
     def generate_exists_keyword(self, test_data: str) -> str:
         """Generate file exists verification keyword."""
         return f"File Should Exist    {find_path(test_data) or '${FILE_PATH}'}"
+
+    def generate_absence_keyword(self, test_data: str, kind: str = "file") -> str:
+        """Generate a check that a file or directory does not exist."""
+        if kind == "directory":
+            path = labelled_value(test_data, "directory", "dir", "folder")
+            path = path or find_path(test_data) or "${DIRECTORY_PATH}"
+            return f"Directory Should Not Exist    {path}"
+        return f"File Should Not Exist    {find_path(test_data) or '${FILE_PATH}'}"
 
     def generate_remove_keyword(self, test_data: str) -> str:
         """Generate file removal keyword."""
@@ -83,7 +97,7 @@ class FileKeywordGenerator(BaseKeywordGenerator):
             return self._extract_copy_move_arguments(
                 "Move File", description, test_data
             )
-        return "No Operation    # Generic file operation"
+        return unconverted_step(description, test_data)
 
     def _extract_copy_move_arguments(
         self, operation: str, description: str, test_data: str
@@ -135,7 +149,13 @@ class FileKeywordGenerator(BaseKeywordGenerator):
         # Generate Robot keyword based on step content
         combined = f"{description} {test_data}".lower()
 
-        if "transfer" in combined or "get file" in combined:
+        refusal = refused_step(description, test_data, negatable=True)
+        absent = denies_existence_of(read_check(description))
+        if refusal:
+            keyword = refusal
+        elif absent:
+            keyword = self.generate_absence_keyword(test_data, absent)
+        elif "transfer" in combined or "get file" in combined:
             keyword = self.generate_transfer_keyword(test_data)
         elif "exists" in combined or "verify" in combined:
             keyword = self.generate_exists_keyword(test_data)

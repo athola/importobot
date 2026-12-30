@@ -5,6 +5,12 @@ import shlex
 from typing import Any
 
 from importobot.core.keywords.base_generator import BaseKeywordGenerator
+from importobot.core.keywords.generators.step_meaning import (
+    denies_existence_of,
+    read_check,
+    refused_step,
+    unconverted_step,
+)
 from importobot.core.keywords_registry import RobotFrameworkKeywordRegistry
 from importobot.utils.pattern_extraction import extract_pattern
 from importobot.utils.step_comments import generate_step_comments
@@ -173,6 +179,22 @@ class SSHKeywordGenerator(BaseKeywordGenerator):
             return format_robot_framework_arguments("File Should Exist", file_path)
         return format_robot_framework_arguments("File Should Not Exist", file_path)
 
+    def generate_absence_keyword(self, description: str, test_data: str) -> str:
+        """Generate a check that a remote file or directory does not exist.
+
+        Returns an empty string if the description says something else.
+        """
+        absent = denies_existence_of(read_check(description))
+        if absent == "directory":
+            return self.generate_directory_operations_keyword(
+                test_data, "verify_not_exists"
+            )
+        if absent == "file":
+            return self.generate_file_verification_keyword(
+                test_data, should_exist=False
+            )
+        return ""
+
     def generate_file_creation_keyword(self, test_data: str) -> str:
         """Generate keywords that create a file on the remote host."""
         path = extract_pattern(test_data, r"(?:file|path):\s*([^,\s]+)")
@@ -305,12 +327,12 @@ class SSHKeywordGenerator(BaseKeywordGenerator):
             return self.generate_file_transfer_keyword(test_data, "upload")
         if any(op in combined for op in ["download", "get", "receive file"]):
             return self.generate_file_transfer_keyword(test_data, "download")
-        if "file should exist" in combined or "verify file" in combined:
-            return self.generate_file_verification_keyword(test_data, should_exist=True)
         if "file should not exist" in combined:
             return self.generate_file_verification_keyword(
                 test_data, should_exist=False
             )
+        if "file should exist" in combined or "verify file" in combined:
+            return self.generate_file_verification_keyword(test_data, should_exist=True)
         if "create file" in combined:
             return self.generate_file_creation_keyword(test_data)
         if "remove file" in combined or "delete file" in combined:
@@ -367,6 +389,12 @@ class SSHKeywordGenerator(BaseKeywordGenerator):
             return "No Operation  # SSHLibrary has no keyword to stop SSH logging"
         return ""
 
+    def generate_logging_keyword(self, description: str, test_data: str) -> str:
+        """Generate the keyword for a step about SSH logging, if it is one."""
+        return self._generate_logging_keywords(
+            f"{description} {test_data}".lower(), test_data
+        )
+
     def generate_step_keywords(self, step: dict[str, Any]) -> list[str]:
         """Generate Robot Framework keywords for an SSH-related step."""
         lines = []
@@ -390,7 +418,9 @@ class SSHKeywordGenerator(BaseKeywordGenerator):
         # Try different keyword generation methods in priority order
         # More specific patterns first to avoid conflicts
         keyword = (
-            self._generate_connection_keywords(combined, test_data)
+            refused_step(description, test_data, negatable=True)
+            or self.generate_absence_keyword(description, test_data)
+            or self._generate_connection_keywords(combined, test_data)
             or self._generate_authentication_keywords(combined, test_data)
             or self._generate_configuration_keywords(combined, test_data)
             or self._generate_logging_keywords(combined, test_data)
@@ -398,7 +428,7 @@ class SSHKeywordGenerator(BaseKeywordGenerator):
             or self._generate_file_operation_keywords(combined, test_data)
             or self._generate_directory_keywords(combined, test_data)
             or self._generate_command_execution_keywords(combined, test_data)
-            or "No Operation  # SSH operation not recognized"
+            or unconverted_step(description, test_data)
         )
 
         lines.extend(split_keywords(keyword))

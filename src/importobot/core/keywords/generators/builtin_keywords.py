@@ -4,7 +4,14 @@ import re
 from typing import Any
 
 from importobot.core.keywords.base_generator import BaseKeywordGenerator
-from importobot.core.keywords.step_values import labelled_value
+from importobot.core.keywords.generators.step_meaning import (
+    Polarity,
+    is_check,
+    read_check,
+    refused_step,
+    unconverted_step,
+)
+from importobot.core.keywords.step_values import labelled_value, quoted_value
 from importobot.core.pattern_matcher import LibraryDetector, RobotFrameworkLibrary
 from importobot.utils.step_comments import generate_step_comments
 from importobot.utils.step_processing import extract_step_information
@@ -47,7 +54,8 @@ class ConversionKeywordsMixin:
         if test_data.startswith("test_data_for_"):
             return (
                 "# Convert To Number requires structured test data. "
-                "Example: value: 123 or item: ${variable}"
+                "Example: value: 123 or item: ${variable}\n"
+                f"{unconverted_step('Convert to number', test_data)}"
             )
 
         value = self._extract_pattern(
@@ -195,6 +203,26 @@ class AssertionKeywordsMixin:
         item = expected.strip() or "${ITEM}"
         return f"Should Contain    {container}    {item}"
 
+    def generate_negated_keyword(self, kind: str, test_data: str, expected: str) -> str:
+        """Generate the opposite of one of the assertions about text.
+
+        Args:
+            kind: "contain", "start", "end" or "match"
+            test_data: Data that names the text
+            expected: What the text must not have
+        """
+        generate = {
+            "contain": self.generate_assert_contains_keyword,
+            "start": self.generate_should_start_with_keyword,
+            "end": self.generate_should_end_with_keyword,
+            "match": self.generate_should_match_keyword,
+        }[kind]
+        # A sentence such as "It has no errors" is not in the text either way
+        item = quoted_value(expected)
+        if not item and read_check(expected).polarity is Polarity.POSITIVE:
+            item = expected
+        return generate(test_data, item).replace("Should ", "Should Not ", 1)
+
     def generate_verification_keyword(
         self, description: str, test_data: str, expected: str
     ) -> str:
@@ -340,6 +368,7 @@ class BuiltInKeywordGenerator(
             # Add helpful parameter guidance comment
             guidance_comment = self._generate_parameter_guidance(description, test_data)
             lines.append(f"    {guidance_comment}")
+            lines.append(unconverted_step(description, test_data))
             return lines
 
         # Generate Robot keyword based on step content
@@ -352,6 +381,14 @@ class BuiltInKeywordGenerator(
     ) -> str:
         """Generate the appropriate BuiltIn keyword based on content."""
         combined = f"{description} {test_data}".lower()
+        check = read_check(description)
+        refusal = refused_step(
+            description, test_data, negatable=check.kind == "contain"
+        )
+        if refusal:
+            return refusal
+        if is_check(description) and check.is_negative:
+            return self.generate_negated_keyword("contain", test_data, expected)
 
         # Define keyword generation patterns
         keyword_patterns = {
@@ -382,7 +419,7 @@ class BuiltInKeywordGenerator(
             )
 
         # Default case
-        return "No Operation  # BuiltIn operation not recognized"
+        return unconverted_step(description, test_data)
 
     # Helper methods for the main class
     def _extract_pattern(self, text: str, pattern: str) -> str:

@@ -4,6 +4,10 @@ import re
 from typing import Any
 
 from importobot.core.keywords.base_generator import BaseKeywordGenerator
+from importobot.core.keywords.generators.step_meaning import (
+    refused_step,
+    unconverted_step,
+)
 from importobot.core.keywords.step_values import labelled_value, plain_value
 from importobot.utils.step_processing import extract_step_information
 
@@ -74,7 +78,10 @@ class APIKeywordGenerator(BaseKeywordGenerator):
         # Generate Robot keyword based on step content
         combined = f"{description} {test_data}".lower()
 
-        if "session" in combined or "create" in combined:
+        refusal = refused_step(description, test_data, negatable=False)
+        if refusal:
+            keyword = refusal
+        elif "session" in combined or "create" in combined:
             keyword = self.generate_session_keyword(test_data)
         elif (
             "request" in combined
@@ -87,7 +94,7 @@ class APIKeywordGenerator(BaseKeywordGenerator):
         elif "response" in combined or "status" in combined:
             keyword = self.generate_response_keyword(test_data)
         else:
-            keyword = "No Operation  # API operation not recognized"
+            keyword = unconverted_step(description, test_data)
 
         lines.append(keyword)
         return lines

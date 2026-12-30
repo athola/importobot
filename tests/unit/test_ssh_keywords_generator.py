@@ -729,7 +729,7 @@ class TestSSHStepKeywords:
         assert len(result) == 3
         assert result[0] == "# Step: Perform unknown operation"
         assert result[1] == "    # Test Data: some unknown data"
-        assert result[2] == "No Operation  # SSH operation not recognized"
+        assert result[2] == "Fail    Step not converted: Perform unknown operation"
 
     def test_generate_step_keywords_minimal_step_data(
         self, ssh_generator: SSHKeywordGenerator
@@ -739,7 +739,7 @@ class TestSSHStepKeywords:
         result = ssh_generator.generate_step_keywords(step)
 
         assert len(result) == 1
-        assert result[0] == "No Operation  # SSH operation not recognized"
+        assert result[0] == "Fail    Step not converted: empty step"
 
     def test_generate_step_keywords_directory_operations(
         self, ssh_generator: SSHKeywordGenerator

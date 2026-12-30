@@ -42,6 +42,10 @@ class RobotFrameworkKeywordRegistry:
                 "args": ["container", "item"],
                 "description": "Assert contains",
             },
+            "Should Not Contain": {
+                "args": ["container", "item"],
+                "description": "Assert does not contain",
+            },
             "Sleep": {"args": ["time"], "description": "Sleep for specified time"},
             "No Operation": {"args": [], "description": "Do nothing"},
             "Fail": {"args": ["message"], "description": "Fail test with message"},
@@ -72,13 +76,25 @@ class RobotFrameworkKeywordRegistry:
                 "args": ["string", "prefix"],
                 "description": "Verify prefix",
             },
+            "Should Not Start With": {
+                "args": ["string", "prefix"],
+                "description": "Assert string does not start with prefix",
+            },
             "Should End With": {
                 "args": ["string", "suffix"],
                 "description": "Verify suffix",
             },
+            "Should Not End With": {
+                "args": ["string", "suffix"],
+                "description": "Assert string does not end with suffix",
+            },
             "Should Match": {
                 "args": ["string", "pattern"],
                 "description": "Verify pattern match",
+            },
+            "Should Not Match": {
+                "args": ["string", "pattern"],
+                "description": "Assert string does not match pattern",
             },
             "Evaluate": {"args": ["expression"], "description": "Evaluate expression"},
             "Run Keyword If": {
@@ -134,6 +150,10 @@ class RobotFrameworkKeywordRegistry:
             "Directory Should Exist": {
                 "args": ["path"],
                 "description": "Assert directory exists",
+            },
+            "Directory Should Not Exist": {
+                "args": ["path"],
+                "description": "Assert directory does not exist",
             },
             "Get File": {"args": ["path"], "description": "Read file content"},
             "Append To File": {
@@ -334,6 +354,10 @@ class RobotFrameworkKeywordRegistry:
                 "args": ["locator", "expected"],
                 "description": "Check the text of an element",
             },
+            "Element Should Not Contain": {
+                "args": ["locator", "text"],
+                "description": "Check that an element does not have a text",
+            },
             "Unselect Checkbox": {
                 "args": ["locator"],
                 "description": "Clear a checkbox",
@@ -366,6 +390,14 @@ class RobotFrameworkKeywordRegistry:
             "Page Should Contain": {
                 "args": ["text"],
                 "description": "Assert page contains text",
+            },
+            "Page Should Not Contain": {
+                "args": ["text"],
+                "description": "Assert page does not contain text",
+            },
+            "Page Should Not Contain Element": {
+                "args": ["locator"],
+                "description": "Assert page does not contain element",
             },
             "Element Should Be Visible": {
                 "args": ["locator"],
@@ -585,6 +617,18 @@ class RobotFrameworkKeywordRegistry:
             "Element Should Be Visible": {
                 "args": ["locator"],
                 "description": "Assert element visible",
+            },
+            "Page Should Not Contain Text": {
+                "args": ["text"],
+                "description": "Assert screen does not contain text",
+            },
+            "Page Should Not Contain Element": {
+                "args": ["locator"],
+                "description": "Assert screen does not contain element",
+            },
+            "Element Should Not Contain Text": {
+                "args": ["locator", "text"],
+                "description": "Check that an element does not have a text",
             },
             "Wait Until Element Is Visible": {
                 "args": ["locator", "timeout=None"],

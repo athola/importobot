@@ -44,10 +44,6 @@ patterns:
     pattern: '\b(?:file.*should.*exist|file.*exists)\b'
     priority: 6
 
-  - intent: FILE_REMOVE
-    pattern: '\b(?:file.*should.*not.*exist|remove.*file)\b'
-    priority: 6
-
   # Database operations (more specific patterns first)
   - intent: DATABASE_CONNECT
     pattern: '\b(?:connect|establish|open).*(?:database|db connection)\b'

@@ -5,6 +5,12 @@ from typing import Any
 
 from importobot import config
 from importobot.core.keywords.base_generator import BaseKeywordGenerator
+from importobot.core.keywords.generators.step_meaning import (
+    Check,
+    read_check,
+    refused_step,
+    unconverted_step,
+)
 from importobot.core.keywords.step_values import (
     labelled_value,
     plain_value,
@@ -211,6 +217,17 @@ class WebKeywordGenerator(BaseKeywordGenerator):
             - SeleniumLibrary.Page Should Contain (for web)
             - Default to SeleniumLibrary if no proper match can be determined
         """
+        if not labelled_value(test_data, *_TEXT_LABELS):
+            outcome = read_check(expected)
+            # Messages say "does not exist" themselves; "is not displayed" is about them
+            if outcome.is_negative and outcome.kind in (
+                "display",
+                "present",
+                "contain",
+            ):
+                return self.generate_absence_keyword(
+                    outcome, expected, test_data, library_context
+                )
         text_to_verify = self._extract_verification_text(test_data, expected)
         container = labelled_value(test_data, "container")
         if container:
@@ -235,6 +252,53 @@ class WebKeywordGenerator(BaseKeywordGenerator):
         # Default to SeleniumLibrary if no proper match can be determined
         return f"SeleniumLibrary.Page Should Contain    {text_to_verify}"
 
+    def generate_absence_keyword(
+        self, check: Check, statement: str, test_data: str, library_context: set[Any]
+    ) -> str:
+        """Generate a check that a text or an element is not on the page.
+
+        The text must be given as such. A description of what must be absent is never
+        on the page itself, so looking for it would always succeed.
+
+        Args:
+            check: What the statement denies
+            statement: The sentence that says what must be absent
+            test_data: Data of the step
+            library_context: Libraries the test needs
+        """
+        given = plain_value(test_data)
+        named = labelled_value(test_data, *_TEXT_LABELS, "error", "warning", "alert")
+        text = (
+            named
+            or quoted_value(statement)
+            or quoted_value(test_data)
+            or ("" if _URL_PATTERN.fullmatch(given) else given)
+        )
+        container = labelled_value(test_data, "container")
+        if container:
+            return (
+                f"Should Not Contain    {container}    {text or '${UNEXPECTED_TEXT}'}"
+            )
+
+        mobile = RobotFrameworkLibrary.APPIUM_LIBRARY in library_context
+        library = "AppiumLibrary" if mobile else "SeleniumLibrary"
+        text_suffix = " Text" if mobile else ""
+        element = labelled_value(test_data, "element", "locator")
+        if element and (named or check.kind == "contain"):
+            keyword = f"Element Should Not Contain{text_suffix}    {element}"
+        elif element:
+            # An element that is only hidden still exists
+            hidden = check.kind == "display" and not mobile
+            name = (
+                "Element Should Not Be Visible"
+                if hidden
+                else ("Page Should Not Contain Element")
+            )
+            return f"{library}.{name}    {element}"
+        else:
+            keyword = f"Page Should Not Contain{text_suffix}"
+        return f"{library}.{keyword}    {text or '${UNEXPECTED_TEXT}'}"
+
     def generate_step_keywords(self, step: dict[str, Any]) -> list[str]:
         """Generate Robot Framework keywords for a web-related step."""
         lines = []
@@ -248,7 +312,10 @@ class WebKeywordGenerator(BaseKeywordGenerator):
         # Generate Robot keyword based on step content
         combined = f"{description} {test_data}".lower()
 
-        if "browser" in combined or "open" in combined:
+        refusal = refused_step(description, test_data, negatable=False)
+        if refusal:
+            keyword = refusal
+        elif "browser" in combined or "open" in combined:
             keyword = self.generate_browser_keyword(test_data)
         elif "navigate" in combined or "url" in combined:
             keyword = self.generate_url_keyword(test_data)
@@ -259,7 +326,7 @@ class WebKeywordGenerator(BaseKeywordGenerator):
         elif "click" in combined or "button" in combined:
             keyword = self.generate_click_keyword(description)
         else:
-            keyword = "No Operation  # Web operation not recognized"
+            keyword = unconverted_step(description, test_data)
 
         lines.append(keyword)
         return lines

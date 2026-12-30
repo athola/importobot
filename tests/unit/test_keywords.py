@@ -50,12 +50,12 @@ class TestGenericKeywordGeneratorCore:
     def test_determine_robot_keyword_unknown_intent(
         self, generator: GenericKeywordGenerator
     ) -> None:
-        """Test that unknown intents are handled gracefully with No Operation."""
+        """Test that unknown intents give a step that fails."""
         description = "unknown action"
         test_data = "some data"
         expected = ""
         result = generator._determine_robot_keyword(description, test_data, expected)
-        assert result == "No Operation"
+        assert result == "Fail    Step not converted: unknown action"
 
 
 class TestGenericKeywordGeneratorWeb:

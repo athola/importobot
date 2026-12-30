@@ -190,10 +190,9 @@ class TestGenerateStepKeywords:
 
         result = generator.generate_step_keywords(step)
         assert isinstance(result, list)
-        # recognize_intent is called twice now:
-        # 1) to check for credential_input composite intent
-        # 2) in _determine_robot_keyword for actual keyword generation
-        assert mock_intent_engine.recognize_intent.call_count == 2
+        mock_intent_engine.recognize_intent.assert_called_once_with(
+            "click submit button "
+        )
 
     def test_generate_multiple_keywords_from_single_step(self) -> None:
         """Test that a single step with multiple test data parts generates "
@@ -396,7 +395,7 @@ class TestIntentHandling:
         # pylint: disable=protected-access
         result = generator._determine_robot_keyword("unknown action", "", "")
 
-        assert result == "No Operation"
+        assert result == "Fail    Step not converted: unknown action"
 
     @patch("importobot.core.keyword_generator.IntentRecognitionEngine")
     @patch("importobot.core.keyword_generator.BuiltInKeywordGenerator")
