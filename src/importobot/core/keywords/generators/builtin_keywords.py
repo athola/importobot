@@ -1,5 +1,6 @@
 """BuiltIn Robot Framework keyword generation."""
 
+import json
 import re
 from typing import Any
 
@@ -13,8 +14,10 @@ from importobot.core.keywords.generators.step_meaning import (
 )
 from importobot.core.keywords.step_values import labelled_value, quoted_value
 from importobot.core.pattern_matcher import LibraryDetector, RobotFrameworkLibrary
+from importobot.utils.field_extraction import as_text
 from importobot.utils.step_comments import generate_step_comments
 from importobot.utils.step_processing import extract_step_information
+from importobot.utils.validation import mark_imported_text, unmark_imported_text
 
 
 class ConversionKeywordsMixin:
@@ -66,6 +69,7 @@ class ConversionKeywordsMixin:
         return f"Convert To Number    {value}"
 
 
+_ITEM = re.compile(r'(?:"[^"]*"|[^,\n])+')
 _VARIABLE_NAME = re.compile(r"\\*([$@&]?)(?:([\w.-]+)|\{([\w.-]+)\})")
 
 
@@ -297,6 +301,25 @@ class ControlFlowKeywordsMixin:
         return f"Fail    {message}"
 
 
+def _parse_json(text: str) -> Any:
+    """Return the value of imported text in JSON format, or None."""
+    try:
+        return json.loads(unmark_imported_text(text))
+    except ValueError:
+        return None
+
+
+def _as_argument(value: Any) -> str:
+    """Return a value that was read from imported text as one argument."""
+    return mark_imported_text(as_text(value))
+
+
+def _split_items(text: str) -> list[str]:
+    """Split text at its commas and line breaks, except inside of double quotes."""
+    items = (item.strip() for item in _ITEM.findall(unmark_imported_text(text)))
+    return [re.sub(r'^"([^"]*)"$', r"\1", item) for item in items if item]
+
+
 class DataStructureKeywordsMixin:
     """Mixin for data structure keywords."""
 
@@ -322,7 +345,10 @@ class DataStructureKeywordsMixin:
             or test_data.strip()
             or "${ITEMS}"
         )
-        return f"Create List    {items}"
+        values = _parse_json(items)
+        if not isinstance(values, list):
+            values = _split_items(re.sub(r"^\[(.*)\]$", r"\1", items))
+        return "    ".join(["Create List", *map(_as_argument, values)])
 
     def generate_create_dictionary_keyword(self, test_data: str) -> str:
         """Generate Create Dictionary keyword."""
@@ -331,7 +357,16 @@ class DataStructureKeywordsMixin:
             or test_data.strip()
             or "${KEY}=${VALUE}"
         )
-        return f"Create Dictionary    {pairs}"
+        values = _parse_json(pairs)
+        if isinstance(values, dict):
+            items = [f"{key}={as_text(value)}" for key, value in values.items()]
+        else:
+            # "name: value" as well as "name=value"
+            items = [
+                re.sub(r"^([^:=]+?)\s*[:=]\s*", r"\1=", item)
+                for item in _split_items(pairs)
+            ]
+        return "    ".join(["Create Dictionary", *map(_as_argument, items)])
 
     def generate_comparison_keyword(self, description: str, test_data: str) -> str:
         """Generate comparison keyword based on description."""

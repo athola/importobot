@@ -328,6 +328,24 @@ def test_dictionary_keys_are_not_evaluated(field: str) -> None:
                 assert "${{" not in token.value
 
 
+@pytest.mark.parametrize(
+    ("step", "data"),
+    [
+        ("Create list", '["\\u0024{{pwn()}}"]'),
+        ("Create dictionary", '{"\\u0024{{pwn()}}": "\\u0024{{pwn()}}"}'),
+        ("Fill form", '{"username": "\\u0024{{pwn()}}", "password": "x"}'),
+        ("Call the API", '{"url": "/u", "body": "\\u0024{{pwn()}}"}'),
+    ],
+)
+def test_text_decoded_from_json_is_not_evaluated(step: str, data: str) -> None:
+    """A dollar sign written as a JSON escape is only visible after decoding."""
+    case = {"name": "T", "steps": [_step(step, data)]}
+    for statement in ast.walk(_convert(case)):
+        for token in getattr(statement, "tokens", ()):
+            if token.type != Token.COMMENT:
+                assert "${{" not in token.value
+
+
 @pytest.mark.parametrize("name", ["${x}", "{x}", "@{x}", "&{x}", "\\${x}", "$x", "x"])
 @pytest.mark.parametrize(
     "read", ["Get variable|name: {}", "Set variable|name: {} scope: suite, value: 1"]

@@ -613,6 +613,35 @@ def test_failed_upload_is_not_checked_as_a_success() -> None:
     assert keywords[-1] == "Fail    Step not converted: It is not uploaded successfully"
 
 
+@pytest.mark.parametrize(
+    ("step", "expected"),
+    [
+        (("Create list", "1, 2, 3", ""), "Create List    1    2    3"),
+        (("Create list", "items: a b, c", ""), "Create List    a b    c"),
+        (("Create list", '["a, b", 2]', ""), "Create List    a, b    2"),
+        (("Create list", "[a, b]", ""), "Create List    a    b"),
+        (("Create list", "${ITEMS}", ""), "Create List    ${ITEMS}"),
+        (
+            ("Create dictionary", "a: 1, b: x=y", ""),
+            "Create Dictionary    a=1    b=x=y",
+        ),
+        (("Create dictionary", "a=1, b=2", ""), "Create Dictionary    a=1    b=2"),
+        (
+            ("Create dictionary", "pairs: a=1, b=2", ""),
+            "Create Dictionary    a=1    b=2",
+        ),
+        (
+            ("Create dictionary", '{"a": "1, 2", "b": 2}', ""),
+            "Create Dictionary    a=1, 2    b=2",
+        ),
+    ],
+    ids=str,
+)
+def test_collections_get_one_argument_per_item(step: Step, expected: str) -> None:
+    """One argument with commas in it would be a single item."""
+    assert _keywords(step) == [expected]
+
+
 def test_an_equals_sign_does_not_make_an_argument_a_setting() -> None:
     """Run Process would read shell=1 as an option of its own."""
     steps: list[Step] = [
