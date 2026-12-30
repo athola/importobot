@@ -11,7 +11,6 @@ from __future__ import annotations
 import importlib
 import json
 import time
-from collections.abc import Hashable
 from dataclasses import dataclass
 from typing import Any, Protocol, cast
 
@@ -243,8 +242,10 @@ class PerformanceCache:
 
     def _build_cache_key(self, namespace: str, data: Any) -> _CacheKey:
         """Build an internal cache key without forcing serialization when possible."""
-        if isinstance(data, Hashable):
-            return _CacheKey(namespace, data, False)
+        # 1, True and 1.0 are equal but have different text, so the type is part of
+        # the key. A tuple can hold them too, so it is found by identity instead.
+        if isinstance(data, str | int | float | None):
+            return _CacheKey(namespace, (type(data), data), False)
         return _CacheKey(namespace, id(data), True)
 
     def _evict_oldest_string_entry(self) -> None:

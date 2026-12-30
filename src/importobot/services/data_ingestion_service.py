@@ -138,6 +138,8 @@ class FileContentCache:
 
         if entry["mtime"] != current_mtime:
             self._evict_key(cache_key)
+            self._cache_misses += 1
+            self._emit_cache_metrics()
             return None
 
         entry["accessed"] = current_time
