@@ -353,3 +353,26 @@ def test_stored_text_is_not_run_when_read_back(
 
     assert pwned == []
     assert failures == 0 or name[0] in "@&"
+
+
+@pytest.mark.usefixtures("renderer")
+@pytest.mark.parametrize("prefix", ["", "\\", "\\\\"])
+@pytest.mark.parametrize("sigil", ["$", "@", "&"])
+def test_unreadable_steps_do_not_run_python(sigil: str, prefix: str) -> None:
+    """The message shows the step as JSON, which doubles its backslashes."""
+    ran: list[int] = []
+    text = f"{prefix}{sigil}{{{{$record.append(1) or 'x'}}}}"
+    for step in ({"unknown": text}, {text: "value"}, [text]):
+        model = _convert({"name": "T", "steps": [step]})
+        messages = [
+            node.get_value(Token.ARGUMENT)
+            for node in ast.walk(model)
+            if isinstance(node, KeywordCall) and node.keyword == "Fail"
+        ]
+        assert len(messages) == 1
+        assert messages[0].startswith("Step not converted: ")
+
+        variables = Variables()
+        variables["${record}"] = ran
+        variables.replace_string(messages[0])
+        assert not ran
