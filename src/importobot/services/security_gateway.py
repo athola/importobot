@@ -1,6 +1,6 @@
 """Security gateway service for API input validation and sanitization.
 
-Implements centralized security hardening identified in the staff review:
+Implements centralized security hardening:
 - Centralized input sanitization at API boundaries
 - JSON deserialization with validation
 - Unified security checks across file operations

@@ -1,6 +1,6 @@
 """Performance optimization service with caching and lazy evaluation.
 
-Addresses performance bottlenecks identified in the staff review:
+Addresses performance bottlenecks:
 - Repeated string operations (str(data).lower())
 - JSON serialization without caching
 - Expensive computation repetition

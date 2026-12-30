@@ -61,9 +61,10 @@ class HierarchicalClassifier:
     This prevents the system from confidently classifying random data as a
     specific format while maintaining discrimination between actual formats.
 
-    Fast paths are integrated at both stages while maintaining mathematical rigor:
-    - Stage 1 fast path: Check for strong test data indicators
-    - Stage 2 fast path: Check for unique format-specific field combinations
+    Both stages look for clear signs first:
+    - Stage 1: strong test data indicators replace the full validation
+    - Stage 2: a unique field combination raises that format to at least 0.9; the
+      posteriors of all formats are computed either way
     """
 
     # Stage 1 thresholds
@@ -128,9 +129,6 @@ class HierarchicalClassifier:
 
         Stage 1: Validate input represents test management data
         Stage 2: Discriminate between specific test formats (if Stage 1 passes)
-
-        Fast paths maintain mathematical rigor by only short-circuiting when
-        evidence is strong.
 
         Args:
             data: Input data to classify
