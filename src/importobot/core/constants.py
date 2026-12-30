@@ -18,11 +18,12 @@ TEST_DATA_FIELD_NAMES: list[str] = [
     "input",
 ]
 
-# Step description field names
+# Step description field names, in the order they are tried
 STEP_DESCRIPTION_FIELD_NAMES: list[str] = [
     "step",
     "description",
     "action",
+    "instruction",
     "stepDescription",
     "step_description",
 ]

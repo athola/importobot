@@ -3,7 +3,11 @@
 from dataclasses import dataclass
 from typing import Any
 
-from importobot.core.constants import EXPECTED_RESULT_FIELD_NAMES, TEST_DATA_FIELD_NAMES
+from importobot.core.constants import (
+    EXPECTED_RESULT_FIELD_NAMES,
+    STEP_DESCRIPTION_FIELD_NAMES,
+    TEST_DATA_FIELD_NAMES,
+)
 
 
 @dataclass(frozen=True)
@@ -59,7 +63,7 @@ PARAMETERS_FIELDS = FieldGroup(
 
 # Step field groups
 STEP_ACTION_FIELDS = FieldGroup(
-    fields=("step", "description", "action", "instruction"),
+    fields=tuple(STEP_DESCRIPTION_FIELD_NAMES),
     description="Step action or instruction",
 )
 

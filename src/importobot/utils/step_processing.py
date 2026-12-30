@@ -38,7 +38,7 @@ def extract_step_information(step: dict[str, Any]) -> tuple[str, str, str]:
     Returns:
         Tuple of (description, test_data, expected_result)
     """
-    description = extract_field(step, ["step", "description", "action", "instruction"])
+    description = extract_field(step, STEP_DESCRIPTION_FIELD_NAMES)
     test_data = extract_field(step, TEST_DATA_FIELD_NAMES)
     expected = extract_field(step, EXPECTED_RESULT_FIELD_NAMES)
 

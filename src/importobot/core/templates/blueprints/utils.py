@@ -7,6 +7,7 @@ from typing import Any
 
 from importobot.core.constants import (
     EXPECTED_RESULT_FIELD_NAMES,
+    STEP_DESCRIPTION_FIELD_NAMES,
     TEST_DATA_FIELD_NAMES,
 )
 from importobot.utils.validation import sanitize_test_name
@@ -40,10 +41,7 @@ def get_steps(test_case: dict[str, Any]) -> list[Step]:
 def iter_step_text(step: Step) -> Iterable[str]:
     """Yield textual fields from a step in priority order."""
     fields = (
-        "description",
-        "action",
-        "step",
-        "instruction",
+        *STEP_DESCRIPTION_FIELD_NAMES,
         *TEST_DATA_FIELD_NAMES,
         *EXPECTED_RESULT_FIELD_NAMES,
     )
