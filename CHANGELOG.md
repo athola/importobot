@@ -373,8 +373,8 @@ stats = detection_cache.get_stats()
 - Durations are no longer negative after the system clock is set back.
 - `BronzeLayer` no longer warns about its own default lifetime.
 - SSH configuration steps pass their options by name (`timeout=30`).
-  SSHLibrary rejected the old form. "Set default configuration" steps now
-  use `Set Default Configuration` instead of the client keyword.
+  SSHLibrary rejected the old form. "Set default SSH configuration" steps now
+  use `Set Default Configuration`.
 - Templates from `--robot-template` no longer affect later calls to the
   CLI entry point in the same process.
 - `pip install importobot` now works without dev dependencies: `pyyaml`,
@@ -402,6 +402,26 @@ stats = detection_cache.get_stats()
   `uv sync --dev`. They needed `make init` before.
 - The interactive demo ends with a message when there is no terminal.
 - A context cleanup that takes no measurable time counts as the shortest one.
+- SSH steps are chosen by their wording, not by parts of words or by values.
+  `systemctl restart nginx` became `Start Command`, which does not wait for the
+  command or notice that it failed. A password login to a host called `monkey`,
+  or with "key" in the password, became a login with a public key. Closing the
+  connection to a firewall closed all connections. Convert such suites again.
+- A step that executes a command and reads its output runs the command. It used
+  to become `Read Command Output` alone.
+- A transfer from the remote machine is a download. "Transfer file via ssh" with
+  a remote and a local path used to upload, and so did "from the server"; "to
+  the target server" used to download.
+- "Transfer file" with two local paths copies the file. It was only read.
+- `Create File` gets the path and the content in the right order when a step
+  names the content first, and it uses a variable called `${content}`.
+- Suggested comparison steps compare the outputs of the same command only. A
+  SHA-256 hash was compared with an MD5 hash. Applying suggestions twice adds
+  nothing the second time.
+- Parameters that Zephyr keeps inside an object count as defined, and the
+  suggested default of `report_name` is no longer a port number.
+- `PerformanceCache` does not return the text of `1` for `True`, and the file
+  cache counts a changed file as a miss.
 
 ### Technical Details
 
