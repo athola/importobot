@@ -83,6 +83,8 @@ Strong evidence is raised by a fixed factor and capped: by 1.5 for U > 0.9, by 1
 P(E | format) = P(C | format) × P(Q | format) × P(U | format)
 ```
 
+A penalty factor lowers this likelihood in three cases: 0.01 if a field does not match its pattern, 0.1 if TestRail or TestLink has only a few general fields, and 0.05 if a format that depends on required fields lacks one.
+
 The independence assumption simplifies computation while preserving accuracy across our test corpus.
 
 *Implementation*: [Source Code - `src/importobot/medallion/bronze/evidence_accumulator.py`](../src/importobot/medallion/bronze/evidence_accumulator.py)
