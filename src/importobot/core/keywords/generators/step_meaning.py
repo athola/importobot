@@ -39,6 +39,54 @@ class Check:
         return self.polarity is Polarity.NEGATIVE
 
 
+@dataclass(frozen=True)
+class Count:
+    """A number, and the operator that compares a value to it.
+
+    The operator is empty when the text does not give one limit.
+    """
+
+    operator: str
+    number: str
+
+
+_NUMBER_WORDS = {"one": "1", "two": "2", "three": "3", "four": "4", "five": "5"}
+_COUNTED = r"(?:rows?|records?|results?|entries|entry|items?|elements?)"
+_NUMBER = re.compile(
+    rf"(?<![\w.])(?P<value>\d{{1,3}}(?:,\d{{3}})+|\d+|{'|'.join(_NUMBER_WORDS)})\b"
+    rf"(?P<unit>(?:\s+or\s+\w+)?\s+(?:\w+\s+)?{_COUNTED}\b)?",
+    re.IGNORECASE,
+)
+_NONE = re.compile(rf"\b(?:no|zero)\s+(?:\w+\s+)?{_COUNTED}\b", re.IGNORECASE)
+_RANGE = re.compile(r"\bbetween\b|\d\s*(?:-|to)\s*$", re.IGNORECASE)
+_LIMITS_BEFORE = tuple(
+    (operator, re.compile(rf"(?:{words})\s*$", re.IGNORECASE))
+    for operator, words in (
+        (
+            ">=",
+            r">=|≥|\bat\s+least|\bmin(?:imum)?(?:\s+of)?"
+            r"|\bnot?\s+(?:less|fewer)\s+than|\bgreater\s+than\s+or\s+equal\s+to",
+        ),
+        (
+            "<=",
+            r"<=|≤|\bat\s+most|\bmax(?:imum)?(?:\s+of)?|\bup\s+to"
+            r"|\bnot?\s+(?:more|greater)\s+than|\bless\s+than\s+or\s+equal\s+to"
+            r"|(?:\bnot|n['\u2019]t)\s+exceed",
+        ),
+        ("!=", r"!=|<>|(?:\bnot|n['\u2019]t)(?:\s+(?:be|equal|return|have))?"),
+        (">", r">|\b(?:more|greater)\s+than|\bover|\babove|\bexceeds?"),
+        ("<", r"<|\b(?:fewer|less)\s+than|\bunder|\bbelow"),
+    )
+)
+_LIMITS_AFTER = tuple(
+    (operator, re.compile(rf"\s*(?:{_COUNTED}\s+)?(?:{words})", re.IGNORECASE))
+    for operator, words in (
+        (">=", r"\+|or\s+(?:more|greater)\b"),
+        ("<=", r"or\s+(?:fewer|less)\b"),
+        ("", r"(?:-|to\s)\s*\d"),
+    )
+)
+
 # Text a step quotes, such as a message on the page, says nothing about the check
 _QUOTED = re.compile(
     r"\"[^\"]*\"|“[^”]*”|(?<!\w)'[^']*'(?!\w)"
@@ -185,6 +233,33 @@ def denies_existence_of(check: Check) -> str:
     return ""
 
 
+def read_count(text: str) -> Count | None:
+    """Return the number a text states and how a value compares to it."""
+    if _NONE.search(text):
+        return Count("==", "0")
+    # "one of them" states no number
+    numbers = [
+        number
+        for number in _NUMBER.finditer(text)
+        if number.group("unit") or number.group("value")[0].isdigit()
+    ]
+    if not numbers:
+        return None
+    # "status 200 and 3 rows": the number next to what is counted
+    counted = [number for number in numbers if number.group("unit")]
+    if len(numbers) > 1 and len(counted) != 1:
+        return Count("", "")
+    number = (counted or numbers)[0]
+    before, after = text[: number.start()], text[number.end("value") :]
+    if _RANGE.search(before):
+        return Count("", "")
+    operator = next(
+        (name for name, limit in _LIMITS_BEFORE if limit.search(before)), ""
+    ) or next((name for name, limit in _LIMITS_AFTER if limit.match(after)), "==")
+    value = number.group("value").lower().replace(",", "")
+    return Count(operator, _NUMBER_WORDS.get(value, value))
+
+
 def unconverted_step(*texts: str) -> str:
     """Return a step that fails and names the first of the texts that is not empty.
 
@@ -218,11 +293,13 @@ def refused_step(description: str, test_data: str = "", *, negatable: bool) -> s
 
 __all__ = [
     "Check",
+    "Count",
     "Polarity",
     "denies_existence_of",
     "is_check",
     "is_prohibition",
     "read_check",
+    "read_count",
     "refused_step",
     "unconverted_step",
 ]

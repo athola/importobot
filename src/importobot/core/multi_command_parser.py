@@ -9,12 +9,19 @@ import re
 
 from importobot.core.keywords.generators.api_keywords import APIKeywordGenerator
 from importobot.core.keywords.generators.builtin_keywords import BuiltInKeywordGenerator
-from importobot.core.keywords.generators.database_keywords import find_sql
+from importobot.core.keywords.generators.database_keywords import (
+    DatabaseKeywordGenerator,
+    find_sql,
+)
+from importobot.core.keywords.generators.step_meaning import read_count
 from importobot.core.pattern_matcher import LibraryDetector, RobotFrameworkLibrary
 from importobot.utils.validation.robot_validation import split_shell_words
 
 _FORM = re.compile(
     r"\b(?:fill|enter|input|forms?|details|credentials)\b", re.IGNORECASE
+)
+_COUNTS_ROWS = re.compile(
+    r"\b(?:returns?|rows?|records?|results?|count)\b", re.IGNORECASE
 )
 
 
@@ -273,13 +280,16 @@ class MultiCommandParser:
         self, description: str, parsed_data: dict[str, str], expected: str
     ) -> list[str]:
         """Generate database operation keywords."""
-        _ = description  # kept for a consistent interface
         sql = next((sql for sql in map(find_sql, parsed_data.values()) if sql), "")
         if not sql:
             return []
-        count = re.search(r"\d+", expected) if "return" in expected.lower() else None
-        if count:
-            return [f"Check Row Count    {sql}    ==    {count.group()}"]
+        if _COUNTS_ROWS.search(expected) and read_count(expected):
+            generator = DatabaseKeywordGenerator()
+            return [
+                generator.generate_row_count_keyword(
+                    f"sql: {sql}", expected, description
+                )
+            ]
         return [f"Query    {sql}"]
 
     def _generate_api_keywords(

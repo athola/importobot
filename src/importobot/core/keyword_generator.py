@@ -24,6 +24,7 @@ from importobot.core.keywords.generators.step_meaning import (
     is_check,
     is_prohibition,
     read_check,
+    read_count,
     unconverted_step,
 )
 from importobot.core.keywords.generators.web_keywords import WebKeywordGenerator
@@ -380,7 +381,9 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
                 lambda: database.generate_modify_keyword(test_data)
             ),
             IntentType.DATABASE_ROW_COUNT: (
-                lambda: database.generate_row_count_keyword(test_data, expected)
+                lambda: database.generate_row_count_keyword(
+                    test_data, expected, description
+                )
             ),
             # API operations
             IntentType.API_REQUEST: (
@@ -513,9 +516,7 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
                 self.builtin_generator.generate_get_length_keyword(test_data)
             ),
             IntentType.LENGTH_SHOULD_BE: lambda: (
-                self.builtin_generator.generate_length_should_be_keyword(
-                    test_data, expected
-                )
+                self._generate_length_check(description, test_data, expected)
             ),
             IntentType.SHOULD_START_WITH: lambda: (
                 self.builtin_generator.generate_should_start_with_keyword(
@@ -752,8 +753,8 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
                 f"{expected.strip() or '${EXPECTED}'}"
             )
         if _LENGTH.search(text):
-            if re.search(r"\d", expected):
-                return builtin.generate_length_should_be_keyword(test_data, expected)
+            if read_count(expected):
+                return self._generate_length_check(description, test_data, expected)
             return builtin.generate_get_length_keyword(test_data)
         if _COUNT.search(text):
             container = (
@@ -762,14 +763,26 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
                 or "${CONTAINER}"
             )
             item = labelled_value(test_data, "item", "element") or "${ITEM}"
-            number = re.search(r"\d+", expected)
-            if number:
+            count = read_count(expected)
+            if count and count.operator != "==":
+                return unconverted_step(description, test_data)
+            if count:
                 return (
-                    f"Should Contain X Times    {container}    {item}    "
-                    f"{number.group()}"
+                    f"Should Contain X Times    {container}    {item}    {count.number}"
                 )
             return f"Get Count    {container}    {item}"
         return ""
+
+    def _generate_length_check(
+        self, description: str, test_data: str, expected: str
+    ) -> str:
+        """Generate a check of a length. There is no keyword for limits."""
+        count = read_count(expected) or read_count(description)
+        if count and count.operator != "==":
+            return unconverted_step(description, test_data)
+        return self.builtin_generator.generate_length_should_be_keyword(
+            test_data, expected
+        )
 
     def _generate_security_warnings(self, test_data: str) -> list[str]:
         """Generate security warnings for sensitive data in test data."""

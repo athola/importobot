@@ -7,6 +7,7 @@ from urllib.parse import unquote
 from importobot import exceptions
 from importobot.core.keywords.base_generator import BaseKeywordGenerator
 from importobot.core.keywords.generators.step_meaning import (
+    read_count,
     refused_step,
     unconverted_step,
 )
@@ -152,17 +153,22 @@ class DatabaseKeywordGenerator(BaseKeywordGenerator):
         """Generate database modification keyword."""
         return self.generate_query_keyword(test_data)
 
-    def generate_row_count_keyword(self, test_data: str, expected: str = "") -> str:
+    def generate_row_count_keyword(
+        self, test_data: str, expected: str = "", description: str = ""
+    ) -> str:
         """Generate database row count verification keyword."""
         sql = find_sql(test_data)
         table = labelled_value(test_data, "table", "from")
         source = _sanitize_identifier(table.split()[0], "${TABLE}") if table else ""
         source = source or "${TABLE}"
         stated = labelled_value(test_data, "count", "rows?", "records?")
-        count = re.search(r"\d+", expected) or re.search(r"\d+", stated)
+        count = read_count(expected) or read_count(stated)
+        if count and not count.operator:
+            return unconverted_step(description, expected, test_data)
         if count:
             statement = sql or f"SELECT * FROM {source}"  # nosec B608
-            return f"Check Row Count    {statement}    ==    {count.group()}"
+            condition = f"{count.operator}    {count.number}"
+            return f"Check Row Count    {statement}    {condition}"
         return f"Query    {sql or f'SELECT COUNT(*) FROM {source}'}"  # nosec B608
 
     def generate_step_keywords(self, step: dict[str, Any]) -> list[str]:

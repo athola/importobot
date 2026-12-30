@@ -499,6 +499,54 @@ def test_files_are_remote_in_a_test_that_uses_ssh() -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    ("expected", "condition"),
+    [
+        ("3 rows", "==    3"),
+        ("returns 3 rows", "==    3"),
+        ("Returns 1,000 records", "==    1000"),
+        ("status 200 and 3 rows", "==    3"),
+        ("at least 3 rows", ">=    3"),
+        ("a minimum of 3 records", ">=    3"),
+        ("no less than 3 rows", ">=    3"),
+        ("3 or more rows", ">=    3"),
+        ("at least one row", ">=    1"),
+        ("at most 3 rows", "<=    3"),
+        ("no more than 3 rows", "<=    3"),
+        ("The count does not exceed 3", "<=    3"),
+        ("more than 3 rows", ">    3"),
+        ("fewer than 3 rows", "<    3"),
+        ("does not return 3 rows", "!=    3"),
+        ("no rows", "==    0"),
+        ("one of the 3 rows", "==    3"),
+        ("returns no matching records", "==    0"),
+    ],
+)
+@pytest.mark.parametrize("step", ["Verify row count", "Query and verify"])
+def test_row_counts_are_compared_as_stated(
+    step: str, expected: str, condition: str
+) -> None:
+    """A limit is not the exact number, and no rows is a number, too."""
+    assert _keywords((step, "table: users, sql: SELECT 1", expected)) == [
+        f"Check Row Count    SELECT 1    {condition}"
+    ]
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        ("Verify row count", "sql: SELECT 1", "between 1 and 3 rows"),
+        ("Query and verify", "table: users, sql: SELECT 1", "1 to 3 rows"),
+        ("Verify the length", "abc", "at least 3"),
+        ("Verify the count of items", "list: ${L}, item: a", "more than 3"),
+    ],
+    ids=lambda step: step[2],
+)
+def test_limits_without_a_keyword_fail(step: Step) -> None:
+    """Checking for the exact number instead would test something else."""
+    assert _keywords(step) == [f"Fail    Step not converted: {step[0]}"]
+
+
 def test_an_equals_sign_does_not_make_an_argument_a_setting() -> None:
     """Run Process would read shell=1 as an option of its own."""
     steps: list[Step] = [
