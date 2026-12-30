@@ -38,7 +38,11 @@ def test_structured_test_data_gives_the_keywords_its_values() -> None:
         )
         for step in ("Connect to the ssh server",)
         for data in (
-            {"host": "h1", "username": "bob", "password": "pw"},
+            {
+                "host": "h1",
+                "username": "bob",
+                "password": "pw",  # pragma: allowlist secret
+            },
             "host: h1, username: bob, password: pw",
         )
     ]

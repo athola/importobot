@@ -709,7 +709,10 @@ class TestOtherClients:
 @pytest.mark.parametrize(
     ("url", "shown"),
     [
-        ("https://user:pw@h:8443/api?token=x#y", "https://h:8443/api"),
+        (
+            "https://user:pw@h:8443/api?token=x#y",  # pragma: allowlist secret
+            "https://h:8443/api",
+        ),
         (
             "https://t.example/index.php?/api/v2/get_cases/1&key=x",
             "https://t.example/index.php?/api/v2/get_cases/1",
