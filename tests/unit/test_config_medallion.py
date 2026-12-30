@@ -83,3 +83,12 @@ def test_settings_survive_a_round_trip(tmp_path: Path) -> None:
     )
 
     assert StorageConfig.from_dict(config.to_dict()) == config
+
+
+def test_refused_encryption_changes_nothing() -> None:
+    """The settings named before it in the same call are not applied either."""
+    config = StorageConfig()
+    before = config.to_dict()
+    with pytest.raises(ConfigurationError, match="plain text"):
+        update_medallion_config(config, retention_days=7, encryption_enabled=True)
+    assert config.to_dict() == before

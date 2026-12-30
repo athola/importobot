@@ -740,7 +740,7 @@ def update_medallion_config(config: Any = None, **kwargs: Any) -> Any:
     """Update Medallion storage configuration with lazy dependency loading.
 
     This helper defers importing the Medallion storage stack until explicitly
-    requested. Nothing is changed if one of the settings is unknown.
+    requested. Nothing is changed if one of the settings is refused.
 
     Raises:
         ConfigurationError: If a setting does not exist or is not supported.
@@ -765,6 +765,7 @@ def update_medallion_config(config: Any = None, **kwargs: Any) -> Any:
         raise TypeError("config must be an instance of StorageConfig or None")
 
     StorageConfig.require_known(kwargs)
+    storage_module.reject_encryption(kwargs.get("encryption_enabled"))
     for key, value in kwargs.items():
         setattr(config, key, value)
 
