@@ -131,3 +131,20 @@ def test_one_file_can_be_written_to_a_folder(
 
     assert _test_names("out/a.robot") == ["T"]
     assert "out/a.robot" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "args",
+    [["--directory", "in", "--output", "out"], ["in", "out"], ["in/*.json", "out"]],
+    ids=" ".join,
+)
+def test_fetched_data_converts_with_its_folder(cli: Any, args: list[str]) -> None:
+    """The file about the download is no test; other files are, whatever their name."""
+    Path("out").mkdir()
+    _write("in/zephyr-1.json")
+    _write("in/zephyr-1.meta.json", {"format": "zephyr", "pages": 1})
+    _write("in/lonely.meta.json")
+
+    assert cli(*args) == 0
+
+    assert _files()[3:] == ["out/lonely.meta.robot", "out/zephyr-1.robot"]

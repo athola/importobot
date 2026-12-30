@@ -20,6 +20,7 @@ from importobot.core.converter import (
     convert_file,
     convert_multiple_files,
     get_conversion_suggestions,
+    is_fetch_record,
     output_filename,
 )
 from importobot.integrations.clients import get_api_client
@@ -74,7 +75,11 @@ def detect_input_type(input_path: str) -> tuple[InputType, list[str]]:
         if not matched_files:
             return InputType.ERROR, []
         # Filter for JSON files only
-        json_files = [f for f in matched_files if f.lower().endswith(".json")]
+        json_files = [
+            f
+            for f in matched_files
+            if f.lower().endswith(".json") and not is_fetch_record(f)
+        ]
         if not json_files:
             return InputType.ERROR, []
         return InputType.WILDCARD, json_files

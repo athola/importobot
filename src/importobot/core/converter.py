@@ -282,8 +282,15 @@ def _find_json_files_in_directory(input_dir: str) -> list[str]:
     return [
         str(f)
         for f in Path(input_dir).rglob("*")
-        if f.is_file() and f.suffix.lower() == ".json"
+        if f.is_file() and f.suffix.lower() == ".json" and not is_fetch_record(f)
     ]
+
+
+def is_fetch_record(path: str | Path) -> bool:
+    """Tell whether a file only describes the fetched data saved beside it."""
+    path = Path(path)
+    name = path.name.removesuffix(".meta.json")
+    return name != path.name and path.with_name(f"{name}.json").is_file()
 
 
 __all__ = [
