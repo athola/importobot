@@ -82,9 +82,9 @@ _MARKUP_ELEMENTS = frozenset(_MARKUP_NAMES.split())
 _PLACEHOLDER = re.compile(r"<([^\W\d_][\w.-]*)((?: [\w.-]+)*)>")
 _TAG = re.compile(r"<(?:[/!?a-zA-Z]|\s*/?\s*script\b)[^>]*>", re.IGNORECASE)
 
-# The rest of a call such as system(cmd). Ordinary text writes "the system (staging)"
-# or "system(s)", so a space needs a quoted or variable argument after it.
-_CALL = r"(?:\((?!s\))|\s+\(\s*\\*['\"$])"
+# A call such as os.system(cmd). Ordinary text writes "the system (staging)" or
+# "system(s)", so without the dot a space needs a quoted or variable argument.
+_SYSTEM_CALL = r"\.system\s*\(|system(?:\((?!s\))|\s+\(\s*\\*['\"$])"
 
 logger = get_logger()
 
@@ -316,9 +316,9 @@ class SecurityGateway:
     def _build_suspicious_patterns() -> list[tuple[Pattern[str], str]]:
         """Compile universal security checks once for reuse."""
         return [
-            (re.compile("eval" + _CALL, re.IGNORECASE), "JavaScript eval detected"),
-            (re.compile("exec" + _CALL, re.IGNORECASE), "Python exec detected"),
-            (re.compile("system" + _CALL, re.IGNORECASE), "System command detected"),
+            (re.compile(r"eval\s*\(", re.IGNORECASE), "JavaScript eval detected"),
+            (re.compile(r"exec\s*\(", re.IGNORECASE), "Python exec detected"),
+            (re.compile(_SYSTEM_CALL, re.IGNORECASE), "System command detected"),
             (
                 re.compile(
                     r"\bsubprocess\.\w|\b(?:import|from)\s+subprocess\b", re.IGNORECASE
