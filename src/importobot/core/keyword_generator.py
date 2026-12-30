@@ -59,6 +59,12 @@ _PAGE_CHECKS = frozenset(
         IntentType.ELEMENT_VERIFICATION,
     }
 )
+_PAGE_INTENTS = _PAGE_CHECKS | {
+    IntentType.INPUT_USERNAME,
+    IntentType.INPUT_PASSWORD,
+    IntentType.CREDENTIAL_INPUT,
+    IntentType.CLICK_ACTION,
+}
 # Assertions about a text, and what a negated one of that kind denies
 _TEXT_CHECKS = {
     IntentType.ASSERTION_CONTAINS: "contain",
@@ -91,6 +97,11 @@ _LENGTH = re.compile(r"\b(?:check|verify|get)\b.*\blength\b")
 _AND_VERIFY = re.compile(r"\b(?:and|then)\b(?=\s+(?:verify|check|ensure|confirm)\b)")
 _DELETES_FILE = re.compile(r"\s*(?:delete|remove)\b[^.;]*\bfile\b", re.IGNORECASE)
 _STATES_EXISTENCE = re.compile(r"\b(?:exists?|present|there)\b", re.IGNORECASE)
+_ON_PAGE = re.compile(
+    r"^(?!.*\b(?:log|console|terminal|output|response|file)s?\b)"
+    r".*\b(?:page|screen|error|warning|message|button|link|dialog|popup|menu)\b",
+    re.IGNORECASE | re.DOTALL,
+)
 _THE_FILE = re.compile(r"\b(?:it|file)\b", re.IGNORECASE)
 _STATES_DISPLAY = re.compile(
     r"\b(?:display(?:s|ed)?|shown?|shows|appears?|visible|message|page)\b",
@@ -259,7 +270,10 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
             r"\bfile\s*$|\bfile\s+(?:does|do|should)\b", check.subject
         )
         on_page = check.kind in ("exist", "present", "display", "contain")
-        if sql or names_file or intent not in _PAGE_CHECKS or not on_page:
+        page_check = intent in _PAGE_CHECKS or (
+            intent is None and _ON_PAGE.search(sentence)
+        )
+        if sql or names_file or not page_check or not on_page:
             return unconverted_step(sentence)
         return self.web_generator.generate_absence_keyword(
             check, sentence, test_data, self.library_context
@@ -290,7 +304,10 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
         remote = intent == IntentType.SSH_EXECUTE and self._is_ssh_context(
             description, ""
         )
-        if self.operating_system_generator.is_command(test_data) and not remote:
+        # A user can be called "whoami"; one word is no command in a form or on a page
+        word = intent in _PAGE_INTENTS and plain_value(test_data).isalnum()
+        is_command = self.operating_system_generator.is_command(test_data)
+        if is_command and not remote and not word:
             return IntentType.COMMAND_EXECUTION
         return intent
 

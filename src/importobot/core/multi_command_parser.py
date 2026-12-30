@@ -307,7 +307,8 @@ class MultiCommandParser:
         sql = next((sql for sql in map(find_sql, parsed_data.values()) if sql), "")
         if not sql:
             return []
-        if _COUNTS_ROWS.search(expected) and read_count(expected):
+        denies = read_check(expected).polarity is not Polarity.POSITIVE
+        if denies or (_COUNTS_ROWS.search(expected) and read_count(expected)):
             generator = DatabaseKeywordGenerator()
             return [
                 generator.generate_row_count_keyword(

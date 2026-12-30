@@ -57,7 +57,11 @@ _NUMBER = re.compile(
     rf"(?P<unit>(?:\s+or\s+\w+)?\s+(?:\w+\s+)?{_COUNTED}\b)?",
     re.IGNORECASE,
 )
-_NONE = re.compile(rf"\b(?:no|zero)\s+(?:\w+\s+)?{_COUNTED}\b", re.IGNORECASE)
+_NONE = re.compile(
+    rf"\b(?:no|zero|not\s+\w+\s+any)\s+(?:\w+\s+)?{_COUNTED}\b"
+    rf"|n['\u2019]t\s+\w+\s+any\s+(?:\w+\s+)?{_COUNTED}\b|\breturns?\s+nothing\b",
+    re.IGNORECASE,
+)
 _RANGE = re.compile(r"\bbetween\b|\d\s*(?:-|to)\s*$", re.IGNORECASE)
 _LIMITS_BEFORE = tuple(
     (operator, re.compile(rf"(?:{words})\s*$", re.IGNORECASE))

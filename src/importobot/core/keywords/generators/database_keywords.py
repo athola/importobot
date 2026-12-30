@@ -7,6 +7,9 @@ from urllib.parse import unquote
 from importobot import exceptions
 from importobot.core.keywords.base_generator import BaseKeywordGenerator
 from importobot.core.keywords.generators.step_meaning import (
+    Count,
+    Polarity,
+    read_check,
     read_count,
     refused_step,
     unconverted_step,
@@ -163,6 +166,11 @@ class DatabaseKeywordGenerator(BaseKeywordGenerator):
         source = source or "${TABLE}"
         stated = labelled_value(test_data, "count", "rows?", "records?")
         count = read_count(expected) or read_count(stated)
+        outcome = read_check(expected)
+        if not count and outcome.is_negative and outcome.kind in ("exist", "present"):
+            count = Count("==", "0")
+        elif not count and outcome.polarity is not Polarity.POSITIVE:
+            return unconverted_step(description, expected)
         if count and not count.operator:
             return unconverted_step(description, expected, test_data)
         if count:

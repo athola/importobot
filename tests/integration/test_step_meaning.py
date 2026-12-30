@@ -169,6 +169,14 @@ NEGATED: list[tuple[Step, str]] = [
         ("Verify the text", "abc", "The text does not contain x"),
         "SeleniumLibrary.Page Should Not Contain    ${UNEXPECTED_TEXT}",
     ),
+    (
+        ("The page should not contain it", "Oops", ""),
+        "SeleniumLibrary.Page Should Not Contain    Oops",
+    ),
+    (
+        ("The error should not be shown", "Oops", ""),
+        "SeleniumLibrary.Page Should Not Contain    Oops",
+    ),
 ]
 
 
@@ -216,6 +224,7 @@ def test_negated_checks_use_the_mobile_library(tmp_path: Path) -> None:
         ("Verify the message for a user that does not exist", "bob", ""),
         ("Wait 5 seconds and juggle", "", ""),
         ("Wait for the confirmation email", "", ""),
+        ("The value should not be shown in the log", "Oops", ""),
         ("Do something nobody has heard of", "", ""),
         ("Monitor the performance", "", ""),
         ("Unknown remote operation", "", ""),
