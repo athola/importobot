@@ -190,13 +190,21 @@ class UserInterface:
         if not self.config.non_interactive:
             os.system("cls" if os.name == "nt" else "clear")
 
+    @staticmethod
+    def _ask(prompt: str) -> str:
+        """Read a line. The end of the input stops the demo like Ctrl+C."""
+        try:
+            return input(prompt)
+        except EOFError:
+            raise KeyboardInterrupt from None
+
     def press_to_continue(self) -> None:
         """Prompt user to press Enter to continue."""
         if self.config.non_interactive:
             print("\n[Non-interactive mode - continuing automatically...]")
             time.sleep(1)
             return
-        input("\nPress Enter to continue...")
+        self._ask("\nPress Enter to continue...")
 
     def prompt_continue(self) -> bool:
         """Prompt user with y/n to continue."""
@@ -206,7 +214,7 @@ class UserInterface:
             return True
 
         while True:
-            response = input("\nContinue to next demo? (y/n): ").strip().lower()
+            response = self._ask("\nContinue to next demo? (y/n): ").strip().lower()
             if response in ["y", "yes"]:
                 return True
             if response in ["n", "no"]:

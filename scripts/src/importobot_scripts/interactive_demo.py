@@ -4,6 +4,7 @@
 import json
 import os
 import shutil
+import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -1812,7 +1813,15 @@ def _initialize_demo_session() -> None:
 
 
 def main() -> None:
-    """Run the main interactive demo function."""
+    """Run the demo until it ends or the user stops it."""
+    try:
+        _run_demo()
+    except KeyboardInterrupt:
+        sys.exit("\nDemo stopped. Without a terminal, run it with --non-interactive.")
+
+
+def _run_demo() -> None:
+    """Run every part of the demo."""
     # Check visualization dependencies
     _check_visualization_dependencies()
 

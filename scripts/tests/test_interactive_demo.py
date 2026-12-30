@@ -13,7 +13,9 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+from importobot_scripts import interactive_demo
 from importobot_scripts.demo_config import DemoConfig
+from importobot_scripts.demo_utilities import UserInterface
 from importobot_scripts.demo_validation import safe_remove_file
 from importobot_scripts.demo_visualization import ChartFactory, VisualizationTheme
 from importobot_scripts.interactive_demo import (
@@ -195,3 +197,26 @@ class TestNewHelperFunctions:
 
 if __name__ == "__main__":
     pytest.main([__file__])
+
+
+class TestEndOfInput:
+    """The demo needs a terminal, but ends cleanly without one."""
+
+    @pytest.mark.parametrize("prompt", ["press_to_continue", "prompt_continue"])
+    def test_prompts_treat_it_as_an_interruption(self, prompt: str) -> None:
+        """Ctrl+D stops the demo like Ctrl+C."""
+        ui = UserInterface(SimpleNamespace(non_interactive=False))
+        with patch("builtins.input", side_effect=EOFError):
+            with pytest.raises(KeyboardInterrupt):
+                getattr(ui, prompt)()
+
+    def test_main_names_the_other_mode(self) -> None:
+        """Someone who runs the demo in a script learns what to do."""
+        with (
+            patch.object(interactive_demo, "_initialize_demo_session"),
+            patch.object(
+                interactive_demo, "_show_welcome_screen", side_effect=KeyboardInterrupt
+            ),
+            pytest.raises(SystemExit, match="--non-interactive"),
+        ):
+            interactive_demo.main()
