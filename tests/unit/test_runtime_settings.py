@@ -46,6 +46,32 @@ def test_each_module_gets_its_own_logger() -> None:
     assert names == ["first_module", "second_module"]
 
 
+@pytest.mark.parametrize("package", ["core", "medallion", "services", "utils"])
+def test_internal_packages_allow_importing_their_modules(package: str) -> None:
+    """``from package import module`` works before anything loaded the module.
+
+    Python asks the package for the name first and only looks for a module after
+    an AttributeError, so this shows in a fresh interpreter alone.
+    """
+    result = _run(
+        "import importlib, pkgutil, sys, importobot\n"
+        f"package = importlib.import_module('importobot.{package}')\n"
+        "names = [m.name for m in pkgutil.iter_modules(package.__path__)\n"
+        "         if f'{package.__name__}.{m.name}' not in sys.modules]\n"
+        "assert names, 'every module is loaded already'\n"
+        "for name in names:\n"
+        "    exec(f'from {package.__name__} import {name}')\n"
+        "try:\n"
+        "    package.NoSuchName\n"
+        "except AttributeError as error:\n"
+        "    print(error)\n"
+    )
+    assert result.returncode == 0, result.stderr
+    assert f"'importobot.{package}' has no public attribute 'NoSuchName'" in (
+        result.stdout
+    )
+
+
 def test_unusable_numbers_warn_and_use_the_default() -> None:
     """A typing error in a setting names the setting and does not stop the import."""
     names = [
