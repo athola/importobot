@@ -35,6 +35,13 @@ def unreadable_step(step: dict[str, Any]) -> str:
     return f"    Fail    Step not converted: {to_robot_argument(text)}"
 
 
+def _is_large_nested_data(value: Any) -> bool:
+    """Tell whether a value is too long to be readable in the documentation."""
+    items = value if isinstance(value, list) else [value]
+    nested = any(isinstance(item, dict | list) for item in items)
+    return nested and len(str(value)) > 100
+
+
 def render_tags(tags: list[str]) -> str:
     """Return tags as Robot Framework arguments, each one once."""
     arguments = [to_robot_argument(tag) for tag in dict.fromkeys(tags)]
@@ -162,7 +169,9 @@ class BaseKeywordGenerator(KeywordGenerator, ABC):
             "steps",
             "teststeps",
             "test_steps",  # Test structure
+            "actions",  # Test structure
             "testscript",  # Test structure
+            "test_script",  # Test structure
             "description",
             "objective",
             "documentation",  # Already added
@@ -173,12 +182,15 @@ class BaseKeywordGenerator(KeywordGenerator, ABC):
 
         # Preserve ALL other custom fields for traceability
         custom_metadata = []
+        hidden = []
         for key, value in test_data.items():
-            # Skip excluded fields and non-scalar values
+            # Skip excluded fields
             if key.lower() in excluded_fields:
                 continue
-            if isinstance(value, dict | list) and len(str(value)) > 100:
-                # Skip complex nested structures
+            if _is_large_nested_data(value):
+                hidden.append(
+                    f"    # Not shown here: the nested data in '{to_single_line(key)}'"
+                )
                 continue
 
             # Format the metadata field
@@ -198,7 +210,7 @@ class BaseKeywordGenerator(KeywordGenerator, ABC):
             full_doc = " | ".join(doc_parts)
             lines.append(f"    [Documentation]    {to_robot_argument(full_doc)}")
 
-        return lines
+        return lines + hidden
 
     def _format_test_data_comment(
         self, test_data: str, is_continuation: bool = False
