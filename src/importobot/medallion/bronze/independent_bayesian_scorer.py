@@ -100,95 +100,31 @@ class EvidenceType(str, Enum):
     UNIQUENESS = "uniqueness"
 
 
-@dataclass
-class IndependentBayesianParameters:
-    """Parameters for independent Bayesian evidence scoring.
-
-    These parameters define Beta distributions and mathematical
-    parameters for evidence scoring based on discriminative analysis.
-
-    Beta Distribution Parameters:
-    - Alpha > Beta favors higher values (good for quality/completeness)
-    - Beta > Alpha favors lower values (good for uniqueness, which should be rare)
-    """
-
-    # Beta distribution parameters for evidence quality (0-1 range)
-    # Alpha > Beta favors higher quality scores
-    quality_alpha: float = 3.0
-    quality_beta: float = 1.5
-
-    # Beta distribution parameters for completeness (0-1 range)
-    # Alpha > Beta favors higher completeness
-    completeness_alpha: float = 4.0
-    completeness_beta: float = 1.0
-
-    # Beta distribution parameters for uniqueness (0-1 range)
-    # Monotonic increasing distribution (Alpha > Beta) to ensure coherence
-    # Higher uniqueness values should always have higher likelihood
-    uniqueness_alpha: float = 3.0
-    uniqueness_beta: float = 1.5
-
-    # Numerical stability parameters
-    min_log_likelihood: float = -20.0
-    max_log_likelihood: float = 2.0  # Increased to allow higher likelihoods
-
-    def validate(self) -> bool:
-        """Validate that parameters are within acceptable ranges."""
-        # Beta distribution parameters must be positive
-        beta_params_valid = all(
-            p > 0
-            for p in [
-                self.quality_alpha,
-                self.quality_beta,
-                self.completeness_alpha,
-                self.completeness_beta,
-                self.uniqueness_alpha,
-                self.uniqueness_beta,
-            ]
-        )
-
-        # Log likelihood bounds
-        bounds_valid = self.min_log_likelihood < self.max_log_likelihood
-
-        return beta_params_valid and bounds_valid
-
-
 class IndependentBayesianScorer:
     """Bayesian evidence scorer using evidence independence assumptions.
 
-    This scorer implements proper Bayesian inference using:
-    1. Independence assumptions for evidence combination
-    2. Log-likelihood calculations for numerical stability
-    3. Proper probability distributions for each evidence type
-    4. Bayesian updating with P(E|¬H) estimation for proper multi-class inference
-    5. Mathematically rigorous posterior calculation using Bayes' theorem
-
-    The key innovation is treating different evidence types as independent
-    random variables rather than components of an arbitrary weighted sum,
-    while ensuring proper Bayesian normalization across all format hypotheses.
+    Each metric (completeness, quality, uniqueness) is mapped to a likelihood with
+    a straight line, 0.05 + 0.85 * value, and raised by a fixed factor when it is
+    high. No probability distribution is fitted. The three likelihoods are
+    multiplied as if they were independent, and Bayes' theorem combines the
+    product with the format priors.
     """
 
     def __init__(
         self,
         format_priors: dict[str, float] | None = None,
-        parameters: IndependentBayesianParameters | None = None,
     ):
         """Initialize the independent Bayesian scorer.
 
         Args:
             format_priors: Prior probabilities for each format type
-            parameters: Bayesian parameters for evidence scoring
         """
         self.format_priors = format_priors or DEFAULT_FORMAT_PRIORS
-        self.parameters = parameters or IndependentBayesianParameters()
 
         # Initialize Bayesian configuration with mathematical constants
         self.bayesian_config = BayesianConfiguration()
         if not self.bayesian_config.validate():
             raise ValueError("Invalid Bayesian configuration parameters")
-
-        if not self.parameters.validate():
-            raise ValueError("Invalid Bayesian parameters")
 
     def _conservative_likelihood_mapping(self, value: float) -> float:
         """Map a metric in [0, 1] into [0.05, 0.90] before any boosts.
@@ -224,23 +160,17 @@ class IndependentBayesianScorer:
         return base_likelihood
 
     def _metric_to_likelihood(self, value: float, evidence_type: EvidenceType) -> float:
-        """Convert evidence metric to proper likelihood P(metric|format).
+        """Convert an evidence metric to a likelihood P(metric|format).
 
-        Research-backed implementation combining conservative baseline with
-        evidence amplification for discriminative power while maintaining
-        mathematical soundness and prevent extreme overconfidence.
-
-        Mathematical Principle:
-            1. Start with conservative baseline mapping
-            2. Apply amplification for strong evidence
-            3. Ensure bounds to prevent overconfidence
+        A straight line gives the base value; strong evidence is raised by a fixed
+        factor and capped.
 
         Args:
             value: Evidence metric value in [0, 1]
             evidence_type: Type of evidence (from EvidenceType enum)
 
         Returns:
-            Calibrated likelihood probability in [0, 1]
+            Likelihood in [0.05, 0.95]
         """
         # Step 1: Conservative baseline likelihood
         base_likelihood = self._conservative_likelihood_mapping(value)
@@ -290,21 +220,18 @@ class IndependentBayesianScorer:
         return capped_likelihoods
 
     def calculate_likelihood(self, metrics: EvidenceMetrics) -> float:
-        """Calculate likelihood using research-backed Bayesian approach.
+        """Multiply the likelihoods of the three metrics.
 
-        Mathematical Foundation:
-        - Naive Bayes independence: P(E1,E2,E3|H) = P(E1|H) * P(E2|H) * P(E3|H)
-        - Conservative baseline with evidence amplification
-        - Likelihood ratio capping to prevent extreme discrimination
-        - Log-likelihood for numerical stability
+        Naive Bayes independence: P(E1,E2,E3|H) = P(E1|H) * P(E2|H) * P(E3|H),
+        summed as logarithms. The ratio between formats is capped later, in
+        calculate_all_format_likelihoods.
 
         Args:
             metrics: Evidence metrics for the format
 
         Returns:
-            Calibrated likelihood P(Evidence|Format) in (0, 1] range
+            Likelihood P(Evidence|Format) in the range 0 to 0.95
         """
-        # Calculate individual component likelihoods using research-backed approach
         completeness_likelihood = self._metric_to_likelihood(
             metrics.completeness, EvidenceType.COMPLETENESS
         )
@@ -559,8 +486,7 @@ class IndependentBayesianScorer:
     def calculate_discriminative_score(self, metrics: EvidenceMetrics) -> float:
         """Calculate discriminative score emphasizing unique evidence.
 
-        This method provides stronger discrimination for format-specific evidence
-        while maintaining mathematical rigor through likelihood ratios.
+        The likelihood is multiplied by up to 1.7, in proportion to uniqueness.
 
         Args:
             metrics: Evidence metrics for the format
@@ -570,9 +496,6 @@ class IndependentBayesianScorer:
         """
         base_likelihood = self.calculate_likelihood(metrics)
 
-        # Apply uniqueness boost for formats with unique indicators
-        # The Beta distribution for uniqueness (alpha=3.0, beta=1.5) provides
-        # monotonic discrimination, but we add additional emphasis
         if metrics.uniqueness > 0.0:
             # Uniqueness boost proportional to observed uniqueness
             uniqueness_boost = 1.0 + (
@@ -637,7 +560,7 @@ class IndependentBayesianScorer:
         Applies ratio capping and complexity-based amplification for enhanced
         discrimination.
 
-        This method implements the research-backed approach:
+        Steps:
         1. Calculate raw likelihoods using evidence metrics
         2. Apply complexity-based amplification for enhanced discrimination
         3. Apply likelihood ratio capping to prevent extreme discrimination
@@ -673,7 +596,7 @@ class IndependentBayesianScorer:
         """Calculate likelihoods for different evidence components.
 
         Provides transparency into how different evidence types contribute
-        to the overall likelihood calculation using proper likelihood functions.
+        to the overall likelihood calculation.
 
         Args:
             metrics: Evidence metrics for the format
@@ -683,7 +606,6 @@ class IndependentBayesianScorer:
         """
         components = {}
 
-        # Calculate individual component likelihoods using proper likelihood functions
         components[EvidenceType.COMPLETENESS.value] = self._metric_to_likelihood(
             metrics.completeness, EvidenceType.COMPLETENESS
         )
@@ -709,8 +631,7 @@ class IndependentBayesianScorer:
         Args:
             metrics: Evidence metrics for the format
             format_name: Name of the format being evaluated
-            use_uncertainty: Whether to include parameter uncertainty
-                (not implemented yet)
+            use_uncertainty: Has no effect; uncertainty bounds are not computed
 
         Returns:
             Dictionary with confidence score and related metrics
@@ -740,8 +661,6 @@ class IndependentBayesianScorer:
     def get_parameter_summary(self) -> dict[str, Any]:
         """Get summary of Bayesian parameters for transparency."""
         return {
-            "parameters": self.parameters.__dict__,
-            "parameter_valid": self.parameters.validate(),
             "bayesian_config": self.bayesian_config.__dict__,
             "bayesian_config_valid": self.bayesian_config.validate(),
             "format_priors": self.format_priors,
@@ -757,6 +676,5 @@ __all__ = [
     "BayesianConfiguration",
     "EvidenceMetrics",
     "EvidenceType",
-    "IndependentBayesianParameters",
     "IndependentBayesianScorer",
 ]

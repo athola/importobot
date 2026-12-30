@@ -9,7 +9,6 @@ import unittest
 from importobot.medallion.bronze.evidence_metrics import EvidenceMetrics
 from importobot.medallion.bronze.independent_bayesian_scorer import (
     EvidenceType,
-    IndependentBayesianParameters,
     IndependentBayesianScorer,
 )
 
@@ -20,10 +19,6 @@ class TestIndependentBayesianScorer(unittest.TestCase):
     def setUp(self) -> None:
         """Initialize test scorer with default parameters."""
         self.scorer = IndependentBayesianScorer()
-
-    def test_parameter_validation(self) -> None:
-        """Parameters should be mathematically valid."""
-        assert self.scorer.parameters.validate()
 
     def test_likelihood_bounds(self) -> None:
         """Likelihood calculations should stay within [0,1] bounds."""
@@ -264,45 +259,6 @@ class TestIndependentBayesianScorer(unittest.TestCase):
                     f"Likelihood monotonic: {likelihoods[i]:.3f} >= "
                     f"{likelihoods[i - 1] * 0.8:.3f}"
                 )
-
-    def test_parameter_sensitivity(self) -> None:
-        """Parameter changes should have predictable mathematical effects."""
-        # Test with different uniqueness beta parameters
-        low_beta_params = IndependentBayesianParameters(
-            uniqueness_alpha=1.0,
-            uniqueness_beta=2.0,  # Less rare uniqueness (favors higher values)
-        )
-        high_beta_params = IndependentBayesianParameters(
-            uniqueness_alpha=1.0,
-            uniqueness_beta=10.0,  # More rare uniqueness (favors lower values)
-        )
-
-        scorer_low_beta = IndependentBayesianScorer()
-        scorer_low_beta.parameters = low_beta_params
-
-        scorer_high_beta = IndependentBayesianScorer()
-        scorer_high_beta.parameters = high_beta_params
-
-        # Test data with high uniqueness
-        unique_metrics = EvidenceMetrics(0.6, 0.7, 0.9, 8, 4)
-
-        low_beta_likelihood = scorer_low_beta.calculate_likelihood(unique_metrics)
-        high_beta_likelihood = scorer_high_beta.calculate_likelihood(unique_metrics)
-
-        # Should give higher likelihood for high observed uniqueness
-        # Beta(1,2) peaks near 0.0, Beta(1,10) peaks strongly near 0.0
-        # so 0.9 is more likely under Beta(1,2)
-        # Note: Conservative likelihood mapping may reduce differences
-        if abs(low_beta_likelihood - high_beta_likelihood) < 1e-4:
-            # Conservative mapping makes them equal - this is acceptable behavior
-            assert round(low_beta_likelihood - high_beta_likelihood, 3) == 0, (
-                "Conservative mapping makes likelihoods equal"
-            )
-        else:
-            assert low_beta_likelihood > high_beta_likelihood, (
-                "Low beta should increase high uniqueness likelihood: "
-                f"{low_beta_likelihood:.3f} > {high_beta_likelihood:.3f}"
-            )
 
     def test_business_requirements_compliance(self) -> None:
         """Should satisfy business requirements from discriminative evidence tests.
