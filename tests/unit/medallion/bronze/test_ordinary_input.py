@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -51,3 +52,40 @@ def test_processor_returns_the_ingested_records(tmp_path: Path) -> None:
     assert [r.data for r in processor.get_bronze_records()] == [
         {"tests": [{"name": "A"}]}
     ]
+
+
+ZEPHYR = {
+    "testCase": {"name": "Login", "testCaseKey": "PROJ-T1"},
+    "testScript": {"type": "STEP_BY_STEP", "steps": [{"description": "Open"}]},
+    "cycle": {"name": "Sprint 1"},
+}
+
+
+@pytest.mark.parametrize("data", [ZEPHYR, {"color": "blue", "size": 5}])
+def test_preview_reports_the_measured_confidence(
+    data: dict[str, Any], tmp_path: Path
+) -> None:
+    """The preview shows how sure the detector is, and can be saved as JSON."""
+    processor = RawDataProcessor(storage_backend=str(tmp_path))
+    detected = processor.detect_format(data)
+    confidence = processor.get_format_confidence(data, detected)
+    assert confidence < 1.0
+
+    preview = json.loads(json.dumps(processor.preview_ingestion_dict(data)))
+    assert preview["detected_format"] == detected.value
+    assert preview["format_confidence"] == {detected.value: confidence}
+
+    record = processor.ingest_with_detection(data, {})
+    assert record.format_detection.confidence_score == confidence
+
+
+def test_every_validation_method_gives_the_same_answer(tmp_path: Path) -> None:
+    """Both names of the layer validation use the same rules."""
+    processor = RawDataProcessor(storage_backend=str(tmp_path))
+    for data in ({"tests": []}, "{not json"):
+        first, second = processor.validate(data), processor.validate_layer_data(data)
+        assert (first.is_valid, first.severity, first.issues) == (
+            second.is_valid,
+            second.severity,
+            second.issues,
+        )

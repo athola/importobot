@@ -74,102 +74,6 @@ class BronzeRecordResponse(dict[str, Any], BronzeRecord):
         )
 
 
-class IngestionFacade:
-    """Facade for data ingestion operations."""
-
-    def __init__(self, ingestion_service: DataIngestionService):
-        """Initialize ingestion facade."""
-        self.ingestion_service = ingestion_service
-
-    def ingest_file(self, file_path: str | Path) -> ProcessingResult:
-        """Delegate to ingestion service."""
-        return self.ingestion_service.ingest_file(file_path)
-
-    def ingest_json_string(
-        self, json_string: str, source_name: str = "string_input"
-    ) -> ProcessingResult:
-        """Delegate to ingestion service."""
-        return self.ingestion_service.ingest_json_string(json_string, source_name)
-
-    def ingest_data_dict(
-        self, data: dict[str, Any], source_name: str = "dict_input"
-    ) -> ProcessingResult:
-        """Delegate to ingestion service."""
-        return self.ingestion_service.ingest_data_dict(data, source_name)
-
-
-class FormatDetectionFacade:
-    """Facade for format detection operations."""
-
-    def __init__(self, format_service: FormatDetectionService):
-        """Initialize format detection facade."""
-        self.format_service = format_service
-
-    def detect_format(self, data: dict[str, Any]) -> SupportedFormat:
-        """Delegate to format service."""
-        return self.format_service.detect_format(data)
-
-    def get_format_confidence(
-        self, data: dict[str, Any], target_format: SupportedFormat
-    ) -> float:
-        """Delegate to format service."""
-        return self.format_service.get_format_confidence(data, target_format)
-
-
-class QualityAssessmentFacade:
-    """Facade for quality assessment operations."""
-
-    def __init__(self, quality_service: QualityAssessmentService):
-        """Initialize quality assessment facade."""
-        self.quality_service = quality_service
-
-    def validate_before_ingestion(self, data: dict[str, Any]) -> ValidationResult:
-        """Delegate to quality service."""
-        return self.quality_service.validate_before_ingestion(data)
-
-    def calculate_quality_metrics(self, data: Any) -> DataQualityMetrics:
-        """Delegate to quality service."""
-        return self.quality_service.calculate_quality_metrics(data)
-
-    def validate_bronze_data(self, data: dict[str, Any]) -> dict[str, Any]:
-        """Delegate to quality service."""
-        return self.quality_service.validate_bronze_data(data)
-
-    def configure_thresholds(
-        self,
-        *,
-        high: float | None = None,
-        medium: float | None = None,
-        min_valid: float | None = None,
-    ) -> None:
-        """Configure quality thresholds."""
-        self.quality_service.configure_thresholds(
-            high_threshold=high,
-            medium_threshold=medium,
-            min_quality_for_valid=min_valid,
-        )
-
-
-class MetadataFacade:
-    """Facade for metadata operations."""
-
-    def __init__(self, metadata_service: MetadataService):
-        """Initialize metadata facade."""
-        self.metadata_service = metadata_service
-
-    def get_record_metadata(self, record_id: str) -> RecordMetadata | None:
-        """Delegate to metadata service."""
-        return self.metadata_service.get_record_metadata(record_id)
-
-    def get_record_lineage(self, record_id: str) -> DataLineage | None:
-        """Delegate to metadata service."""
-        return self.metadata_service.get_record_lineage(record_id)
-
-    def get_lineage(self, data_id: str) -> LineageInfo:
-        """Delegate to metadata service."""
-        return self.metadata_service.create_lineage_info(data_id)
-
-
 class PreviewOperations:
     """Handle preview operations combining format detection and quality metrics."""
 
@@ -218,84 +122,13 @@ class PreviewOperations:
             "preview_available": True,
             "detected_format": format_result.detected_format.value,
             "format_confidence": {
-                format_result.detected_format: format_result.confidence_score
+                format_result.detected_format.value: format_result.confidence_score
             },
             "quality_score": quality_metrics.overall_score,
             "quality_issues": quality_metrics.quality_issues,
             "stats": preview_stats,
             "validation_ready": quality_metrics.overall_score >= 0.7,
         }
-
-
-class DataLayerOperations:
-    """Handle DataLayer interface operations."""
-
-    def __init__(
-        self,
-        bronze_layer: BronzeLayer,
-        validation_service: ValidationService,
-    ):
-        """Initialize data layer operations."""
-        self.bronze_layer = bronze_layer
-        self.validation_service = validation_service
-
-    def ingest(self, data: Any, metadata: LayerMetadata) -> ProcessingResult:
-        """Implement DataLayer abstract method for ingestion."""
-        return self.bronze_layer.ingest(data, metadata)
-
-    def retrieve(self, query: LayerQuery) -> LayerData:
-        """Implement DataLayer abstract method for retrieval."""
-        return self.bronze_layer.retrieve(query)
-
-    def validate(self, data: Any) -> ValidationResult:
-        """Implement DataLayer abstract method for validation."""
-        service_result = self.validation_service.validate(data, strategy_name="json")
-
-        # Convert service ValidationResult to interface ValidationResult
-        return ValidationResult(
-            is_valid=service_result.is_valid,
-            severity=(
-                QualitySeverity.HIGH
-                if not service_result.is_valid
-                else QualitySeverity.LOW
-            ),
-            error_count=len(
-                [msg for msg in service_result.messages if "error" in msg.lower()]
-            ),
-            warning_count=len(
-                [msg for msg in service_result.messages if "warning" in msg.lower()]
-            ),
-            issues=service_result.messages,
-        )
-
-    def ingest_to_layer(self, data: Any, metadata: LayerMetadata) -> ProcessingResult:
-        """Implement DataLayer interface for direct layer ingestion."""
-        return self.bronze_layer.ingest(data, metadata)
-
-    def retrieve_from_layer(self, query: LayerQuery) -> LayerData:
-        """Implement DataLayer interface for layer data retrieval."""
-        return self.bronze_layer.retrieve(query)
-
-    def validate_layer_data(self, data: Any) -> ValidationResult:
-        """Implement DataLayer interface validation using validation service."""
-        service_result = self.validation_service.validate(data, strategy_name="json")
-
-        # Convert service ValidationResult to interface ValidationResult
-        return ValidationResult(
-            is_valid=service_result.is_valid,
-            severity=(
-                QualitySeverity.HIGH
-                if not service_result.is_valid
-                else QualitySeverity.LOW
-            ),
-            error_count=len(
-                [msg for msg in service_result.messages if "error" in msg.lower()]
-            ),
-            warning_count=len(
-                [msg for msg in service_result.messages if "warning" in msg.lower()]
-            ),
-            issues=service_result.messages,
-        )
 
 
 class IntegrationOperations:
@@ -444,30 +277,6 @@ class IntegrationOperations:
         return response
 
 
-class SecurityOperations:
-    """Handle security-related operations."""
-
-    def __init__(self, ingestion_service: DataIngestionService):
-        """Initialize security operations."""
-        self.ingestion_service = ingestion_service
-
-    def enable_security(
-        self, security_level: SecurityLevel | str = SecurityLevel.STANDARD
-    ) -> None:
-        """Enable security gateway for data processing."""
-        self.ingestion_service.enable_security(security_level)
-        logger.info("Security gateway enabled for RawDataProcessor")
-
-    def disable_security(self) -> None:
-        """Disable security gateway for performance-critical scenarios."""
-        self.ingestion_service.disable_security()
-        logger.info("Security gateway disabled for RawDataProcessor")
-
-    def get_security_configuration(self) -> dict[str, Any]:
-        """Get current security configuration."""
-        return self.ingestion_service.get_security_configuration()
-
-
 class RawDataProcessor(DataLayer):
     """Bronze layer processor using service composition.
 
@@ -480,8 +289,8 @@ class RawDataProcessor(DataLayer):
     - MetadataService: Handles metadata creation and lineage tracking
     - ValidationService: Centralized validation logic
 
-    The processor acts as a facade, delegating to specialized helper classes
-    that organize related operations.
+    Operations that need several services are in PreviewOperations and
+    IntegrationOperations; the others go directly to their service.
     """
 
     def __init__(
@@ -530,16 +339,9 @@ class RawDataProcessor(DataLayer):
         self.metadata_service = MetadataService()
         self.validation_service = ValidationService(security_level=str(security_level))
 
-        # Initialize focused helper classes
-        self._ingestion_ops = IngestionFacade(self.ingestion_service)
-        self._format_ops = FormatDetectionFacade(self.format_service)
-        self._quality_ops = QualityAssessmentFacade(self.quality_service)
-        self._metadata_ops = MetadataFacade(self.metadata_service)
+        # Operations that combine several services
         self._preview_ops = PreviewOperations(
             self.format_service, self.quality_service, self.metadata_service
-        )
-        self._layer_ops = DataLayerOperations(
-            self.bronze_layer, self.validation_service
         )
         self._integration_ops = IntegrationOperations(
             self.format_service,
@@ -547,7 +349,6 @@ class RawDataProcessor(DataLayer):
             self.metadata_service,
             self.layer_name,
         )
-        self._security_ops = SecurityOperations(self.ingestion_service)
 
         logger.info(
             "Initialized RawDataProcessor with service composition (security=%s)",
@@ -556,57 +357,57 @@ class RawDataProcessor(DataLayer):
 
     # Data Ingestion Methods
     def ingest_file(self, file_path: str | Path) -> ProcessingResult:
-        """Delegate to ingestion operations."""
-        return self._ingestion_ops.ingest_file(file_path)
+        """Delegate to the ingestion service."""
+        return self.ingestion_service.ingest_file(file_path)
 
     def ingest_json_string(
         self, json_string: str, source_name: str = "string_input"
     ) -> ProcessingResult:
-        """Delegate to ingestion operations."""
-        return self._ingestion_ops.ingest_json_string(json_string, source_name)
+        """Delegate to the ingestion service."""
+        return self.ingestion_service.ingest_json_string(json_string, source_name)
 
     def ingest_data_dict(
         self, data: dict[str, Any], source_name: str = "dict_input"
     ) -> ProcessingResult:
-        """Delegate to ingestion operations."""
-        return self._ingestion_ops.ingest_data_dict(data, source_name)
+        """Delegate to the ingestion service."""
+        return self.ingestion_service.ingest_data_dict(data, source_name)
 
     # Format Detection Methods
     def detect_format(self, data: dict[str, Any]) -> SupportedFormat:
-        """Delegate to format detection operations."""
-        return self._format_ops.detect_format(data)
+        """Delegate to the format service."""
+        return self.format_service.detect_format(data)
 
     def get_format_confidence(
         self, data: dict[str, Any], target_format: SupportedFormat
     ) -> float:
-        """Delegate to format detection operations."""
-        return self._format_ops.get_format_confidence(data, target_format)
+        """Delegate to the format service."""
+        return self.format_service.get_format_confidence(data, target_format)
 
     # Quality Assessment Methods
     def validate_before_ingestion(self, data: dict[str, Any]) -> ValidationResult:
-        """Delegate to quality assessment operations."""
-        return self._quality_ops.validate_before_ingestion(data)
+        """Delegate to the quality service."""
+        return self.quality_service.validate_before_ingestion(data)
 
     def calculate_quality_metrics(self, data: Any) -> DataQualityMetrics:
-        """Delegate to quality assessment operations."""
-        return self._quality_ops.calculate_quality_metrics(data)
+        """Delegate to the quality service."""
+        return self.quality_service.calculate_quality_metrics(data)
 
     def validate_bronze_data(self, data: dict[str, Any]) -> dict[str, Any]:
-        """Delegate to quality assessment operations."""
-        return self._quality_ops.validate_bronze_data(data)
+        """Delegate to the quality service."""
+        return self.quality_service.validate_bronze_data(data)
 
     # Metadata Methods
     def get_record_metadata(self, record_id: str) -> RecordMetadata | None:
-        """Delegate to metadata operations."""
-        return self._metadata_ops.get_record_metadata(record_id)
+        """Delegate to the metadata service."""
+        return self.metadata_service.get_record_metadata(record_id)
 
     def get_record_lineage(self, record_id: str) -> DataLineage | None:
-        """Delegate to metadata operations."""
-        return self._metadata_ops.get_record_lineage(record_id)
+        """Delegate to the metadata service."""
+        return self.metadata_service.get_record_lineage(record_id)
 
     def get_lineage(self, data_id: str) -> LineageInfo:
-        """Delegate to metadata operations."""
-        return self._metadata_ops.get_lineage(data_id)
+        """Delegate to the metadata service."""
+        return self.metadata_service.create_lineage_info(data_id)
 
     # Preview Methods
     def preview_ingestion(self, file_path: str | Path) -> dict[str, Any]:
@@ -619,28 +420,37 @@ class RawDataProcessor(DataLayer):
 
     # DataLayer Interface Methods
     def ingest(self, data: Any, metadata: LayerMetadata) -> ProcessingResult:
-        """Delegate to data layer operations."""
-        return self._layer_ops.ingest(data, metadata)
+        """Delegate to the Bronze layer."""
+        return self.bronze_layer.ingest(data, metadata)
 
     def retrieve(self, query: LayerQuery) -> LayerData:
-        """Delegate to data layer operations."""
-        return self._layer_ops.retrieve(query)
+        """Delegate to the Bronze layer."""
+        return self.bronze_layer.retrieve(query)
 
     def validate(self, data: Any) -> ValidationResult:
-        """Delegate to data layer operations."""
-        return self._layer_ops.validate(data)
+        """Validate data with the JSON rules of the validation service."""
+        result = self.validation_service.validate(data, strategy_name="json")
+        messages = [message.lower() for message in result.messages]
+
+        return ValidationResult(
+            is_valid=result.is_valid,
+            severity=QualitySeverity.LOW if result.is_valid else QualitySeverity.HIGH,
+            error_count=sum("error" in message for message in messages),
+            warning_count=sum("warning" in message for message in messages),
+            issues=result.messages,
+        )
 
     def ingest_to_layer(self, data: Any, metadata: LayerMetadata) -> ProcessingResult:
-        """Delegate to data layer operations."""
-        return self._layer_ops.ingest_to_layer(data, metadata)
+        """Delegate to the Bronze layer."""
+        return self.bronze_layer.ingest(data, metadata)
 
     def retrieve_from_layer(self, query: LayerQuery) -> LayerData:
-        """Delegate to data layer operations."""
-        return self._layer_ops.retrieve_from_layer(query)
+        """Delegate to the Bronze layer."""
+        return self.bronze_layer.retrieve(query)
 
     def validate_layer_data(self, data: Any) -> ValidationResult:
-        """Delegate to data layer operations."""
-        return self._layer_ops.validate_layer_data(data)
+        """Give the same answer as validate."""
+        return self.validate(data)
 
     # Service Integration Methods
     def ingest_with_detection(
@@ -663,12 +473,14 @@ class RawDataProcessor(DataLayer):
     def enable_security(
         self, security_level: SecurityLevel | str = SecurityLevel.STANDARD
     ) -> None:
-        """Delegate to security operations."""
-        self._security_ops.enable_security(security_level)
+        """Delegate to the ingestion service."""
+        self.ingestion_service.enable_security(security_level)
+        logger.info("Security gateway enabled for RawDataProcessor")
 
     def disable_security(self) -> None:
-        """Delegate to security operations."""
-        self._security_ops.disable_security()
+        """Delegate to the ingestion service."""
+        self.ingestion_service.disable_security()
+        logger.info("Security gateway disabled for RawDataProcessor")
 
     # Configuration Methods
     def configure_quality_thresholds(
@@ -678,7 +490,9 @@ class RawDataProcessor(DataLayer):
         medium: float | None = None,
         min_valid: float | None = None,
     ) -> None:
-        """Delegate to quality assessment operations."""
-        self._quality_ops.configure_thresholds(
-            high=high, medium=medium, min_valid=min_valid
+        """Delegate to the quality service."""
+        self.quality_service.configure_thresholds(
+            high_threshold=high,
+            medium_threshold=medium,
+            min_quality_for_valid=min_valid,
         )

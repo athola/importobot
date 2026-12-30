@@ -65,7 +65,7 @@ class FormatDetectionService:
         detected_format = self.format_detector.detect_format(data)
         return FormatDetectionResult(
             detected_format=detected_format,
-            confidence_score=1.0,  # FormatDetector provides binary detection
+            confidence_score=self.get_format_confidence(data, detected_format),
             evidence_details={"detection_method": "format_detector"},
             detection_timestamp=datetime.now(),
         )
