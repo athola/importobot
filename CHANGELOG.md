@@ -397,6 +397,7 @@ stats = detection_cache.get_stats()
   not exist. `perf-test` now runs only the `tests/performance` suite.
 - Nine positional-argument tests were misnamed and never collected.
 - Fixed environmental test failure in `test_resource_manager.py` by using pytest's `tmp_path` fixture instead of `/tmp`
+- A context cleanup that takes no measurable time counts as the shortest one.
 
 ### Technical Details
 

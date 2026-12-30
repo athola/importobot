@@ -15,6 +15,7 @@ import pytest
 
 from importobot.context import (
     ApplicationContext,
+    CleanupPerformanceTracker,
     cleanup_stale_contexts,
     clear_context,
     get_cleanup_performance_stats,
@@ -464,6 +465,14 @@ class TestContextPerformanceMonitoring:
         assert stats["last_cleanup_duration_ms"] is None
         assert stats["max_cleanup_duration_ms"] == 0.0
         assert stats["min_cleanup_duration_ms"] == float("inf")
+
+    def test_an_instant_cleanup_stays_the_shortest(self) -> None:
+        """A duration of zero is a measurement, not a missing value."""
+        tracker = CleanupPerformanceTracker()
+        tracker.record_cleanup(0.0, 1)
+        tracker.record_cleanup(5.0, 1)
+
+        assert tracker.get_stats()["min_cleanup_duration_ms"] == 0.0
 
     def test_cleanup_performance_stats_track_multiple_cleanups(self) -> None:
         """Test that performance statistics track multiple cleanup operations."""

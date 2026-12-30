@@ -128,21 +128,26 @@ class CleanupStats(TypedDict):
     min_cleanup_duration_ms: float
 
 
+def _empty_cleanup_stats() -> CleanupStats:
+    """Return the statistics of a tracker that has recorded nothing."""
+    return {
+        "cleanup_count": 0,
+        "total_cleanup_time_ms": 0.0,
+        "total_threads_processed": 0,
+        "average_cleanup_time_ms": 0.0,
+        "last_cleanup_time": None,
+        "last_cleanup_duration_ms": None,
+        "max_cleanup_duration_ms": 0.0,
+        "min_cleanup_duration_ms": float("inf"),
+    }
+
+
 class CleanupPerformanceTracker:
     """Track performance statistics for context cleanup operations."""
 
     def __init__(self) -> None:
         """Initialize the performance tracker."""
-        self._stats = {
-            "cleanup_count": 0,
-            "total_cleanup_time_ms": 0.0,
-            "total_threads_processed": 0,
-            "average_cleanup_time_ms": 0.0,
-            "last_cleanup_time": None,
-            "last_cleanup_duration_ms": None,
-            "max_cleanup_duration_ms": 0.0,
-            "min_cleanup_duration_ms": float("inf"),
-        }
+        self._stats = _empty_cleanup_stats()
         self._lock = threading.RLock()
 
     def record_cleanup(self, cleanup_duration_ms: float, total_threads: int) -> None:
@@ -153,36 +158,20 @@ class CleanupPerformanceTracker:
             total_threads: The number of threads processed during the cleanup.
         """
         with self._lock:
-            # Update running totals - cast to ensure proper types
-            cleanup_count = int(self._stats["cleanup_count"] or 0)
-            total_time = float(self._stats["total_cleanup_time_ms"] or 0.0)
-            threads_processed = int(self._stats["total_threads_processed"] or 0)
-
-            self._stats["cleanup_count"] = cleanup_count + 1
-            self._stats["total_cleanup_time_ms"] = total_time + cleanup_duration_ms
-            self._stats["total_threads_processed"] = threads_processed + total_threads
-
-            # Update average
-            new_count = int(self._stats["cleanup_count"] or 0)
-            new_total_time = float(self._stats["total_cleanup_time_ms"] or 0.0)
-            if new_count > 0:
-                self._stats["average_cleanup_time_ms"] = new_total_time / new_count
-            else:
-                self._stats["average_cleanup_time_ms"] = 0.0
-
-            # Update timestamps
-            self._stats["last_cleanup_time"] = time.time()
-            self._stats["last_cleanup_duration_ms"] = cleanup_duration_ms
-
-            # Update min/max
-            current_max = float(self._stats["max_cleanup_duration_ms"] or 0.0)
-            self._stats["max_cleanup_duration_ms"] = max(
-                current_max, cleanup_duration_ms
+            stats = self._stats
+            stats["cleanup_count"] += 1
+            stats["total_cleanup_time_ms"] += cleanup_duration_ms
+            stats["total_threads_processed"] += total_threads
+            stats["average_cleanup_time_ms"] = (
+                stats["total_cleanup_time_ms"] / stats["cleanup_count"]
             )
-
-            current_min = float(self._stats["min_cleanup_duration_ms"] or float("inf"))
-            self._stats["min_cleanup_duration_ms"] = min(
-                current_min, cleanup_duration_ms
+            stats["last_cleanup_time"] = time.time()
+            stats["last_cleanup_duration_ms"] = cleanup_duration_ms
+            stats["max_cleanup_duration_ms"] = max(
+                stats["max_cleanup_duration_ms"], cleanup_duration_ms
+            )
+            stats["min_cleanup_duration_ms"] = min(
+                stats["min_cleanup_duration_ms"], cleanup_duration_ms
             )
 
     def get_stats(self) -> CleanupStats:
@@ -192,21 +181,12 @@ class CleanupPerformanceTracker:
             A dictionary containing all performance metrics.
         """
         with self._lock:
-            return self._stats.copy()  # type: ignore[return-value]
+            return self._stats.copy()
 
     def reset(self) -> None:
         """Reset all performance statistics."""
         with self._lock:
-            self._stats = {
-                "cleanup_count": 0,
-                "total_cleanup_time_ms": 0.0,
-                "total_threads_processed": 0,
-                "average_cleanup_time_ms": 0.0,
-                "last_cleanup_time": None,
-                "last_cleanup_duration_ms": None,
-                "max_cleanup_duration_ms": 0.0,
-                "min_cleanup_duration_ms": float("inf"),
-            }
+            self._stats = _empty_cleanup_stats()
 
 
 # Global performance tracker instance
