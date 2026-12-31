@@ -203,7 +203,7 @@ def create_parser() -> argparse.ArgumentParser:
         metavar="PATH",
         help=(
             "Documentation file describing input test data format (SOP, README, etc.). "
-            "Helps improve parsing quality and conversion suggestions. "
+            "The files are read, but do not change the conversion yet. "
             "Use multiple --input-schema flags for additional documentation sources."
         ),
     )

@@ -10,11 +10,14 @@ Business Requirements:
 - Quality metrics should be consistent and reproducible
 """
 
+import json
 import time
 import tracemalloc
 import unittest
 from datetime import datetime, timedelta
 from typing import Any
+
+import pytest
 
 from importobot.medallion.bronze.validation import BronzeValidator
 from importobot.utils.validation_models import QualitySeverity
@@ -308,11 +311,9 @@ class TestBronzeValidationQualityScoring(unittest.TestCase):
 
         validation_result = self.validator.validate_raw_data(data_with_large_fields)
 
-        if validation_result.warning_count > 0:
-            size_details = validation_result.details.get("size_validation", {})
-            if "large_fields" in size_details:
-                large_fields = size_details["large_fields"]
-                assert len(large_fields) > 0
+        large_fields = validation_result.details["size_validation"]["large_fields"]
+        assert [name for name, _ in large_fields] == ["large_field"]
+        assert any("large fields" in issue for issue in validation_result.issues)
 
     # Test 4: Error severity classification
     def test_severity_classification_critical_errors(self) -> None:
@@ -333,18 +334,13 @@ class TestBronzeValidationQualityScoring(unittest.TestCase):
 
     def test_severity_classification_warning_levels(self) -> None:
         """Test that different warning levels are classified correctly."""
-        # High warning scenario
-        high_warning_data = {f"empty_field_{i}": "" for i in range(10)}
-        for i in range(10):
-            high_warning_data[f"null_field_{i}"] = ""
+        # Several warnings: unknown structure, a large field and a long string
+        high_warning_data = {"large_field": "x" * (15 * 1024 * 1024)}
 
         validation_result = self.validator.validate_raw_data(high_warning_data)
 
-        if validation_result.warning_count > 5:
-            assert validation_result.severity in [
-                QualitySeverity.HIGH,
-                QualitySeverity.MEDIUM,
-            ]
+        assert validation_result.warning_count == 3
+        assert validation_result.severity == QualitySeverity.MEDIUM
 
         # Low warning scenario
         low_warning_data = {
@@ -355,11 +351,8 @@ class TestBronzeValidationQualityScoring(unittest.TestCase):
 
         validation_result = self.validator.validate_raw_data(low_warning_data)
 
-        if validation_result.warning_count > 0:
-            assert validation_result.severity in [
-                QualitySeverity.LOW,
-                QualitySeverity.MEDIUM,
-            ]
+        assert validation_result.warning_count == 1
+        assert validation_result.severity == QualitySeverity.LOW
 
 
 class TestBronzeValidationContentAndPerformance(unittest.TestCase):
@@ -386,13 +379,7 @@ class TestBronzeValidationContentAndPerformance(unittest.TestCase):
 
         validation_result = self.validator.validate_raw_data(data_with_encoding_issues)
 
-        # May generate warnings about potential encoding issues
-        if validation_result.warning_count > 0:
-            issues_text = " ".join(validation_result.issues).lower()
-            encoding_keywords = ["encoding", "unicode", "character"]
-            if any(keyword in issues_text for keyword in encoding_keywords):
-                # Encoding issues were detected and reported
-                pass
+        assert "Data may contain encoding issues" in validation_result.issues
 
     def test_content_validation_null_value_analysis(self) -> None:
         """Test analysis of null and empty values."""
@@ -405,19 +392,14 @@ class TestBronzeValidationContentAndPerformance(unittest.TestCase):
             "field6": "another value",
         }
 
-        validation_result = self.validator.validate_raw_data(data_with_nulls)
+        result = self.validator.validate_raw_data(data_with_nulls)
 
-        null_analysis = validation_result.details.get("content_validation", {}).get(
-            "null_analysis", {}
-        )
-        assert "total_values" in null_analysis
-        assert "null_values" in null_analysis
-        assert "null_percentage" in null_analysis
-
-        # Should calculate reasonable percentages
-        null_percentage = null_analysis.get("null_percentage", 0)
-        assert null_percentage >= 0
-        assert null_percentage <= 100
+        # Seven values with the dictionary that holds them; an empty dictionary
+        # counts as a value
+        analysis = result.details["content_validation"]["null_analysis"]
+        assert analysis["total_values"] == 7
+        assert analysis["null_values"] == 3
+        assert analysis["null_percentage"] == pytest.approx(300 / 7)
 
     def test_content_validation_suspicious_patterns(self) -> None:
         """Test detection of suspicious or problematic patterns."""
@@ -435,17 +417,15 @@ class TestBronzeValidationContentAndPerformance(unittest.TestCase):
             "content_validation", {}
         ).get("suspicious_patterns", [])
 
-        # Should identify at least some suspicious patterns
-        if validation_result.warning_count > 0:
-            assert len(suspicious_patterns) >= 1
+        assert suspicious_patterns == ["long_strings"]
 
     # Test 2: Performance validation
     def test_validation_performance_large_datasets(self) -> None:
         """Test that validation performs well on large datasets."""
 
-        start_time = time.time()
+        start_time = time.thread_time()
         validation_result = self.validator.validate_raw_data(self.large_data)
-        validation_time = time.time() - start_time
+        validation_time = time.thread_time() - start_time
 
         # Should complete validation within reasonable time
         assert validation_time < 10.0, "Validation took too long for large dataset"
@@ -477,12 +457,8 @@ class TestBronzeValidationContentAndPerformance(unittest.TestCase):
         validation_result = custom_validator.validate_raw_data(large_data)
 
         # Should respect the configured limit
-        if validation_result.error_count > 0:
-            issues_text = " ".join(validation_result.issues).lower()
-            keywords = ["size", "exceeds", "maximum"]
-            assert any(keyword in issues_text for keyword in keywords), (
-                "Should respect configured size limits"
-            )
+        assert not validation_result.is_valid
+        assert "Data size (2.00 MB) exceeds maximum (1 MB)" in validation_result.issues
 
     def test_configurable_nesting_limits(self) -> None:
         """Test that nesting depth limits can be configured."""
@@ -496,11 +472,7 @@ class TestBronzeValidationContentAndPerformance(unittest.TestCase):
         validation_result = custom_validator.validate_raw_data(deeply_nested)
 
         # Should warn about exceeding configured depth
-        if validation_result.warning_count > 0:
-            issues_text = " ".join(validation_result.issues).lower()
-            if "depth" in issues_text or "nesting" in issues_text:
-                # Correctly identified nesting issue
-                pass
+        assert "Data nesting depth (6) exceeds maximum (5)" in validation_result.issues
 
     # Test 4: Integration validation
     def test_validation_result_structure_completeness(self) -> None:
@@ -521,28 +493,14 @@ class TestBronzeValidationContentAndPerformance(unittest.TestCase):
 
     def test_validation_details_informativeness(self) -> None:
         """Test that validation details provide useful diagnostic information."""
-        validation_result = self.validator.validate_raw_data(self.high_quality_data)
+        details = self.validator.validate_raw_data(self.high_quality_data).details
 
-        details = validation_result.details
-
-        # Should have detailed breakdown by validation type
-        expected_sections = [
-            "structure_validation",
-            "size_validation",
-            "content_validation",
-        ]
-        for section in expected_sections:
-            assert section in details, f"Missing validation section: {section}"
-
-        # Each section should provide useful metrics
-        structure_details = details.get("structure_validation", {})
-        if "test_indicators" in structure_details:
-            assert isinstance(structure_details["test_indicators"], list)
-
-        size_details = details.get("size_validation", {})
-        if "size_bytes" in size_details:
-            assert isinstance(size_details["size_bytes"], int)
-            assert size_details["size_bytes"] >= 0
+        assert details["structure_validation"]["test_indicators"]
+        assert details["content_validation"]["null_analysis"]["null_values"] == 0
+        size_bytes = details["size_validation"]["size_bytes"]
+        assert size_bytes >= len(
+            json.dumps(self.high_quality_data, separators=(",", ":"))
+        )
 
 
 if __name__ == "__main__":

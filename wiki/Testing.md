@@ -5,14 +5,15 @@ This guide details how tests are organized, executed, and written within the Imp
 ## Table of Contents
 
 - [Overview](#overview)
+- [Unit Tests](#unit-tests)
 - [Invariant Tests](#invariant-tests)
 - [Integration Tests](#integration-tests)
-- [Unit Tests](#unit-tests)
 - [Running Tests](#running-tests)
+- [Mutation Tests](#mutation-tests)
 
 ## Overview
 
-The Importobot test suite is structured to provide comprehensive coverage:
+The suite has about 5,000 tests of three main types:
 
 - **Unit tests**: Verify individual components in isolation.
 - **Integration tests**: Validate end-to-end workflows and interactions between components.
@@ -20,7 +21,11 @@ The Importobot test suite is structured to provide comprehensive coverage:
 
 For a detailed breakdown of test types and their locations, see the [Test Structure](How-to-Navigate-this-Codebase.md#test-structure) section in the codebase navigation guide.
 
-Current status: 1,946 tests across modules with 0 skips.
+## Unit Tests
+
+`tests/unit/` holds most of the suite. The folders follow `src/importobot/`, for example `tests/unit/medallion/` and `tests/unit/services/`. A unit test does not use the network and does not start other programs. Write files only below pytest's `tmp_path`.
+
+Shared data and helpers are in `tests/fixtures/` and `tests/utils/`. Use them before you write your own.
 
 ## Invariant Tests
 
@@ -47,51 +52,28 @@ Validate end-to-end workflows and component interactions:
 
 ### Key Integration Tests
 
-**Full Pipeline Tests** (`test_conversion_process.py`)
-```python
-def test_end_to_end_conversion(tmp_path):
-    """Test complete JSON to Robot Framework conversion."""
-    # Create input JSON
-    json_file = tmp_path / "test.json"
-    json_file.write_text(json.dumps({...}))
+**Full pipeline** (`test_conversion_process.py`): writes a JSON file, converts it and checks the suite.
 
-    # Convert
-    output_file = tmp_path / "output.robot"
-    convert_file(str(json_file), str(output_file))
+**Selenium** (`test_selenium_execution.py`): converts a test case and runs the suite against a local mock server.
 
-    # Validate output
-    assert output_file.exists()
-    assert "*** Test Cases ***" in output_file.read_text()
-```
-
-**Selenium Execution** (`test_selenium_execution.py`)
-```python
-def test_json_to_robot_selenium_execution(tmp_path, mock_server):
-    """Full integration: JSON → Robot → Selenium execution."""
-    # 1. Create JSON test case
-    # 2. Convert to Robot Framework
-    # 3. Execute against mock server
-    # 4. Verify results
-```
-
-**Security Workflows** (`test_security_validation_cicd.py`)
-- These tests validate security controls within CI/CD environments.
-- They verify that dangerous operations are correctly blocked.
-- They also ensure that safe operations pass through as expected.
+**Security** (`test_security_validation_cicd.py`): checks that dangerous operations are blocked and safe ones pass.
 
 ## Running Tests
 
 ### Basic Commands
 
 ```bash
-# Run all tests
+# Run all tests except those marked "slow"
 make test
 
-# Run all tests with a coverage report
-make test-coverage
+# Run every test
+make test-all
 
-# Run linting and tests together
-make lint && make test
+# Run every test and print the coverage
+make coverage
+
+# Run linting, type checks, tests and security checks before a pull request
+make validate
 ```
 
 ### Running Specific Tests
@@ -107,13 +89,13 @@ pytest tests/integration/ -v
 pytest tests/invariant/ -v
 
 # Run a specific test file
-pytest tests/unit/core/test_converter.py -v
+pytest tests/unit/test_json_converter.py -v
 
 # Run a single test class
-pytest tests/unit/core/test_converter.py::TestConverter -v
+pytest tests/unit/test_json_converter.py::TestJsonToRobotConverterPublicAPI -v
 
 # Run a single test method
-pytest tests/unit/core/test_converter.py::TestConverter::test_convert_file -v
+pytest tests/unit/test_json_converter.py::TestJsonToRobotConverterPublicAPI::test_convert_json_string_invalid_json -v
 
 # Run tests with a name matching a keyword
 pytest -k "security" -v
@@ -141,14 +123,22 @@ open htmlcov/index.html
 For the invariant tests, you can control the thoroughness of the search with Hypothesis profiles:
 
 ```bash
-# Quick run for CI (default)
+# 20 examples for each test (default)
 pytest tests/invariant/
 
-# More thorough run for development
+# 100 examples
 HYPOTHESIS_PROFILE=dev pytest tests/invariant/
 
-# The most thorough run for pre-release validation
+# 500 examples
 HYPOTHESIS_PROFILE=thorough pytest tests/invariant/
+```
+
+## Mutation Tests
+
+Coverage shows that a line ran, not that a test checks it. `make mutation` changes the code in small ways and reports the changes that no test notices. The modules and tests are listed under `[tool.mutmut]` in `pyproject.toml`.
+
+```bash
+make mutation
 ```
 
 ## Further Reading

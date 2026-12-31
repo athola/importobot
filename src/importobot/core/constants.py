@@ -18,11 +18,12 @@ TEST_DATA_FIELD_NAMES: list[str] = [
     "input",
 ]
 
-# Step description field names
+# Step description field names, in the order they are tried
 STEP_DESCRIPTION_FIELD_NAMES: list[str] = [
     "step",
     "description",
     "action",
+    "instruction",
     "stepDescription",
     "step_description",
 ]
@@ -45,25 +46,11 @@ TEST_CASE_WRAPPER_FIELD_NAMES: frozenset[str] = frozenset(
 )
 
 # Test script structure field names
-TEST_SCRIPT_FIELD_NAMES: frozenset[str] = frozenset(
-    [
-        "testScript",
-        "test_script",
-        "script",
-    ]
-)
 
 # Steps array field name (canonical)
 STEPS_FIELD_NAME: str = "steps"
 
 # Parameters field names
-PARAMETERS_FIELD_NAMES: frozenset[str] = frozenset(
-    [
-        "parameters",
-        "params",
-        "variables",
-    ]
-)
 
 # Robot Framework formatting constants
 ROBOT_FRAMEWORK_ARGUMENT_SEPARATOR = "    "  # 4 spaces for argument separation

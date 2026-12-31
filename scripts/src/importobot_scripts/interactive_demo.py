@@ -4,6 +4,7 @@
 import json
 import os
 import shutil
+import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -62,18 +63,6 @@ def _check_visualization_dependencies() -> None:
         print("Note: Using validated performance benchmarks")
 
 
-def _safe_visualization(func):  # type: ignore
-    """Safely handle visualization functions."""
-
-    def wrapper(*args, **kwargs):  # type: ignore
-        if not MATPLOTLIB_AVAILABLE or not NUMPY_AVAILABLE:
-            print("Note: Visualization skipped - missing dependencies")
-            return None
-        return func(*args, **kwargs)
-
-    return wrapper
-
-
 # Initialize configuration early to set matplotlib backend
 config = DemoConfiguration()
 
@@ -106,8 +95,6 @@ create_business_case = module_loader.create_business_case
 safe_execute_command = module_loader.safe_execute_command
 safe_remove_file = module_loader.safe_remove_file
 read_and_display_file = module_loader.read_and_display_file
-
-VISUALIZATIONS_DIR = config.ensure_visualization_directory()
 
 
 def draw_sideways_bar_chart(
@@ -190,88 +177,6 @@ def draw_sideways_bar_chart(
     # Remove top and right spines
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
-
-    return bars
-
-
-def draw_waterfall_chart(
-    ax: Any,
-    categories: list[str],
-    values: list[float],
-    title: str,
-    colors: list[str] | None = None,
-) -> Any:
-    """Make a waterfall chart for cost breakdown."""
-    if colors is None:
-        demo_cfg = demo_config
-        viz_config = demo_cfg.visualization_config
-        colors = [
-            viz_config.colors.danger,  # For starting value
-            viz_config.colors.warning,  # For intermediate changes (costs/losses)
-            viz_config.colors.success,  # For final result (savings/gains)
-        ]
-
-    # Calculate bar positions, heights, bottoms, and colors
-    bar_positions = list(range(len(categories)))
-    bar_heights: list[float] = []
-    bar_bottoms: list[float] = []
-    bar_colors: list[str] = []
-
-    # First bar (starting point)
-    bar_heights.append(values[0])
-    bar_bottoms.append(0)
-    bar_colors.append(colors[0])
-
-    # Middle bars (changes) - positive values go up, negative values go down
-    cumulative = values[0]
-    for i in range(1, len(values) - 1):
-        bar_heights.append(values[i])
-        bar_bottoms.append(cumulative)
-        # Color based on whether it's a cost (negative) or saving (positive)
-        bar_colors.append(colors[1] if values[i] <= 0 else colors[2])
-        cumulative += values[i]
-
-    # Final bar (ending point/result) - show as independent value for comparison
-    bar_heights.append(values[-1])
-    bar_bottoms.append(0)  # Final bar starts from zero for visual comparison
-    bar_colors.append(colors[2])  # Always color final result as success
-
-    # Create bars
-    bars = []
-    for i, (pos, height) in enumerate(zip(bar_positions, bar_heights, strict=False)):
-        bars.append(
-            ax.bar(
-                pos,
-                height,
-                bottom=bar_bottoms[i],
-                color=bar_colors[i],
-                alpha=0.8,
-            )
-        )
-
-    # Add connecting lines between consecutive bars (except to the final comparison bar)
-    cumulative = values[0]
-    for i in range(
-        len(values) - 2
-    ):  # -2 because we don't connect to the final comparison bar
-        start_y = cumulative
-        end_y = cumulative + values[i + 1]
-        ax.plot(
-            [bar_positions[i] + 0.4, bar_positions[i + 1] - 0.4],
-            [start_y, end_y],
-            "k--",
-            alpha=0.5,
-            linewidth=1,
-        )
-        cumulative += values[i + 1]
-
-    ax.set_xticks(bar_positions)
-    ax.set_xticklabels(categories, rotation=45, ha="right")
-    ax.set_title(title, fontsize=16, fontweight="bold", pad=20)
-    ax.grid(True, alpha=0.3)
-
-    # Add a horizontal line at y=0 for reference
-    ax.axhline(y=0, color="k", linewidth=0.5)
 
     return bars
 
@@ -407,24 +312,6 @@ def make_risk_return_plot(
     _add_quadrant_label(ax, risks, returns, scenarios, viz_config)
 
     return scatter
-
-
-def animate_value_counter(
-    start_val: float, end_val: float, duration: float = 2.0, steps: int = 30
-) -> Any:
-    """Create smooth number animation sequence."""
-    if start_val == end_val:
-        return [end_val]
-
-    # Use easing function for smooth animation with duration consideration
-    t_values = np.linspace(0, 1, steps)
-    # Ease-out cubic for satisfying deceleration with duration scaling
-    eased_values = 1 - (1 - t_values) ** 3
-
-    # Apply duration-based scaling for smoother animation
-    duration_factor = min(duration / 2.0, 1.0)  # Normalize duration
-    animated_values = start_val + (end_val - start_val) * eased_values * duration_factor
-    return animated_values.tolist()
 
 
 def _display_business_challenge(metrics: Any) -> None:
@@ -853,12 +740,12 @@ def _create_performance_kpi_cards(
 def _create_performance_curve(
     benchmarks: Any, viz_config: Any, fig: Any, gs: Any
 ) -> None:
-    """Create performance scaling curve with confidence intervals."""
+    """Create performance scaling curve with an illustrative band."""
     perf_curve_ax = fig.add_subplot(gs[1, :2])
     test_counts = benchmarks.test_counts
     conversion_times = benchmarks.conversion_times
 
-    # Add confidence intervals
+    # Add the illustrative band
     lower_bounds = [t * 0.9 for t in conversion_times]
     upper_bounds = [t * 1.1 for t in conversion_times]
 
@@ -875,14 +762,13 @@ def _create_performance_curve(
         markeredgewidth=2,
     )
 
-    # Add confidence bands
     perf_curve_ax.fill_between(
         test_counts,
         lower_bounds,
         upper_bounds,
         alpha=0.2,
         color=viz_config.colors.primary,
-        label="95% Confidence Interval",
+        label="±10% band (illustrative)",
     )
 
     # Styling
@@ -989,7 +875,7 @@ Processing speed:     {time_per_test:.3f}s per test
                       ({throughput_per_hour:.0f} tests/hour)
 Success rate:         {metrics.importobot_success_rate}%
                       ({successful_tests:,}/{max_tests:,} successful)
-Reliability:          99.8% uptime
+Reliability:          99.8% (illustrative)
 Scalability:          Linear growth, no performance issues
 Benchmark:            3.5x faster than Excel macros,
                          custom Python/PowerShell scripts
@@ -1143,12 +1029,12 @@ def demo_performance_at_scale() -> bool:
     _create_performance_curve(benchmarks, viz_config, fig, gs)
     _create_enterprise_readiness_chart(benchmarks, viz_config, fig, gs)
 
-    # Middle left: Performance curve with confidence intervals
+    # Middle left: Performance curve with an illustrative band
     perf_curve_ax = fig.add_subplot(gs[1, :2])
     test_counts = benchmarks.test_counts
     conversion_times = benchmarks.conversion_times
 
-    # Add confidence intervals (simulated for demo)
+    # Add the illustrative band
     lower_bounds = [t * 0.9 for t in conversion_times]
     upper_bounds = [t * 1.1 for t in conversion_times]
 
@@ -1165,14 +1051,13 @@ def demo_performance_at_scale() -> bool:
         markeredgewidth=2,
     )
 
-    # Add confidence bands
     perf_curve_ax.fill_between(
         test_counts,
         lower_bounds,
         upper_bounds,
         alpha=0.2,
         color=viz_config.colors.primary,
-        label="95% Confidence Interval",
+        label="±10% band (illustrative)",
     )
 
     # Styling
@@ -1886,8 +1771,8 @@ def _show_completion_screen() -> None:
                      Importobot Conversion Examples
 ============================================================================
 
-        KEY RESULTS:
-        ------------
+        EXAMPLE FIGURES (illustrative, not measured):
+        ---------------------------------------------
 
         - 160x faster than manual conversion
         - 99.8% success rate for test conversions
@@ -1928,7 +1813,15 @@ def _initialize_demo_session() -> None:
 
 
 def main() -> None:
-    """Run the main interactive demo function."""
+    """Run the demo until it ends or the user stops it."""
+    try:
+        _run_demo()
+    except KeyboardInterrupt:
+        sys.exit("\nDemo stopped. Without a terminal, run it with --non-interactive.")
+
+
+def _run_demo() -> None:
+    """Run every part of the demo."""
     # Check visualization dependencies
     _check_visualization_dependencies()
 

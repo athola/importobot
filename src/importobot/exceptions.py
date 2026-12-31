@@ -17,7 +17,7 @@ class ConversionError(ImportobotError):
     """Indicate an error during the conversion process."""
 
 
-class FileNotFound(ImportobotError):
+class FileNotFound(ImportobotError, FileNotFoundError):
     """Indicate that a required file could not be found."""
 
 
@@ -35,3 +35,16 @@ class SuggestionError(ImportobotError):
 
 class SecurityError(ImportobotError):
     """Indicate a security validation failure, such as an invalid credential."""
+
+
+__all__ = [
+    "ConfigurationError",
+    "ConversionError",
+    "FileAccessError",
+    "FileNotFound",
+    "ImportobotError",
+    "ParseError",
+    "SecurityError",
+    "SuggestionError",
+    "ValidationError",
+]

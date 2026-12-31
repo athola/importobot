@@ -32,6 +32,7 @@ ENV/
 # Testing
 .pytest_cache/
 .coverage
+.coverage.*
 coverage.xml
 htmlcov/
 *.bak
@@ -118,6 +119,7 @@ performance-metrics/
 .asv/
 asv_results/
 performance_benchmark_results.json
+performance_benchmark_dashboard.html
 
 # Generated test data
 tests/generated/
@@ -127,7 +129,6 @@ wiki/images/
 
 # Runtime data and learning artifacts
 medallion_data/
-learned_bayesian_parameters.json
 
 # Application cache and configuration
 .importobot/
@@ -144,3 +145,13 @@ tmp.robot
 
 # ASV artifacts
 .asv
+
+# Unbloat session log
+.unbloat-log
+bandit-report.json
+
+# Local review reports
+reviews/
+
+# Mutation testing
+mutants/

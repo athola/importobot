@@ -5,6 +5,15 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from importobot.core.keyword_generator import GenericKeywordGenerator
+from importobot.core.keyword_imports import required_libraries
+from importobot.core.keywords.base_generator import NO_STEPS, unreadable_step
+from importobot.core.keywords.step_values import PAGE_TEXT_LABELS
+from importobot.core.pattern_matcher import RobotFrameworkLibrary
+from importobot.utils.logging import get_logger
+from importobot.utils.step_processing import extract_step_information
+from importobot.utils.validation import escape_line_breaks, to_single_line
+
 from .default_render import (
     build_suite_documentation,
     format_test_name,
@@ -18,6 +27,7 @@ from .pattern_application import apply_pattern_generic
 from .registry import (
     find_step_pattern,
     get_resource_imports,
+    get_template,
     template_name_candidates,
 )
 from .utils import resolve_cli_command as _resolve_cli_command
@@ -25,6 +35,18 @@ from .utils import resolve_cli_command as _resolve_cli_command
 # Constants for execution context
 CONTEXT_LOCAL = "local"
 CONTEXT_REMOTE = "remote"
+# Labels that introduce the command itself rather than where it runs
+COMMAND_LABELS = {"command", "cmd"}
+
+# Steps that need these are not shell commands, whatever their text looks like
+_NOT_COMMANDS = {
+    RobotFrameworkLibrary.APPIUM_LIBRARY,
+    RobotFrameworkLibrary.DATABASE_LIBRARY,
+    RobotFrameworkLibrary.REQUESTS_LIBRARY,
+    RobotFrameworkLibrary.SELENIUM_LIBRARY,
+}
+
+logger = get_logger()
 
 
 class RenderState:
@@ -46,6 +68,20 @@ def _build_command_suite(
         return None
 
     commands = _resolve_cli_commands(test_cases, contexts)
+    template_candidates = _suggest_template_candidates(
+        test_cases=test_cases,
+        contexts=contexts,
+        primary_command=commands[0],
+    )
+    has_own_template = any(map(get_template, template_candidates))
+    if not has_own_template and not _only_commands(step_groups):
+        logger.warning(
+            "The templates were not applied to %s: they only cover shell commands, "
+            "and it has other steps. It was converted without them.",
+            format_test_name(test_cases[0]),
+        )
+        return None
+
     suite_doc = build_suite_documentation(commands)
     default_rendering = _render_default_suite(
         test_cases, step_groups, commands, suite_doc
@@ -55,11 +91,6 @@ def _build_command_suite(
         primary_test_case=test_cases[0],
         commands=commands,
         suite_doc=suite_doc,
-    )
-    template_candidates = _suggest_template_candidates(
-        test_cases=test_cases,
-        contexts=contexts,
-        primary_command=substitutions["command"],
     )
     prefer_template = bool(template_candidates)
 
@@ -71,6 +102,32 @@ def _build_command_suite(
     )
 
 
+def _only_commands(step_groups: list[list[Step]]) -> bool:
+    """Tell whether running commands is all that the steps ask for."""
+    generator = GenericKeywordGenerator()
+    return all(_is_command(step, generator) for steps in step_groups for step in steps)
+
+
+def _is_command(step: Step, generator: GenericKeywordGenerator) -> bool:
+    description, test_data, _ = extract_step_information(step)
+    context, command = _parse_execution_context(test_data)
+    if context in PAGE_TEXT_LABELS and command:
+        return False
+    if command and find_step_pattern(command_token=command.split()[0]):
+        return True
+
+    # Left out: the expected result, which reads as a check on a web page.
+    keywords = generator.generate_step_keywords(
+        {"step": description, "test_data": test_data}
+    )
+    # Any "verify ..." reads as a page check, so that alone says nothing.
+    libraries = required_libraries(
+        [line for line in keywords if "Page Should Contain" not in line], set()
+    )
+    # Without a command, a step can only be logged, so any keyword is better.
+    return not (libraries & _NOT_COMMANDS if command else libraries)
+
+
 def _resolve_cli_commands(
     test_cases: list[dict[str, Any]], contexts: list[MatchContext]
 ) -> list[str]:
@@ -80,7 +137,7 @@ def _resolve_cli_commands(
         command = _resolve_cli_command(test_case, context)
         if context and context.get("command"):
             command = context["command"].strip().lower()
-        commands.append(command)
+        commands.append(to_single_line(command))
     return commands
 
 
@@ -132,12 +189,6 @@ def _render_default_suite(
 ) -> str:
     lines: list[str] = []
 
-    # Settings section
-    resource_imports = get_resource_imports()
-    lines.extend(render_test_settings(suite_doc, resource_imports))
-
-    lines.append("*** Test Cases ***")
-
     for index, (test_case, steps, command) in enumerate(
         zip(test_cases, step_groups, commands, strict=True)
     ):
@@ -151,20 +202,33 @@ def _render_default_suite(
         lines.extend(render_test_metadata(test_case, command))
 
         # Steps
+        if not steps:
+            lines.append(NO_STEPS)
         state = RenderState()
-        sorted_steps = sorted(
-            steps,
-            key=lambda step: step.get("index", 0),
-        )
-
-        for step in sorted_steps:
-            step_index = int(step.get("index", len(state.outputs)))
+        for step_index, step in enumerate(_in_order(steps)):
             step_lines = _render_command_step(step, command, state, step_index)
             if step_lines:
                 lines.append("")
                 lines.extend(step_lines)
 
-    return "\n".join(lines) + "\n"
+    libraries = {
+        library.value
+        for library in required_libraries(lines, {RobotFrameworkLibrary.SSH_LIBRARY})
+    }
+    settings = render_test_settings(suite_doc, get_resource_imports(), libraries)
+    return "\n".join([*settings, "*** Test Cases ***", *lines]) + "\n"
+
+
+def _in_order(steps: list[Step]) -> list[Step]:
+    """Sort steps by their numbers, if every step has one."""
+    if all(isinstance(step.get("index"), int | float) for step in steps):
+        return sorted(steps, key=lambda step: step["index"])
+    return steps
+
+
+def _one_argument(text: str) -> str:
+    """Collapse whitespace that would split text into several arguments."""
+    return re.sub(r"\s{2,}|\t", " ", text).strip()
 
 
 def _render_command_step(
@@ -174,28 +238,30 @@ def _render_command_step(
     step_index: int,
 ) -> list[str]:
     """Render a command execution step using learned patterns or RF defaults."""
-    test_data = step.get("testData") or ""
-    description = (
-        step.get("description")
-        or step.get("action")
-        or step.get("step")
-        or step.get("instruction")
-    )
-    expected = step.get("expectedResult")
+    description, test_data, expected = extract_step_information(step)
+    description = _one_argument(to_single_line(description))
+    expected = _one_argument(escape_line_breaks(expected.strip()))
     data_field = step.get("data")
 
     # Parse execution context and command
     context, command_text = _parse_execution_context(test_data)
+    # The space keeps the first word of a multi-line command separate.
+    command_text = escape_line_breaks(re.sub(r"[ \t]*(?=[\r\n])", " ", command_text))
 
     step_lines: list[str] = []
     if description:
         step_lines.append(f"    # {description}")
-    if data_field and isinstance(data_field, str) and data_field.strip():
-        step_lines.append(f"    # Data: {data_field}")
+    if isinstance(data_field, str) and data_field.strip() and data_field != test_data:
+        step_lines.append(f"    # Data: {to_single_line(data_field)}")
 
     if not command_text:
-        if description:
-            step_lines.append(f"    Log    {description}")
+        # Logging the text instead would let the test pass without the step
+        if description and expected:
+            step_lines.append(f"    # Expected: {expected}")
+        text = description or expected
+        step_lines.append(
+            f"    Fail    Step not converted: {text}" if text else unreadable_step(step)
+        )
         return step_lines
 
     # Try to find learned pattern from templates
@@ -233,7 +299,6 @@ def _apply_learned_pattern(
         step_lines,
         replace_connection=_replace_connection,
         extract_assigned_variable=_extract_assigned_variable,
-        var_token=_var_token,
     )
 
 
@@ -266,9 +331,7 @@ def _render_with_default_library(
         # Local execution using OperatingSystem library
         var_name = _command_to_identifier(command_text)
         result_var = _var_token(var_name or "result")
-        step_lines.append(
-            f"    {result_var}=    Run And Return Stdout    {command_text}"
-        )
+        step_lines.append(f"    {result_var}=    Run    {command_text}")
         state.outputs[step_index] = result_var
     else:
         # Remote execution using SSHLibrary (default)
@@ -314,33 +377,17 @@ def _parse_execution_context(test_data: str) -> tuple[str, str]:
         ('remote', 'uptime')
     """
     # Try explicit context pattern (e.g., "remote: ls", "local: echo")
-    match = re.match(r"(?i)\s*(?:on\s+)?([a-z_]+)\s*:\s*(.*)", test_data)
+    match = re.match(r"(?i)\s*(?:on\s+)?([a-z_]+)\s*:\s+(.*)", test_data)
     if match:
         context = match.group(1).lower()
         command_text = match.group(2).strip()
+        if context in COMMAND_LABELS:
+            context = CONTEXT_REMOTE
         return context, command_text
 
     # No explicit context - return command as-is
     command_text = test_data.strip()
     return CONTEXT_REMOTE, command_text  # Default to remote execution
-
-
-def _normalize_command(command_text: str) -> str:
-    """Normalize command text (placeholder for future variable substitution)."""
-    return command_text
-
-
-def _split_command_and_notes(command_text: str) -> tuple[str, list[str]]:
-    if ";" not in command_text:
-        return command_text, []
-    segments = [
-        segment.strip() for segment in command_text.split(";") if segment.strip()
-    ]
-    if not segments:
-        return command_text, []
-    primary = segments[0]
-    notes = segments[1:]
-    return primary, notes
 
 
 def _extract_assigned_variable(stripped_line: str) -> str | None:

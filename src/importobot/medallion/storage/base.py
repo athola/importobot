@@ -11,6 +11,7 @@ from importobot.medallion.interfaces.data_models import (
     LayerMetadata,
     LayerQuery,
 )
+from importobot.medallion.storage.config import reject_encryption
 
 
 class StorageBackend(ABC):
@@ -21,7 +22,11 @@ class StorageBackend(ABC):
 
         Args:
             config: Storage configuration parameters
+
+        Raises:
+            ConfigurationError: If encryption is requested, which no backend has.
         """
+        reject_encryption(config.get("encryption_enabled"))
         self.config = config
 
     @abstractmethod
@@ -136,15 +141,3 @@ class StorageBackend(ABC):
         Returns:
             True if restore was successful, False otherwise
         """
-
-    def get_config(self) -> dict[str, Any]:
-        """Get the current configuration."""
-        return self.config.copy()
-
-    def update_config(self, new_config: dict[str, Any]) -> None:
-        """Update the configuration.
-
-        Args:
-            new_config: New configuration parameters
-        """
-        self.config.update(new_config)

@@ -1,13 +1,17 @@
 """Base keyword generator with shared functionality."""
 
+import json
 import re
 from abc import ABC, abstractmethod
 from typing import Any
 
 from importobot.core.constants import EXPECTED_RESULT_FIELD_NAMES, TEST_DATA_FIELD_NAMES
 from importobot.core.interfaces import KeywordGenerator
-from importobot.core.keywords_registry import IntentRecognitionEngine
-from importobot.core.parsers import GenericTestFileParser
+from importobot.core.parsers import (
+    UNREADABLE_STEP_FIELD,
+    GenericTestFileParser,
+    find_tags,
+)
 from importobot.core.pattern_matcher import LibraryDetector
 from importobot.utils.field_extraction import extract_field
 from importobot.utils.logging import get_logger
@@ -17,28 +21,105 @@ from importobot.utils.step_processing import (
     format_step_comments,
 )
 from importobot.utils.validation import (
-    format_robot_framework_arguments,
-    sanitize_robot_string,
+    sanitize_test_name,
+    to_robot_argument,
+    to_single_line,
 )
 
 logger = get_logger()
 
-# Compiled regex patterns for performance optimization
-_URL_PATTERN = re.compile(r"https?://[^\s,]+")
-_EMAIL_PATTERN = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b")
-_IP_PATTERN = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
-_PORT_PATTERN = re.compile(r":(\d+)")
-_SQL_PATTERN = re.compile(
-    r"\b(?:SELECT|INSERT|UPDATE|DELETE|CREATE|DROP|ALTER)\b", re.IGNORECASE
-)
+# A test that does nothing would be reported as passed
+NO_STEPS = "    Fail    No test steps found in the source"
+
+_NAME_FIELDS = ["name", "title", "testname", "summary"]
+_DESCRIPTION_FIELDS = ["description", "objective", "documentation"]
+# Shown as steps or as tags
+_RENDERED_ELSEWHERE = {
+    "steps",
+    "teststeps",
+    "test_steps",
+    "actions",
+    "testscript",
+    "test_script",
+    "tags",
+    "labels",
+    "priority",
+}
 
 
-class BaseKeywordGenerator(KeywordGenerator, ABC):
+def unreadable_step(step: dict[str, Any]) -> str:
+    """Return a keyword that fails and shows a step with no known fields."""
+    entry = step.get(UNREADABLE_STEP_FIELD, step)
+    text = json.dumps(entry, ensure_ascii=False, default=str)
+    return f"    Fail    Step not converted: {to_robot_argument(text)}"
+
+
+def _is_large_nested_data(value: Any) -> bool:
+    """Tell whether a value is too long to be readable in the documentation."""
+    items = value if isinstance(value, list) else [value]
+    nested = any(isinstance(item, dict | list) for item in items)
+    return nested and len(str(value)) > 100
+
+
+def render_tags(tags: list[str]) -> str:
+    """Return tags as Robot Framework arguments, each one once."""
+    arguments = [to_robot_argument(tag) for tag in dict.fromkeys(tags)]
+    # An unescaped hyphen would remove the tag instead of adding it
+    return "    ".join(
+        f"\\{text}" if text.startswith("-") else text for text in arguments if text
+    )
+
+
+def render_documentation(test_data: dict[str, Any]) -> list[str]:
+    """Return the description of a test and everything else known about it.
+
+    Fields the converter has no use for are kept as well, since they hold what
+    audits and traceability need: requirements, sprints, milestones, links.
+    """
+    name = extract_field(test_data, _NAME_FIELDS)
+    description = extract_field(test_data, _DESCRIPTION_FIELDS).strip()
+    shown = dict.fromkeys(_NAME_FIELDS, name)
+    shown.update((field, description) for field in _DESCRIPTION_FIELDS)
+
+    metadata = []
+    hidden = []
+    for key, value in test_data.items():
+        if key.lower() in _RENDERED_ELSEWHERE:
+            continue
+        if key in shown and str(value).strip() == shown[key].strip():
+            continue
+        if _is_large_nested_data(value):
+            hidden.append(
+                f"    # Not shown here: the nested data in '{to_single_line(key)}'"
+            )
+        elif isinstance(value, list):
+            metadata.append(f"{key}: {', '.join(str(item) for item in value)}")
+        elif value:
+            metadata.append(f"{key}: {value}")
+
+    parts = [description] if description else []
+    if metadata:
+        parts.append(f"Metadata: {' | '.join(metadata)}")
+    if not parts:
+        return hidden
+    text = to_robot_argument(" | ".join(parts))
+    return [f"    [Documentation]    {text}", *hidden]
+
+
+class PatternExtractionMixin:
+    """Mixin for reading values out of test data."""
+
+    def _extract_pattern(self, text: str, pattern: str) -> str:
+        """Extract pattern from text."""
+        match = re.search(pattern, text, re.IGNORECASE)
+        return match.group(1) if match else ""
+
+
+class BaseKeywordGenerator(PatternExtractionMixin, KeywordGenerator, ABC):
     """Base class for domain-specific keyword generators."""
 
     def __init__(self) -> None:
         """Initialize the base generator."""
-        self._intent_engine = IntentRecognitionEngine()
         self._library_detector = LibraryDetector()
 
     def generate_test_case(self, test_data: dict[str, Any]) -> list[str]:
@@ -57,14 +138,12 @@ class BaseKeywordGenerator(KeywordGenerator, ABC):
         lines = []
 
         # Test name
-        name = self._extract_field(test_data, ["name", "title", "testname", "summary"])
-        sanitized_name = sanitize_robot_string(name or "Unnamed Test")
-        if isinstance(name, str) and re.search(r"[\x00-\x1f]", name):
-            sanitized_name = re.sub(r" {2,}", " ", sanitized_name)
+        name = self._extract_field(test_data, _NAME_FIELDS)
+        sanitized_name = sanitize_test_name(name)
         if name and name != sanitized_name:
-            lines.append(f"# Original Name: {name}")
+            lines.append(f"# Original Name: {to_single_line(name)}")
 
-            normalized_name = name.replace("\n", " ").replace("\r", " ").strip()
+            normalized_name = to_single_line(name).strip()
             while "  " in normalized_name:
                 normalized_name = normalized_name.replace("  ", " ")
 
@@ -73,19 +152,24 @@ class BaseKeywordGenerator(KeywordGenerator, ABC):
         lines.append(sanitized_name)
 
         # Documentation (preserve ALL metadata fields)
-        doc_lines = self._build_comprehensive_documentation(test_data)
-        if doc_lines:
-            lines.extend(doc_lines)
+        lines.extend(render_documentation(test_data))
+
+        tags = render_tags(find_tags(test_data))
+        if tags:
+            lines.append(f"    [Tags]    {tags}")
 
         # Steps
         parser = self._get_parser()
         steps = parser.find_steps(test_data)
         if not steps:
-            lines.append("    No Operation  # Placeholder for missing steps")
+            lines.append(NO_STEPS)
         else:
             for step in steps:
-                step_keywords = self.generate_step_keywords(step)
-                lines.extend(step_keywords)
+                lines.extend(
+                    self.generate_step_keywords(step)
+                    if any(extract_step_information(step))
+                    else [unreadable_step(step)]
+                )
 
         lines.append("")
         return lines
@@ -114,76 +198,6 @@ class BaseKeywordGenerator(KeywordGenerator, ABC):
         result = extract_field(data, field_names)
         return result.strip() if result else ""
 
-    def _build_comprehensive_documentation(
-        self, test_data: dict[str, Any]
-    ) -> list[str]:
-        """Build documentation while preserving custom metadata fields.
-
-        Preserves metadata from test management systems:
-        - Zephyr: cycle, sprint, version
-        - TestLink: test_suite, requirements
-        - Xray: test_set, test_execution, linked_issues, evidences
-        - TestRail: milestone, test_run, test_owner, custom fields
-        """
-        lines = []
-
-        # Standard documentation fields (primary description)
-        doc = self._extract_field(
-            test_data, ["description", "objective", "documentation"]
-        )
-
-        # Build comprehensive documentation string with all metadata
-        doc_parts = []
-        if doc:
-            doc_parts.append(doc)
-
-        # Fields that should NOT be included (structural fields, not metadata)
-        excluded_fields = {
-            "name",
-            "title",
-            "testname",
-            "summary",  # Already in test name
-            "steps",
-            "teststeps",
-            "test_steps",  # Test structure
-            "testscript",  # Test structure
-            "description",
-            "objective",
-            "documentation",  # Already added
-            "tags",
-            "labels",
-            "priority",  # Handled separately by engine.py
-        }
-
-        # Preserve ALL other custom fields for traceability
-        custom_metadata = []
-        for key, value in test_data.items():
-            # Skip excluded fields and non-scalar values
-            if key.lower() in excluded_fields:
-                continue
-            if isinstance(value, dict | list) and len(str(value)) > 100:
-                # Skip complex nested structures
-                continue
-
-            # Format the metadata field
-            if isinstance(value, list):
-                # Handle list fields (requirements, evidences, etc.)
-                value_str = ", ".join(str(v) for v in value)
-                custom_metadata.append(f"{key}: {value_str}")
-            elif value:  # Only include non-empty values
-                custom_metadata.append(f"{key}: {value}")
-
-        # Add custom metadata to documentation
-        if custom_metadata:
-            doc_parts.append(f"Metadata: {' | '.join(custom_metadata)}")
-
-        # Generate Robot Framework documentation line
-        if doc_parts:
-            full_doc = " | ".join(doc_parts)
-            lines.append(f"    [Documentation]    {sanitize_robot_string(full_doc)}")
-
-        return lines
-
     def _format_test_data_comment(
         self, test_data: str, is_continuation: bool = False
     ) -> list[str]:
@@ -192,7 +206,7 @@ class BaseKeywordGenerator(KeywordGenerator, ABC):
             return []
 
         # Clean the test data
-        cleaned_data = test_data.strip()
+        cleaned_data = to_single_line(test_data).strip()
         max_length = 88  # Conservative line length for Robot Framework
 
         lines = []
@@ -243,30 +257,6 @@ class BaseKeywordGenerator(KeywordGenerator, ABC):
                 return idx + len(split_char)
         return max_length
 
-    def _extract_url(self, text: str) -> str:
-        """Extract URL from text using compiled regex."""
-        match = _URL_PATTERN.search(text)
-        return match.group(0) if match else ""
-
-    def _extract_email(self, text: str) -> str:
-        """Extract email from text using compiled regex."""
-        match = _EMAIL_PATTERN.search(text)
-        return match.group(0) if match else ""
-
-    def _extract_ip_address(self, text: str) -> str:
-        """Extract IP address from text using compiled regex."""
-        match = _IP_PATTERN.search(text)
-        return match.group(0) if match else ""
-
-    def _extract_port(self, text: str) -> str:
-        """Extract port number from text using compiled regex."""
-        match = _PORT_PATTERN.search(text)
-        return match.group(1) if match else ""
-
-    def _contains_sql(self, text: str) -> bool:
-        """Check if text contains SQL keywords using compiled regex."""
-        return bool(_SQL_PATTERN.search(text))
-
     def _get_test_data_fields(self, step: dict[str, Any]) -> str:
         """Extract test data from step fields."""
         for field_name in TEST_DATA_FIELD_NAMES:
@@ -305,7 +295,3 @@ class BaseKeywordGenerator(KeywordGenerator, ABC):
             lines.extend(self._format_test_data_comment(test_data))
 
         return lines
-
-    def _build_keyword_with_args(self, keyword: str, *args: Any) -> str:
-        """Build a Robot Framework keyword with arguments."""
-        return format_robot_framework_arguments(keyword, *args)

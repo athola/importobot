@@ -8,9 +8,7 @@ from hypothesis import strategies as st
 
 from importobot.utils.test_generation.categories import CategoryEnum
 from importobot.utils.test_generation.distributions import (
-    DistributionDict,
     DistributionManager,
-    WeightsDict,
     print_test_distribution,
 )
 from tests.test_constants import (
@@ -325,22 +323,3 @@ class TestPrintTestDistribution:
         captured = capsys.readouterr()
         assert "Test Distribution Summary (Total: 0 tests)" in captured.out
         assert "  0.0%" in captured.out
-
-
-class TestTypeAliases:
-    """Test type aliases are properly defined."""
-
-    def test_weights_dict_type_alias(self) -> None:
-        """Test WeightsDict type alias can be used."""
-        weights: WeightsDict = {"cat1": 1.0, "cat2": 2.0}
-        assert isinstance(weights, dict)
-
-    def test_distribution_dict_type_alias(self) -> None:
-        """Test DistributionDict type alias can be used."""
-        distribution: DistributionDict = {"cat1": 10, "cat2": 20}
-        assert isinstance(distribution, dict)
-
-    def test_weights_dict_with_enum(self) -> None:
-        """Test WeightsDict with CategoryEnum keys."""
-        weights: WeightsDict = {CategoryEnum.REGRESSION: 1.0}
-        assert isinstance(weights, dict)

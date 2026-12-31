@@ -35,11 +35,9 @@ def render_expectation(
         if ref_var:
             lines.append(f"    Should Be Equal As Strings    {var_token}    {ref_var}")
 
-    literal_match = extract_literal(lowered, ["should include", "contains"])
+    literal_match = extract_literal(expectation, ["should include", "contains"])
     if var_token and literal_match:
-        lines.append(
-            f"    Should Contain    {var_token}    {_normalise_literal(literal_match)}"
-        )
+        lines.append(f"    Should Contain    {var_token}    {literal_match}")
 
     if var_token:
         state.outputs.setdefault(step_index, var_token)
@@ -65,15 +63,9 @@ def extract_step_reference(text: str) -> int | None:
 def extract_literal(text: str, triggers: list[str]) -> str | None:
     """Extract literal fragments following recognised trigger phrases."""
     for trigger in triggers:
-        if trigger in text:
-            start = text.find(trigger) + len(trigger)
-            literal = text[start:].strip().strip(". ")
+        match = re.search(re.escape(trigger), text, re.IGNORECASE)
+        if match:
+            literal = text[match.end() :].strip(". \t")
             if literal:
                 return literal
     return None
-
-
-def _normalise_literal(literal: str) -> str:
-    cleaned = literal.replace("their type", "type")
-    cleaned = cleaned.replace("mac address", "mac")
-    return cleaned

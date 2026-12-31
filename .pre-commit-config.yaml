@@ -1,0 +1,85 @@
+default_install_hook_types: [pre-commit, commit-msg]
+# Without this, hooks with always_run also run for every commit message.
+default_stages: [pre-commit]
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-json
+      - id: check-toml
+      - id: check-added-large-files
+      - id: check-merge-conflict
+      - id: check-case-conflict
+      - id: check-docstring-first
+      - id: debug-statements
+      - id: mixed-line-ending
+        args: [--fix=lf]
+
+  - repo: local
+    hooks:
+      # Local, so that the version is the one in uv.lock.
+      - id: ruff
+        name: ruff
+        entry: uv run ruff check --force-exclude --fix --exit-non-zero-on-fix
+        language: system
+        types_or: [python, pyi]
+
+      - id: ruff-format
+        name: ruff-format
+        entry: uv run ruff format --force-exclude
+        language: system
+        types_or: [python, pyi]
+
+      - id: mypy-src
+        name: mypy (src)
+        entry: uv run mypy -p importobot
+        language: system
+        files: ^src/.*\.py$
+        pass_filenames: false
+
+      - id: mypy-tests
+        name: mypy (tests)
+        entry: uv run mypy tests
+        language: system
+        files: ^tests/.*\.py$
+        pass_filenames: false
+
+      - id: ty
+        name: ty
+        entry: uv run ty check
+        language: system
+        types_or: [python, pyi]
+        pass_filenames: false
+
+      - id: bandit
+        name: bandit
+        entry: uv run bandit -r src/ -ll
+        language: system
+        files: ^src/.*\.py$
+        pass_filenames: false
+
+      - id: pytest-collect
+        name: pytest collect-only
+        entry: uv run pytest --collect-only -q
+        language: system
+        pass_filenames: false
+        always_run: true
+
+      - id: workflow-action-versions
+        name: GitHub Actions pinned versions
+        entry: uv run pytest tests/unit/test_workflows.py -q
+        language: system
+        files: ^\.github/workflows/.*\.ya?ml$|^tests/unit/test_workflows\.py$
+        pass_filenames: false
+
+      - id: no-ai-attribution
+        name: block-ai-co-authored-by
+        entry: |
+          bash -c 'if grep -iqE "Co-Authored-By:.*(Claude|Opus|Sonnet|Haiku|Anthropic|GPT|OpenAI|Copilot)" "$1"; then echo "ERROR: Commit contains AI Co-Authored-By line. Remove it."; exit 1; fi' --
+        language: system
+        stages: [commit-msg]
+        always_run: true

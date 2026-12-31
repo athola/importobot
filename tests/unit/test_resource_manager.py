@@ -292,7 +292,9 @@ class TestResourceManager:
 
     @reset_resource_manager_singleton
     @patch("psutil.Process")
-    def test_check_operation_limits_memory(self, mock_process_class: MagicMock) -> None:
+    def test_check_operation_limits_memory(
+        self, mock_process_class: MagicMock, caplog: pytest.LogCaptureFixture
+    ) -> None:
         """Test operation memory limit checking."""
         limits = ResourceLimits(max_memory_usage_mb=100)
         manager = ResourceManager(limits)
@@ -307,6 +309,7 @@ class TestResourceManager:
         # Should log warning but not raise exception for memory
         manager.check_operation_limits(operation_id)
 
+        assert "memory usage 200.00MB exceeds limit 100MB" in caplog.text
         manager.finish_operation(operation_id)
 
 
@@ -363,6 +366,7 @@ class TestGlobalResourceManager:
 class TestResourceManagerIntegration:
     """Integration tests for ResourceManager."""
 
+    @reset_resource_manager_singleton
     def test_real_file_operations(self) -> None:
         """Test ResourceManager with real file operations."""
         manager = ResourceManager()
@@ -381,6 +385,7 @@ class TestResourceManagerIntegration:
             assert manager._total_files_generated == 1
             assert manager._total_disk_usage_mb > 0
 
+    @reset_resource_manager_singleton
     def test_context_manager_with_real_operations(self, tmp_path: Path) -> None:
         """Test context manager with real operations."""
         manager = ResourceManager()

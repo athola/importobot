@@ -31,7 +31,7 @@ Before automated publishing works, configure these repository secrets:
    - Automatically provided by GitHub Actions (no setup required)
 
 ### Release Process
-When a new release is created on GitHub:
+When a `v*.*.*` tag is pushed:
 1. The `publish-packages.yml` workflow automatically triggers
 2. Package is built using `uv build`
 3. Package is published to PyPI (if PYPI_API_TOKEN is configured)
@@ -52,9 +52,6 @@ uv build
 # Publish to PyPI (requires PYPI_API_TOKEN)
 uv tool install twine
 uv tool run twine upload dist/*
-
-# Publish to GitHub Packages (requires GITHUB_TOKEN)
-uv tool run twine upload --repository-url https://upload.pypi.org/legacy/ dist/*
 ```
 
 ## Package Verification
@@ -62,20 +59,14 @@ uv tool run twine upload --repository-url https://upload.pypi.org/legacy/ dist/*
 ### Verify Installation
 ```bash
 # Test basic import
-python -c "import importobot; print(' Package installed successfully')"
+python -c "import importobot; print('Package installed')"
 
 # Check version
-python -c "import importobot; print(f'Version: {getattr(importobot, \"__version__\", \"0.1.1\")}')"
+python -c "import importobot; print(importobot.__version__)"
 
 # Test CLI command
 importobot --help
 ```
-
-### Package Integrity
-Both PyPI and GitHub Packages distributions:
-- Use identical source code and build process
-- Include the same dependencies and optional extras
-- Provide the same CLI interface and API
 
 ## Development Setup
 
@@ -97,18 +88,16 @@ uv pip install -e .
 
 ### Package Signing
 - PyPI packages are published using secure API tokens
-- GitHub Packages use GitHub's built-in authentication
 - All publishing happens through automated CI/CD workflows
 
 ### Verification
 Users can verify package authenticity by:
 1. Checking the GitHub repository source
-2. Comparing PyPI and GitHub Packages checksums
+2. Comparing the PyPI checksums with a local `uv build`
 3. Reviewing the automated publishing workflow logs
 
 ## Support
 
 For package distribution issues:
 - **PyPI Issues:** https://github.com/athola/importobot/issues
-- **GitHub Packages Issues:** https://github.com/athola/importobot/issues
 - **Documentation:** https://github.com/athola/importobot/wiki

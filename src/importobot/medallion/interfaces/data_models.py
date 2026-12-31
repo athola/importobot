@@ -31,7 +31,7 @@ class FormatDetectionResult:
 
 @dataclass(frozen=True)
 class DataLineage:
-    """Comprehensive data lineage tracking for medallion architecture."""
+    """Where a record came from and how it was transformed."""
 
     source_id: str
     source_type: str  # "file", "api", "stream", etc.
@@ -49,19 +49,6 @@ class DataLineage:
             Number of transformation steps in the lineage history.
         """
         return len(self.transformation_history)
-
-    def add_transformation(self, transformation: dict[str, Any]) -> DataLineage:
-        """Add transformation step to lineage history."""
-        new_history = [*self.transformation_history, transformation]
-        return DataLineage(
-            source_id=self.source_id,
-            source_type=self.source_type,
-            source_location=self.source_location,
-            transformation_history=new_history,
-            parent_records=self.parent_records,
-            child_records=self.child_records,
-            created_timestamp=self.created_timestamp,
-        )
 
 
 @dataclass
@@ -146,7 +133,7 @@ class LayerQuery:
     data_ids: list[str] = field(default_factory=list)
     date_range: tuple[datetime, datetime] | None = None
     format_types: list[SupportedFormat] = field(default_factory=list)
-    quality_threshold: float = 0.0
+    quality_threshold: float = 0.0  # Recorded only: stored records have no score
     limit: int | None = None
     offset: int = 0
     filters: dict[str, Any] = field(default_factory=dict)

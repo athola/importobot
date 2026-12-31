@@ -1,5 +1,8 @@
 name: Security Scanning
 
+permissions:
+  contents: read
+
 concurrency:
   group: security-${{ github.ref }}
   cancel-in-progress: true
@@ -8,22 +11,26 @@ on:
   push:
     branches: [ main ]
     paths:
-      - "src/**/*.py"
+      - "src/**"
       - "tests/**/*.py"
-      - "examples/json/**/*.json"
       - "pyproject.toml"
+      - "uv.lock"
+      - "scripts/**"
+      - "examples/**"
       - "Makefile"
-      - ".github/workflows/security.yml"
+      - ".github/workflows/**"
   pull_request:
     types: [opened, synchronize]
     branches: [ main ]
     paths:
-      - "src/**/*.py"
+      - "src/**"
       - "tests/**/*.py"
-      - "examples/json/**/*.json"
       - "pyproject.toml"
+      - "uv.lock"
+      - "scripts/**"
+      - "examples/**"
       - "Makefile"
-      - ".github/workflows/security.yml"
+      - ".github/workflows/**"
 
 jobs:
   security:
@@ -36,20 +43,33 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          version: "latest"
+          enable-cache: true
+
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install bandit safety
+          # Using uv for consistency
+          uv sync --dev
 
       - name: Run Bandit (Security Linter)
         run: |
-          bandit -r src/ -f json -o bandit-report.json --exit-zero
-          bandit -r src/ -ll --exit-zero
+          uv run bandit -r src/ -f json -o bandit-report.json --exit-zero
+          uv run bandit -r src/ -ll
 
-      - name: Run Safety (Dependency Scanner)
+      - name: Run pip-audit (Dependency Scanner)
         run: |
-          safety check --output json > safety-report.json || true
-          safety check
+          # Audit what the lock file installs, not the environment of pip-audit.
+          uv export --quiet --frozen --all-extras --no-emit-workspace --no-hashes \
+            --output-file locked-requirements.txt
+          # CVE-2026-137940 (pillow, only used for charts) has no fixed release.
+          # GHSA-g75f-g53v-794x (bleach) has none either. It affects linkify() with
+          # parse_email=True; the security gateway only calls clean().
+          uvx --python 3.12 pip-audit --requirement locked-requirements.txt \
+            --no-deps --disable-pip --ignore-vuln CVE-2026-137940 \
+            --ignore-vuln GHSA-g75f-g53v-794x
 
       - name: SQL Injection Pattern Check
         run: |
@@ -70,6 +90,4 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: security-reports
-          path: |
-            bandit-report.json
-            safety-report.json
+          path: bandit-report.json

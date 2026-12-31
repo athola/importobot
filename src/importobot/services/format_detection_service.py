@@ -6,7 +6,7 @@ Provides specialized format detection and confidence scoring capabilities.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, cast
+from typing import Any
 
 from importobot.medallion.bronze.format_detector import FormatDetector
 from importobot.medallion.interfaces.data_models import (
@@ -51,25 +51,6 @@ class FormatDetectionService:
         # Use Independent Bayesian confidence scoring from format detector
         return self.format_detector.get_format_confidence(data, target_format)
 
-    def get_all_format_scores(
-        self, data: dict[str, Any]
-    ) -> dict[SupportedFormat, float]:
-        """Get confidence scores for all supported formats.
-
-        Args:
-            data: Data to analyze
-
-        Returns:
-            Dictionary mapping formats to confidence scores
-        """
-        detected_format = self.format_detector.detect_format(data)
-        # Return a dict with the detected format having score 1.0, others 0.0
-        scores: dict[SupportedFormat, float] = cast(
-            dict[SupportedFormat, float], dict.fromkeys(SupportedFormat, 0.0)
-        )
-        scores[detected_format] = 1.0
-        return scores
-
     def get_detailed_detection_result(
         self, data: dict[str, Any]
     ) -> FormatDetectionResult:
@@ -84,7 +65,7 @@ class FormatDetectionService:
         detected_format = self.format_detector.detect_format(data)
         return FormatDetectionResult(
             detected_format=detected_format,
-            confidence_score=1.0,  # FormatDetector provides binary detection
+            confidence_score=self.get_format_confidence(data, detected_format),
             evidence_details={"detection_method": "format_detector"},
             detection_timestamp=datetime.now(),
         )

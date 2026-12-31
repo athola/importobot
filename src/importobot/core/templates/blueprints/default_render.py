@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from typing import Any
 
+from importobot.core.keywords.base_generator import render_documentation, render_tags
+from importobot.core.parsers import find_tags
 from importobot.utils.validation import sanitize_robot_string
 
 from .registry import get_suite_settings
@@ -19,9 +22,7 @@ __all__ = [
     "format_test_name",
     "render_test_documentation",
     "render_test_metadata",
-    "render_test_metadata_comments",
     "render_test_settings",
-    "render_test_tags",
 ]
 
 
@@ -29,7 +30,9 @@ build_suite_documentation = _build_suite_documentation
 format_test_name = _format_test_name
 
 
-def render_test_settings(suite_doc: str, resource_imports: list[str]) -> list[str]:
+def render_test_settings(
+    suite_doc: str, resource_imports: list[str], libraries: Collection[str] = ()
+) -> list[str]:
     """Render the Settings section for command execution tests.
 
     Uses learned Suite Setup/Teardown from templates if available,
@@ -38,6 +41,7 @@ def render_test_settings(suite_doc: str, resource_imports: list[str]) -> list[st
     Args:
         suite_doc: Documentation string for the suite
         resource_imports: List of resource file paths to import
+        libraries: Libraries to import in addition to SSHLibrary
 
     Returns:
         List of lines for the Settings section
@@ -52,6 +56,10 @@ def render_test_settings(suite_doc: str, resource_imports: list[str]) -> list[st
     lines.append("# ``Read Until Regexp``")
     lines.append("# ``Write``")
     lines.append("Library             SSHLibrary")
+    lines.extend(
+        f"Library             {library}"
+        for library in sorted(set(libraries) - {"SSHLibrary"})
+    )
 
     if resource_imports:
         lines.append("# Resource imports discovered from templates:")
@@ -105,54 +113,16 @@ def render_test_documentation(test_case: dict[str, Any], command: str) -> str:
     return test_doc
 
 
-def render_test_tags(test_case: dict[str, Any]) -> list[str]:
-    """Extract tags from test case metadata."""
-    tags: list[str] = []
-    if test_case.get("priority"):
-        tags.append(str(test_case["priority"]))
-    if test_case.get("category"):
-        tags.append(str(test_case["category"]))
-    for field_name in ("labels", "tags"):
-        field_value = test_case.get(field_name)
-        if isinstance(field_value, list):
-            tags.extend(str(tag) for tag in field_value if tag)
-        elif isinstance(field_value, str) and field_value.strip():
-            tags.append(field_value)
-    return tags
-
-
-def render_test_metadata_comments(test_case: dict[str, Any]) -> list[str]:
-    """Generate metadata comment lines for traceability."""
-    lines: list[str] = []
-    metadata_fields = {
-        "requirement": "Requirement",
-        "test_suite": "Test Suite",
-        "evidences": "Evidence Files",
-    }
-    for field_key, field_label in metadata_fields.items():
-        field_value = test_case.get(field_key)
-        if field_value:
-            if isinstance(field_value, list):
-                items = ", ".join(str(item) for item in field_value if item)
-                if items:
-                    lines.append(f"    # {field_label}: {items}")
-            elif isinstance(field_value, str) and field_value.strip():
-                lines.append(f"    # {field_label}: {field_value}")
-    return lines
-
-
 def render_test_metadata(test_case: dict[str, Any], command: str) -> list[str]:
     """Render metadata fields for a command execution test."""
-    lines: list[str] = []
+    lines = render_documentation(test_case)
+    if not any("[Documentation]" in line for line in lines):
+        test_doc = render_test_documentation(test_case, command)
+        lines.insert(0, f"    [Documentation]    {test_doc}")
 
-    test_doc = render_test_documentation(test_case, command)
-    lines.append(f"    [Documentation]    {test_doc}")
-
-    tags = render_test_tags(test_case)
+    tags = render_tags(
+        [*find_tags(test_case), *find_tags({"tags": test_case.get("category")})]
+    )
     if tags:
-        tags_str = "    ".join(tags)
-        lines.append(f"    [Tags]    {tags_str}")
-
-    lines.extend(render_test_metadata_comments(test_case))
-
+        lines.append(f"    [Tags]    {tags}")
     return lines

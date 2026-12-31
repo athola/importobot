@@ -207,6 +207,15 @@ class TestSchemaParser:
         assert "Priority" in aliases
         assert "Importance" in aliases
 
+    def test_registry_lists_a_field_with_aliases_once(self) -> None:
+        """It is indexed under every alias, but is still one field."""
+        title = FieldSchema(name="Title", description="", aliases=["Name", "Label"])
+        other = FieldSchema(name="Owner", description="")
+        registry = SchemaRegistry()
+        registry.register(SchemaDocument(fields={"title": title, "owner": other}))
+
+        assert registry.get_all_fields() == [title, other]
+
     def test_register_schema_file(self) -> None:
         """Test registering schema from file."""
         content = """
@@ -419,25 +428,18 @@ class TestSchemaParserSecurity:
 
         assert "exceeds maximum reasonable size" in str(exc_info.value)
 
-    def test_parse_content_truncates_moderately_large_input(self) -> None:
+    def test_parse_content_truncates_moderately_large_input(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Test that moderately large inputs are truncated, not rejected."""
-        parser = SchemaParser()
+        limit = 10_000
+        heading = "Name\n\nTest field\n\n"
+        monkeypatch.setattr(sp, "MAX_SCHEMA_CONTENT_LENGTH", limit)
 
-        # Create content that exceeds the limit but is reasonable to process
-        # Use 50KB over a hypothetical 10KB limit to keep test fast
-        test_limit = 10_000
-        large_content = "Name\n\nTest field\n\n" + "A" * (test_limit + 5000)
+        doc = SchemaParser().parse_content(heading + "A" * (limit + 5000))
 
-        # Mock the limit temporarily
-        original_limit = sp.MAX_SCHEMA_CONTENT_LENGTH
-        sp.MAX_SCHEMA_CONTENT_LENGTH = test_limit
-
-        try:
-            # Should not raise, but will truncate
-            doc = parser.parse_content(large_content)
-            assert doc is not None
-        finally:
-            sp.MAX_SCHEMA_CONTENT_LENGTH = original_limit
+        description = doc.fields["Test field"].description
+        assert description == "A" * (limit - len(heading))
 
     def test_file_size_limit_error_suggests_splitting(
         self, tmp_path: Path, caplog: LogCaptureFixture

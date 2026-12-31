@@ -1,7 +1,7 @@
 """Parse customer documentation to extract test data schema information.
 
-This module enables users to provide documentation (e.g., SOPs, READMEs) that
-describes their test data format, thereby enhancing parsing quality and suggestions.
+Documents such as SOPs and READMEs can describe a team's test data format. The
+field names and descriptions found there improve parsing and suggestions.
 
 Security Considerations
 -----------------------
@@ -118,9 +118,6 @@ class SchemaParser:
     """Parse documentation files to extract test data schema."""
 
     # Patterns to identify field definitions
-    FIELD_HEADER_PATTERN: re.Pattern[str] = re.compile(
-        r"^([A-Z][A-Za-z\s]+)$|^([A-Z][A-Za-z\s]+):?\s*$", re.MULTILINE
-    )
 
     # Patterns for field descriptions.
     # Order matters:
@@ -478,8 +475,9 @@ class SchemaRegistry:
         return []
 
     def get_all_fields(self) -> list[FieldSchema]:
-        """Get all registered field schemas."""
-        return list(self._field_index.values())
+        """Get all registered field schemas, each one once."""
+        # The index holds a schema under its name and under every alias
+        return list({id(field): field for field in self._field_index.values()}.values())
 
     def clear(self) -> None:
         """Clear all registered schemas."""

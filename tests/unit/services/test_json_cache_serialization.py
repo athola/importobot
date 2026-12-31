@@ -121,16 +121,16 @@ class TestJSONCacheSerializationOptimization:
         _ = cache.get_cached_json_string(complex_data)
 
         # Measure cache hits
-        cache_start = time.perf_counter()
+        cache_start = time.thread_time()
         for _ in range(100):
             _ = cache.get_cached_json_string(complex_data)
-        cache_time = time.perf_counter() - cache_start
+        cache_time = time.thread_time() - cache_start
 
         # Measure direct serialization
-        direct_start = time.perf_counter()
+        direct_start = time.thread_time()
         for _ in range(100):
             _ = json.dumps(complex_data, sort_keys=True, separators=(",", ":"))
-        direct_time = time.perf_counter() - direct_start
+        direct_time = time.thread_time() - direct_start
 
         # Cache should be significantly faster (at least 2x)
         speedup = direct_time / cache_time

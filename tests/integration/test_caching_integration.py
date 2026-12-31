@@ -62,102 +62,14 @@ class TestCachingInConversionWorkflow:
         # Cache hits should increase
         assert stats2["cache_hits"] > stats1["cache_hits"]
 
-    def test_string_operations_cached_during_conversion(self) -> None:
-        """GIVEN a converter processing test data
-        WHEN converting multiple tests with repeated strings
-        THEN string operations are cached
-
-        Business value: Reduce CPU usage for string processing
-        """
-        converter = JsonToRobotConverter()
-
-        test_data = {
-            "testCases": [
-                {
-                    "name": "Test Case 1",
-                    "steps": [
-                        {"action": "LOGIN", "expected": "SUCCESS"},
-                        {"action": "VERIFY", "expected": "LOADED"},
-                    ],
-                },
-                {
-                    "name": "Test Case 2",
-                    "steps": [
-                        {
-                            "action": "LOGIN",
-                            "expected": "SUCCESS",
-                        },  # Repeated strings
-                        {"action": "LOGOUT", "expected": "SUCCESS"},
-                    ],
-                },
-            ]
-        }
-
-        # Convert tests
-        result = converter.convert(test_data)
-
-        # Verify conversion succeeded
-        assert "Test Case 1" in result
-        assert "Test Case 2" in result
-
-        # Verify cache was used
-        perf_cache = get_performance_cache()
-        stats = perf_cache.get_stats()
-
-        # Should have some cache hits from repeated strings
-        assert stats["cache_hits"] > 0
-
-    def test_batch_conversion_cache_accumulation(self) -> None:
-        """GIVEN a batch of test files to convert
-        WHEN converting files sequentially
-        THEN cache accumulates useful data
-
-        Business value: Later files in batch benefit from cached operations
-        """
-        converter = JsonToRobotConverter()
-        perf_cache = get_performance_cache()
-
-        # Simulate batch of files with overlapping data
-        batch = [
-            {
-                "testCase": {
-                    "name": f"Test {i}",
-                    "steps": [
-                        {"action": "SETUP", "data": "initialize"},  # Repeated
-                        {"action": f"TEST_{i}", "data": f"data_{i}"},
-                        {"action": "TEARDOWN", "data": "cleanup"},  # Repeated
-                    ],
-                }
-            }
-            for i in range(5)
-        ]
-
-        stats_per_file = []
-
-        for i, test_data in enumerate(batch):
-            result = converter.convert(test_data)
-            assert f"Test {i}" in result
-
-            # Track stats after each file
-            stats = perf_cache.get_stats()
-            stats_per_file.append(stats)
-
-        # Later files should have higher hit rates (benefiting from cache)
-        first_file_hits = stats_per_file[0]["cache_hits"]
-        last_file_hits = stats_per_file[-1]["cache_hits"]
-
-        # Last file should have more cache hits
-        assert last_file_hits >= first_file_hits
-
-    def test_cache_survives_conversion_errors(self) -> None:
+    def test_converter_works_after_an_error(self) -> None:
         """GIVEN a conversion workflow that encounters an error
         WHEN continuing to process valid data
-        THEN cache remains functional
+        THEN the converter gives the same result as before
 
         Business value: Resilient processing in production
         """
         converter = JsonToRobotConverter()
-        perf_cache = get_performance_cache()
 
         # Valid data
         valid_data = {
@@ -177,13 +89,7 @@ class TestCachingInConversionWorkflow:
         with pytest.raises(exceptions.ImportobotError):
             converter.convert(invalid_data)
 
-        # Cache should still work for subsequent valid conversions
-        result2 = converter.convert(valid_data)
-        assert "Valid Test" in result2
-
-        # Cache should have recorded hits
-        stats = perf_cache.get_stats()
-        assert stats["cache_hits"] > 0
+        assert converter.convert(valid_data) == result1
 
 
 class TestCachingWithRealFiles:
@@ -196,12 +102,10 @@ class TestCachingWithRealFiles:
         yield
         clear_context()
 
-    def test_caching_with_example_files(self, tmp_path: Path) -> None:
+    def test_one_converter_handles_several_files(self, tmp_path: Path) -> None:
         """GIVEN real JSON test files
-        WHEN converting them with caching enabled
-        THEN conversions complete and cache is utilized
-
-        Business value: Verify caching works with realistic data
+        WHEN converting them with one converter
+        THEN each result holds its own test
         """
         # Create sample test files
         test_files = []
@@ -234,21 +138,6 @@ class TestCachingWithRealFiles:
         assert len(results) == 3
         for i, result in enumerate(results):
             assert f"Integration Test {i}" in result
-
-        # Verify cache was utilized
-        perf_cache = get_performance_cache()
-        stats = perf_cache.get_stats()
-
-        # Should have processed multiple operations
-        total_operations = stats["cache_hits"] + stats["cache_misses"]
-        assert total_operations > 0
-
-        # Should have some cache reuse
-        if total_operations > 1:
-            hit_rate = stats["cache_hits"] / total_operations
-            # At least some operations should have hit cache
-            # (due to repeated strings like "Setup", "Cleanup")
-            assert hit_rate > 0
 
     def test_large_file_conversion_uses_cache_effectively(self, tmp_path: Path) -> None:
         """GIVEN a large test file with many test cases

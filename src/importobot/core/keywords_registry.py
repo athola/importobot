@@ -4,23 +4,31 @@ This module centralizes keyword definitions, library patterns, and intent recogn
 for Robot Framework conversion operations.
 """
 
-import re
-from typing import Any, ClassVar, cast
+from typing import Any, ClassVar
 
 from importobot.core.pattern_matcher import IntentType, PatternMatcher
-from importobot.utils.security import SSH_SECURITY_GUIDELINES, extract_security_warnings
 
 
 class RobotFrameworkKeywordRegistry:
     """A centralized registry of Robot Framework keywords across major libraries."""
 
-    # Comprehensive Robot Framework library coverage
     KEYWORD_LIBRARIES: ClassVar[dict[str, Any]] = {
         # BuiltIn Library (always available)
         "builtin": {
             "Log": {"args": ["message", "level=INFO"], "description": "Log a message"},
             "Set Variable": {"args": ["value"], "description": "Set a variable"},
-            "Get Variable": {"args": ["name"], "description": "Get variable value"},
+            "Get Variable Value": {
+                "args": ["name", "default=None"],
+                "description": "Get variable value",
+            },
+            "Create List": {
+                "args": ["*items"],
+                "description": "Create a list",
+            },
+            "Create Dictionary": {
+                "args": ["*items"],
+                "description": "Create a dictionary",
+            },
             "Should Be Equal": {
                 "args": ["first", "second"],
                 "description": "Assert equality",
@@ -28,6 +36,10 @@ class RobotFrameworkKeywordRegistry:
             "Should Contain": {
                 "args": ["container", "item"],
                 "description": "Assert contains",
+            },
+            "Should Not Contain": {
+                "args": ["container", "item"],
+                "description": "Assert does not contain",
             },
             "Sleep": {"args": ["time"], "description": "Sleep for specified time"},
             "No Operation": {"args": [], "description": "Do nothing"},
@@ -59,13 +71,25 @@ class RobotFrameworkKeywordRegistry:
                 "args": ["string", "prefix"],
                 "description": "Verify prefix",
             },
+            "Should Not Start With": {
+                "args": ["string", "prefix"],
+                "description": "Assert string does not start with prefix",
+            },
             "Should End With": {
                 "args": ["string", "suffix"],
                 "description": "Verify suffix",
             },
+            "Should Not End With": {
+                "args": ["string", "suffix"],
+                "description": "Assert string does not end with suffix",
+            },
             "Should Match": {
                 "args": ["string", "pattern"],
                 "description": "Verify pattern match",
+            },
+            "Should Not Match": {
+                "args": ["string", "pattern"],
+                "description": "Assert string does not match pattern",
             },
             "Evaluate": {"args": ["expression"], "description": "Evaluate expression"},
             "Run Keyword If": {
@@ -80,6 +104,26 @@ class RobotFrameworkKeywordRegistry:
         },
         # OperatingSystem Library
         "OperatingSystem": {
+            "Run": {
+                "args": ["command"],
+                "description": "Run a command in a shell and return its output",
+            },
+            "Touch": {
+                "args": ["path"],
+                "description": "Create an empty file or update its time",
+            },
+            "Copy Files": {
+                "args": ["*sources_and_destination"],
+                "description": "Copy several files",
+            },
+            "Move Files": {
+                "args": ["*sources_and_destination"],
+                "description": "Move several files",
+            },
+            "Get Binary File": {
+                "args": ["path"],
+                "description": "Get the content of a binary file",
+            },
             "Create File": {
                 "args": ["path", "content"],
                 "description": "Create file with content",
@@ -101,6 +145,10 @@ class RobotFrameworkKeywordRegistry:
             "Directory Should Exist": {
                 "args": ["path"],
                 "description": "Assert directory exists",
+            },
+            "Directory Should Not Exist": {
+                "args": ["path"],
+                "description": "Assert directory does not exist",
             },
             "Get File": {"args": ["path"], "description": "Read file content"},
             "Append To File": {
@@ -124,7 +172,7 @@ class RobotFrameworkKeywordRegistry:
         # SSHLibrary
         "SSHLibrary": {
             "Open Connection": {
-                "args": ["host", "username", "password"],
+                "args": ["host"],
                 "description": "Open SSH connection",
                 "security_warning": "WARNING: Use key-based auth instead of passwords",
             },
@@ -144,17 +192,18 @@ class RobotFrameworkKeywordRegistry:
                 "description": "Execute command via SSH",
                 "security_warning": "WARNING: Sanitize commands to prevent injection",
             },
-            "Login": {"args": ["username", "password"], "description": "Login to SSH"},
+            "Login": {
+                "args": ["username", "password"],
+                "description": "Login to SSH",
+                "security_warning": "WARNING: Avoid hardcoded credentials in tests",
+            },
             "Login With Public Key": {
                 "args": ["username", "keyfile"],
                 "description": "Login with key",
+                "security_note": "Recommended secure authentication method",
             },
             "Read": {"args": [], "description": "Read command output"},
             "Write": {"args": ["text"], "description": "Write to SSH session"},
-            "Create Directory": {
-                "args": ["path"],
-                "description": "Create directory via SSH",
-            },
             "List Directory": {
                 "args": ["path"],
                 "description": "List directory contents via SSH",
@@ -163,17 +212,159 @@ class RobotFrameworkKeywordRegistry:
                 "args": ["expected"],
                 "description": "Read until expected output",
             },
-            "Enable Logging": {
+            "Enable Ssh Logging": {
                 "args": ["logfile"],
                 "description": "Enable SSH logging",
             },
             "Switch Connection": {
-                "args": ["alias"],
+                "args": ["index_or_alias"],
                 "description": "Switch to another SSH connection",
+            },
+            "Close All Connections": {
+                "args": [],
+                "description": "Closes all open SSH connections",
+            },
+            "Get Connection": {
+                "args": ["index_or_alias"],
+                "description": "Returns information about the connection",
+            },
+            "Get Connections": {
+                "args": [],
+                "description": "Returns information about all open connections",
+            },
+            "Set Default Configuration": {
+                "args": [
+                    "timeout",
+                    "newline",
+                    "prompt",
+                    "loglevel",
+                    "term_type",
+                    "width",
+                    "height",
+                    "path_separator",
+                    "encoding",
+                ],
+                "description": "Updates default library configuration values",
+            },
+            "Set Client Configuration": {
+                "args": [
+                    "timeout",
+                    "newline",
+                    "prompt",
+                    "term_type",
+                    "width",
+                    "height",
+                    "path_separator",
+                    "encoding",
+                ],
+                "description": (
+                    "Updates configuration values for current SSH connection"
+                ),
+            },
+            "Start Command": {
+                "args": ["command"],
+                "description": (
+                    "Starts executing command on the remote machine in background"
+                ),
+            },
+            "Read Command Output": {
+                "args": [],
+                "description": "Returns output from the started command",
+            },
+            "Write Bare": {
+                "args": ["text"],
+                "description": (
+                    "Writes the given text to the server without appending newline"
+                ),
+            },
+            "Read Until Prompt": {
+                "args": [],
+                "description": (
+                    "Consumes and returns the server output until prompt is found"
+                ),
+            },
+            "Read Until Regexp": {
+                "args": ["regexp"],
+                "description": (
+                    "Consumes and returns the server output until regexp is found"
+                ),
+            },
+            "Write Until Expected Output": {
+                "args": ["text", "expected", "timeout", "retry_interval"],
+                "description": (
+                    "Writes the given text repeatedly until expected output is found"
+                ),
+            },
+            "Put Directory": {
+                "args": ["source", "destination"],
+                "description": (
+                    "Copies directories from local machine to remote machine"
+                ),
+            },
+            "Get Directory": {
+                "args": ["source", "destination"],
+                "description": (
+                    "Copies directories from remote machine to local machine"
+                ),
+            },
+            "List Files In Directory": {
+                "args": ["path"],
+                "description": (
+                    "Returns files in the remote path, optionally filtered by pattern"
+                ),
+            },
+            "List Directories In Directory": {
+                "args": ["path"],
+                "description": (
+                    "Returns directories in the remote path, optionally filtered "
+                    "by pattern"
+                ),
+            },
+            "File Should Exist": {
+                "args": ["path"],
+                "description": (
+                    "Fails if the given path does not point to an existing file"
+                ),
+            },
+            "File Should Not Exist": {
+                "args": ["path"],
+                "description": "Fails if the given path points to an existing file",
+            },
+            "Directory Should Exist": {
+                "args": ["path"],
+                "description": (
+                    "Fails if the given path does not point to an existing directory"
+                ),
+            },
+            "Directory Should Not Exist": {
+                "args": ["path"],
+                "description": (
+                    "Fails if the given path points to an existing directory"
+                ),
             },
         },
         # SeleniumLibrary (Web automation)
         "SeleniumLibrary": {
+            "Element Should Contain": {
+                "args": ["locator", "expected"],
+                "description": "Check the text of an element",
+            },
+            "Element Should Not Contain": {
+                "args": ["locator", "text"],
+                "description": "Check that an element does not have a text",
+            },
+            "Unselect Checkbox": {
+                "args": ["locator"],
+                "description": "Clear a checkbox",
+            },
+            "Select Checkbox": {
+                "args": ["locator"],
+                "description": "Select a checkbox",
+            },
+            "Choose File": {
+                "args": ["locator", "file_path"],
+                "description": "Select a file to upload",
+            },
             "Open Browser": {
                 "args": ["url", "browser"],
                 "description": "Open web browser",
@@ -194,6 +385,14 @@ class RobotFrameworkKeywordRegistry:
             "Page Should Contain": {
                 "args": ["text"],
                 "description": "Assert page contains text",
+            },
+            "Page Should Not Contain": {
+                "args": ["text"],
+                "description": "Assert page does not contain text",
+            },
+            "Page Should Not Contain Element": {
+                "args": ["locator"],
+                "description": "Assert page does not contain element",
             },
             "Element Should Be Visible": {
                 "args": ["locator"],
@@ -255,6 +454,22 @@ class RobotFrameworkKeywordRegistry:
         },
         # RequestsLibrary - API operations
         "RequestsLibrary": {
+            "PATCH On Session": {
+                "args": ["alias", "url"],
+                "description": "Make PATCH request",
+            },
+            "HEAD On Session": {
+                "args": ["alias", "url"],
+                "description": "Make HEAD request",
+            },
+            "OPTIONS On Session": {
+                "args": ["alias", "url"],
+                "description": "Make OPTIONS request",
+            },
+            "Request Should Be Successful": {
+                "args": ["response=None"],
+                "description": "Check that the last request succeeded",
+            },
             "GET On Session": {
                 "args": ["alias", "url"],
                 "description": "Make GET request",
@@ -282,8 +497,12 @@ class RobotFrameworkKeywordRegistry:
         },
         # DatabaseLibrary - Database operations
         "DatabaseLibrary": {
+            "Check Row Count": {
+                "args": ["select_statement", "assertion_operator", "expected_value"],
+                "description": "Check the number of rows a query returns",
+            },
             "Connect To Database": {
-                "args": ["dbapiModuleName", "database", "username", "password"],
+                "args": ["db_module", "db_name", "db_user", "db_password", "db_host"],
                 "description": "Connect to database",
             },
             "Disconnect From Database": {
@@ -309,14 +528,6 @@ class RobotFrameworkKeywordRegistry:
         },
         # Collections Library
         "Collections": {
-            "Create List": {
-                "args": ["*items"],
-                "description": "Create a list",
-            },
-            "Create Dictionary": {
-                "args": ["*items"],
-                "description": "Create a dictionary",
-            },
             "Get From List": {
                 "args": ["list", "index"],
                 "description": "Get item from list",
@@ -401,6 +612,18 @@ class RobotFrameworkKeywordRegistry:
             "Element Should Be Visible": {
                 "args": ["locator"],
                 "description": "Assert element visible",
+            },
+            "Page Should Not Contain Text": {
+                "args": ["text"],
+                "description": "Assert screen does not contain text",
+            },
+            "Page Should Not Contain Element": {
+                "args": ["locator"],
+                "description": "Assert screen does not contain element",
+            },
+            "Element Should Not Contain Text": {
+                "args": ["locator", "text"],
+                "description": "Check that an element does not have a text",
             },
             "Wait Until Element Is Visible": {
                 "args": ["locator", "timeout=None"],
@@ -523,11 +746,11 @@ class RobotFrameworkKeywordRegistry:
         "ssh_login": ("SSHLibrary", "Login"),
         "ssh_file_upload": ("SSHLibrary", "Put File"),
         "ssh_file_download": ("SSHLibrary", "Get File"),
-        "ssh_directory_create": ("SSHLibrary", "Create Directory"),
+        "ssh_directory_create": ("SSHLibrary", "Execute Command"),
         "ssh_directory_list": ("SSHLibrary", "List Directory"),
         "ssh_read_until": ("SSHLibrary", "Read Until"),
         "ssh_write": ("SSHLibrary", "Write"),
-        "ssh_enable_logging": ("SSHLibrary", "Enable Logging"),
+        "ssh_enable_logging": ("SSHLibrary", "Enable Ssh Logging"),
         "ssh_switch_connection": ("SSHLibrary", "Switch Connection"),
         # Web operations
         "web_open": ("SeleniumLibrary", "Open Browser"),
@@ -576,7 +799,7 @@ class RobotFrameworkKeywordRegistry:
         # Built-in operations
         "log_message": ("builtin", "Log"),
         "set_variable": ("builtin", "Set Variable"),
-        "get_variable": ("builtin", "Get Variable"),
+        "get_variable": ("builtin", "Get Variable Value"),
         "assert_equal": ("builtin", "Should Be Equal"),
         "assert_contains": ("builtin", "Should Contain"),
         "assertion_contains": ("builtin", "Should Contain"),
@@ -587,8 +810,8 @@ class RobotFrameworkKeywordRegistry:
         "convert_to_boolean": ("builtin", "Convert To Boolean"),
         "convert_to_number": ("builtin", "Convert To Number"),
         # Built-in collection operations
-        "create_list": ("Collections", "Create List"),
-        "create_dictionary": ("Collections", "Create Dictionary"),
+        "create_list": ("builtin", "Create List"),
+        "create_dictionary": ("builtin", "Create Dictionary"),
         "get_length": ("builtin", "Get Length"),
         "length_should_be": ("builtin", "Length Should Be"),
         "should_start_with": ("builtin", "Should Start With"),
@@ -605,94 +828,9 @@ class RobotFrameworkKeywordRegistry:
     }
 
     @classmethod
-    def get_keyword_info(cls, library: str, keyword: str) -> dict[str, Any]:
-        """Retrieve information about a specific keyword."""
-        if library in cls.KEYWORD_LIBRARIES:
-            return cast(dict[str, Any], cls.KEYWORD_LIBRARIES[library].get(keyword, {}))
-        return {}
-
-    @classmethod
-    def get_required_libraries(cls, keywords: list[dict[str, Any]]) -> list[str]:
-        """Retrieve the required libraries for a given set of keywords."""
-        libraries = set()
-        for kw in keywords:
-            if kw.get("library") and kw["library"] != "builtin":
-                libraries.add(kw["library"])
-        return sorted(libraries)
-
-    @classmethod
     def get_intent_keyword(cls, intent: str) -> tuple[str, str]:
         """Retrieve the library and keyword associated with a specific intent."""
         return cls.INTENT_TO_LIBRARY_KEYWORDS.get(intent, ("builtin", "No Operation"))
-
-    @classmethod
-    def validate_registry_integrity(cls) -> list[str]:
-        """Validate that all intent mappings reference valid keywords.
-
-        Returns:
-            A list of validation errors found in the registry.
-        """
-        errors = []
-
-        # Validate intent mappings reference valid libraries and keywords
-        for intent, (library, keyword) in cls.INTENT_TO_LIBRARY_KEYWORDS.items():
-            if library not in cls.KEYWORD_LIBRARIES:
-                errors.append(
-                    f"Intent '{intent}' references unknown library '{library}'"
-                )
-            elif keyword not in cls.KEYWORD_LIBRARIES[library]:
-                errors.append(
-                    f"Intent '{intent}' references unknown keyword "
-                    f"'{keyword}' in library '{library}'"
-                )
-
-        # Note: LibraryDetector validation moved to avoid circular import
-        # This can be validated separately or with a registry initialization check
-
-        return errors
-
-    @classmethod
-    def get_registry_metrics(cls) -> dict[str, Any]:
-        """Retrieve metrics regarding registry usage and coverage.
-
-        Returns:
-            A dictionary containing registry metrics.
-        """
-        total_libraries = len(cls.KEYWORD_LIBRARIES)
-        total_keywords = sum(
-            len(keywords) for keywords in cls.KEYWORD_LIBRARIES.values()
-        )
-        total_intents = len(cls.INTENT_TO_LIBRARY_KEYWORDS)
-
-        # Count keywords by library
-        keywords_by_library = {
-            library: len(keywords)
-            for library, keywords in cls.KEYWORD_LIBRARIES.items()
-        }
-
-        # Count intents by library
-        intents_by_library: dict[str, int] = {}
-        for library, _ in cls.INTENT_TO_LIBRARY_KEYWORDS.values():
-            intents_by_library[library] = intents_by_library.get(library, 0) + 1
-
-        # Count security warnings
-        security_warnings_count = 0
-        for library_keywords in cls.KEYWORD_LIBRARIES.values():
-            for keyword_info in library_keywords.values():
-                if "security_warning" in keyword_info:
-                    security_warnings_count += 1
-
-        return {
-            "total_libraries": total_libraries,
-            "total_keywords": total_keywords,
-            "total_intents": total_intents,
-            "keywords_by_library": keywords_by_library,
-            "intents_by_library": intents_by_library,
-            "security_warnings_count": security_warnings_count,
-            "coverage_ratio": (
-                total_intents / total_keywords if total_keywords > 0 else 0
-            ),
-        }
 
 
 class IntentRecognitionEngine:
@@ -712,58 +850,3 @@ class IntentRecognitionEngine:
 
         detected_intent = cls._pattern_matcher.detect_intent(text)
         return detected_intent  # Return enum directly, not .value
-
-    @classmethod
-    def detect_all_intents(cls, text: str) -> list[IntentType]:
-        """Detect all matching intents from a text description using `PatternMatcher`.
-
-        Returns:
-            A list of `IntentType` enums for all detected intents.
-        """
-        detected_intents = cls._pattern_matcher.detect_all_intents(text)
-        return detected_intents  # Return enums directly, not .value
-
-    @classmethod
-    def get_security_warnings_for_keyword(cls, library: str, keyword: str) -> list[str]:
-        """Retrieve security warnings for a specific keyword."""
-        warnings = []
-        if library in RobotFrameworkKeywordRegistry.KEYWORD_LIBRARIES:
-            keyword_info = RobotFrameworkKeywordRegistry.KEYWORD_LIBRARIES[library].get(
-                keyword, {}
-            )
-            warnings.extend(extract_security_warnings(keyword_info))
-        return warnings
-
-    @classmethod
-    def get_ssh_security_guidelines(cls) -> list[str]:
-        """Retrieve comprehensive SSH security guidelines."""
-        return SSH_SECURITY_GUIDELINES
-
-    @classmethod
-    def validate_command_security(cls, command: str) -> dict[str, Any]:
-        """Validate a command for potential security issues."""
-        dangerous_patterns = [
-            (r"rm\s+-rf", "Dangerous recursive delete command"),
-            (r"sudo\s+", "Elevated privileges command"),
-            (r"chmod\s+777", "Overly permissive file permissions"),
-            (r"\|\s*sh", "Command piping to shell"),
-            (r"eval\s*\(", "Dynamic code evaluation"),
-            (r"`[^`]*`", "Command substitution"),
-            (r"&&\s*rm", "Chained delete command"),
-            (r"curl.*\|\s*sh", "Download and execute pattern"),
-        ]
-        issues = []
-        for pattern, description in dangerous_patterns:
-            if re.search(pattern, command, re.IGNORECASE):
-                issues.append(
-                    {"pattern": pattern, "description": description, "severity": "high"}
-                )
-        return {
-            "is_safe": len(issues) == 0,
-            "issues": issues,
-            "recommendation": (
-                "Review and sanitize command before execution"
-                if issues
-                else "Command appears safe"
-            ),
-        }

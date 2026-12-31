@@ -4,15 +4,15 @@ This document details the mathematical principles underpinning Importobot's form
 
 ## Motivation
 
-Importobot requires reliable identification of diverse test export formats (e.g., Zephyr, TestRail) from various JSON structures. Traditional methods, such as string searches or `if/else` cascades, are brittle and difficult to maintain. Consequently, we employ Bayesian confidence scoring to infer the format based on observed evidence within the file.
+Importobot has to tell which tool (e.g., Zephyr, TestRail) a JSON export came from. String searches and `if/else` cascades break when an export adds or renames a field, so Importobot scores each format with Bayesian confidence, based on the fields it finds in the file.
 
 This probabilistic approach offers several advantages:
 
--   **Ambiguity Handling**: When multiple formats are plausible, the Bayesian scorer assigns a probability to each, enabling selection of the most likely candidate or flagging for manual review.
--   **Adaptability**: The model can be updated with new export examples to enhance accuracy over time.
+-   **Ambiguity Handling**: When multiple formats are plausible, the Bayesian scorer assigns a probability to each, so that the most likely one can be chosen or the file can be reviewed by hand.
+-   **Adaptability**: The parameters can be fitted again to new examples with `importobot_scripts.train_bayesian_parameters`. Nothing is learned while Importobot runs.
 -   **Diagnostic Feedback**: Instead of generic errors, the system provides insights into the probabilistic basis of its format predictions.
 
-Furthermore, optimization algorithms are utilized to refine the conversion process, aiming for accurate and efficient generation of Robot Framework code.
+The repository also contains optimization algorithms. They are experimental, and the converter does not use them.
 
 Importobot uses Bayesian confidence scoring to detect test management formats. The current implementation handles two-stage classification: first validating that input is test data, then discriminating between specific formats like Zephyr vs TestRail.
 
@@ -34,29 +34,29 @@ Importobot's format detection relies on a Bayesian scorer. This section elucidat
 
 ### Bayesian Confidence Scoring
 
-Rather than employing a complex rule-based system for format identification, we leverage probabilistic inference. The central concept involves calculating the probability of a file belonging to a specific format, conditioned on the observed evidence within the file. This is formally expressed by Bayes' theorem:
+Importobot calculates the probability that a file belongs to a format, given the evidence in the file. Bayes' theorem expresses this as:
 
 `P(Format | Evidence) = [P(Evidence | Format) * P(Format)] / P(Evidence)`
 
 - `P(Format | Evidence)` represents the **posterior probability**: the probability that the file corresponds to a specific `Format` given the `Evidence`.
 - `P(Evidence | Format)` denotes the **likelihood**: the probability of observing the given `Evidence` assuming the file *is* of that `Format`.
 - `P(Format)` signifies the **prior probability**: our initial assessment of the prevalence of a particular `Format`.
-- `P(Evidence)` serves as a **normalization factor**.
+- `P(Evidence)` is a **normalization factor**.
 
-This framework is implemented in `src/importobot/medallion/bronze/confidence_calculator.py`, where the `calculate_confidence()` method computes the posterior probability for each supported format based on collected evidence.
+This framework is implemented in `src/importobot/medallion/bronze/independent_bayesian_scorer.py`, where the `calculate_all_format_likelihoods()` method computes a likelihood for each supported format from the collected evidence.
 
 ### Two-Stage Classification
 
-To optimize computational efficiency, a two-stage classification process is employed, avoiding full Bayesian analysis on every input:
+Classification has two stages, so that not every input needs the full Bayesian analysis:
 
 1.  **Test Data Validation Gate**: An initial, rapid assessment determines if the file exhibits characteristics of a test export (e.g., presence of common keywords and structures). If this preliminary check fails, further processing is halted.
-2.  **Format-Specific Discrimination**: If the file passes the first stage, a comprehensive Bayesian analysis is performed to identify the specific format (e.g., Zephyr, TestRail).
+2.  **Format-Specific Discrimination**: If the file passes the first stage, a full Bayesian analysis identifies the format (e.g., Zephyr, TestRail).
 
-This strategy, implemented in `src/importobot/medallion/bronze/format_detector.py`, significantly enhances performance by minimizing computation on irrelevant files.
+This strategy, implemented in `src/importobot/medallion/bronze/format_detector.py`, saves the calculation for files that are not test exports.
 
 ## Empirical Validation & Benchmarks
 
-Each release includes validation against fixtures in `tests/fixtures/format_detection_fixtures.py`, with results documented in `wiki/benchmarks/format_detection_benchmark.json`. A 14/14 accuracy was maintained after the 0.1.2 rewrite, and the ambiguous ratio was capped at 1.5:1, as enforced by `tests/unit/medallion/bronze/test_bayesian_ratio_constraints.py`. The average detection time increased marginally from 53.8 ms to 55.0 ms over 200 conversions on a single core, remaining within established performance tolerances.
+The test suite checks format detection against the fixtures in `tests/fixtures/format_detection_fixtures.py`.
 
 ### Numerical Stability
 
@@ -76,15 +76,16 @@ The value 1e-15 was selected for epsilon, balancing machine epsilon (~2.22e-16 f
 
 ### Thread Safety
 
-The rate limiter employs a token bucket algorithm with appropriate locking mechanisms:
+The security rate limiter keeps the times of recent calls for each bucket, and holds a lock while it changes them:
 
 ```python
 class _SecurityRateLimiter:
     def __init__(self, max_calls: int, interval: float) -> None:
-        self._events: Dict[str, Deque[float]] = {}
+        self._events: dict[str, deque[float]] = {}
         self._lock = threading.Lock()
 
     def try_acquire(self, bucket: str) -> tuple[bool, float]:
+        now = time.time()
         with self._lock:
             event_queue = self._events.setdefault(bucket, deque())
             # Clean up old events to prevent memory leaks
@@ -92,17 +93,19 @@ class _SecurityRateLimiter:
                 event_queue.popleft()
 ```
 
-The lock prevents race conditions, and the automatic cleanup mechanism mitigates uncontrolled memory growth. The string cache utilizes `functools.lru_cache(maxsize=1000)`, which is thread-safe for read operations and bounded in memory.
+The listing is shortened: the real method also refuses calls above the limit and lengthens the wait. The string cache uses `functools.lru_cache(maxsize=1000)`, which is thread-safe and bounded.
 
 ### Historical Bayesian Implementation
 
-The previous Bayesian confidence scoring system (2025 Q2-Q3) employed a simplified approach:
+This section and the next describe the system of 2025 Q2-Q3. The current scorer uses neither model averaging nor entropy.
 
-```python
+The previous system employed a simplified approach:
+
+```text
 P(Format|Evidence) = P(Evidence|Format) × P(Format) / P(Evidence)
 ```
 
-This Bayesian posterior probability forms the basis of Importobot's confidence scoring system:
+The terms have the same meaning in the current scorer:
 
 -   **P(Format|Evidence)**: The confidence score (posterior probability).
 -   **P(Evidence|Format)**: The evidence strength given the format (likelihood).
@@ -115,7 +118,7 @@ P(Format|Evidence) = Σ P(Format|Evidence,Model_i) × P(Model_i|Evidence)
 ```
 The weights (40% structural, 35% semantic, 25% statistical) were derived from calibration runs, resulting in an approximate 10% increase in "generic" format confidence.
 
-### Information Theory & Pattern Analysis
+### Information Theory & Pattern Analysis (Historical)
 
 #### Mutual Information
 
@@ -148,91 +151,29 @@ A sigmoid transformation is applied for smooth, theoretically justified confiden
 
 ## Optimization Algorithms
 
-Beyond format detection, Importobot employs optimization algorithms to refine the conversion process. The objective is to generate Robot Framework code that is syntactically correct, efficient, and idiomatic. This remains an experimental area of the codebase, with the described algorithms used to explore various approaches to this problem.
+`src/importobot/services/optimization_service.py` and `src/importobot/utils/optimization.py` hold three general optimizers. They are experimental. Only the preview of the planned Gold layer calls them ([ADR-0002](architecture/ADR-0002-optimization-preview.md)), and they do not affect converted suites.
 
 ### Gradient Descent
 
-Gradient descent is a widely used optimization algorithm for finding the minimum of a function. In this context, it is applied to tune the parameters of the conversion engine, minimizing a "cost function" that quantifies the quality of the generated code. This might involve penalizing deprecated keywords or rewarding more efficient ones.
-
-The implementation is located in `src/importobot/services/optimization_service.py`.
+Gradient descent is a widely used optimization algorithm for finding the minimum of a function. The implementation uses momentum. It halves the learning rate when the gradient grows by more than 20%, and raises it by 2% when the gradient shrinks by more than 20%.
 
 ### Genetic Algorithms
 
-Genetic algorithms, inspired by natural selection, are effective for exploring large search spaces of potential solutions. We utilize a genetic algorithm to experiment with various combinations of conversion strategies and identify those that yield optimal results.
+Genetic algorithms, inspired by natural selection, are effective for exploring large search spaces of potential solutions. The implementation keeps the two best individuals of each generation by default.
 
 ### Simulated Annealing
 
-Simulated annealing is an optimization technique adept at escaping local minima. It is employed within our experimental optimization service to explore the solution space more comprehensively than gradient descent alone.
+Simulated annealing is an optimization technique adept at escaping local minima. The implementation multiplies the temperature by a fixed cooling rate, 0.95 by default.
 
-
-## Statistical Methods & Validation
-
-### Cross-Validation Framework
-
-**K-Fold Cross-Validation**:
-```python
-for fold in range(k_folds):
-    validation_data = data_list[start_idx:end_idx]
-    train_data = data_list[:start_idx] + data_list[end_idx:]
-
-    for strategy in strategies:
-        results = validate_multiple(validation_data, [strategy], context)
-        valid_ratio = calculate_valid_ratio(results)
-```
-
-**Properties**:
--   **Unbiased Estimation**: Provides lower variance compared to hold-out validation.
--   **Efficiency**: Utilizes all available data for both training and validation.
--   **Complexity**: O(k×m×n), where k represents the number of folds, m the number of strategies, and n the data size.
-
-### Bootstrap Confidence Intervals
-
-**Algorithm**:
-```python
-for i in range(n_bootstrap):
-    sample = resample_with_replacement(data)
-    statistic = calculate_statistic(sample)
-    bootstrap_statistics.append(statistic)
-
-confidence_interval = percentile(bootstrap_statistics, [2.5, 97.5])
-```
-
-**Properties**:
--   **Consistency**: The method converges to the true parameter as the sample size n approaches infinity.
--   **Coverage**: Provides approximately 95% coverage for large samples.
--   **Complexity**: O(b×n), where b is the number of bootstrap samples and n is the data size.
 
 ## Numerical Stability
 
-### Kahan Summation Algorithm
+### Exact Summation
 
-**Problem**: Floating-point precision loss in weighted averages.
-
-**Solution**:
-```python
-def stable_weighted_average(values, weights):
-    total_weight = 0.0
-    weighted_sum = 0.0
-    compensation = 0.0
-
-    for val, weight in zip(values, weights):
-        y = weight - compensation
-        t = total_weight + y
-        compensation = (t - total_weight) - y
-        total_weight = t
-
-        y = (val * weight) - compensation
-        t = weighted_sum + y
-        compensation = (t - weighted_sum) - y
-        weighted_sum = t
-
-    return weighted_sum / total_weight
-```
-
-**Benefits**:
--   **Error Bound**: The error is bounded by |error| ≤ 2ε × Σ|values|, where ε is machine epsilon.
--   **Stability**: Compensates for lost low-order bits during summation.
--   **Accuracy**: Provides significantly better accuracy compared to naive summation.
+Weighted averages lose low-order digits when values of very different sizes are
+added in turn. `stable_weighted_average` in
+`src/importobot/services/quality_assessment_service.py` uses `math.fsum`, which
+tracks the partial sums and rounds only once, at the end.
 
 ### Division by Zero Protection
 
@@ -244,26 +185,8 @@ if abs(total_weight) < 1e-10:
 
 **Benefits**:
 -   **Numerical Safety**: Prevents division by extremely small numbers.
--   **Threshold**: Employs a machine epsilon-scaled threshold.
+-   **Threshold**: A fixed value of 1e-10.
 -   **Error Handling**: Generates meaningful error messages.
-
-### Floating Point Precision Management
-
-**Location**: `debug_advanced_confidence.py:134-137`
-
-**Fixed Implementation**:
-```python
-statistical_score = (
-    (math.log2(total_keys) if total_keys > 1 else 0) +
-    min(2.0, nesting_depth * 0.5) +
-    min(1.0, value_diversity * 0.3)
-)
-```
-
-**Benefits**:
--   **Operator Precedence**: Correct parentheses ensure proper evaluation order.
--   **Conditional Evaluation**: Provides safe handling of edge cases.
--   **Bounded Outputs**: All terms are bounded to prevent numerical overflow.
 
 ## Performance Characteristics
 
@@ -277,7 +200,6 @@ statistical_score = (
 
 #### Polynomial Scaling Components
 
--   **Cross-Validation**: O(k×m×n), where k is the number of folds, m is the number of strategies, and n is the data size.
 -   **Genetic Algorithm**: O(g×p×f), where g is the number of generations, p is the population size, and f is the fitness function cost.
 -   **Gradient Descent**: O(i×g×n), where i is the number of iterations, g is the gradient cost, and n is the data size.
 
@@ -310,7 +232,6 @@ statistical_score = (
 | Pattern Matching | O(n) | O(1) | Linear with input size |
 | Quality Assessment | O(n) | O(1) | Linear with metrics count |
 | Cache Operations | O(1) | O(1) | Average case hash table |
-| Cross-Validation | O(k×m×n) | O(n) | k=folds, m=strategies |
 | Genetic Algorithm | O(g×p×f) | O(p×n) | g=generations, p=population |
 | Gradient Descent | O(i×g×n) | O(n) | i=iterations, g=gradient cost |
 
@@ -324,9 +245,8 @@ statistical_score = (
 
 #### Space-Efficient
 
--   **Streaming Processing**: Processes data without requiring full in-memory storage.
--   **Generators**: Utilizes lazy evaluation for large datasets.
--   **Compression**: Reduces the memory footprint for cached data.
+-   **Bounded Caches**: The result caches have a largest number of entries.
+-   **Input Limit**: A JSON file is read into memory as a whole, so `IMPORTOBOT_MAX_JSON_SIZE_MB` bounds the memory use.
 
 ## Mathematical Proofs & Theorems
 
@@ -345,24 +265,7 @@ For a convex function f: ℝⁿ → ℝ with a Lipschitz continuous gradient ∇
 
 #### Application in Importobot
 
-The conversion-quality objective is approximated as convex within the experimental optimization service (`src/importobot/services/optimization_service.py`). Step sizes are truncated using Lipschitz estimates from the same module, but can revert to a conservative default when the bound is unknown. The formal convergence claim serves as guidance for future tuning rather than a strict guarantee. Production deployments facilitate gathering more data for the hand-tuned heuristic.
-
-### Bootstrap Consistency Theorem
-
-#### Theorem
-
-The bootstrap distribution of a statistic θ̂* converges in probability to the true sampling distribution of θ̂ as the sample size n → ∞, under generic regularity conditions.
-
-#### Proof Sketch
-
-1.  **Empirical Distribution**: F̂_n converges to the true distribution F.
-2.  **Functional Delta Method**: θ̂ = φ(F̂_n), θ̂* = φ(F̂_n*).
-3.  **Convergence**: ||F̂_n* - F|| → 0 in probability.
-4.  **Consistency**: θ̂* converges to θ̂ in distribution.
-
-#### Application in Importobot
-
-Bootstrap summaries remain optional due to the amplified computational cost with large test suites. For data analysis improvements, particularly in offline analysis notebooks, the fixtures contain hundreds of cases, making asymptotic properties relevant. The improvements to data quality results should be evaluated against the performance cost. TODO: Capture concrete coverage numbers from those notebooks before recommending this approach for day-to-day use.
+The theorem does not carry over directly. The optimizer does not estimate L, uses momentum, and does not check that the objective is convex. It returns the best point it has seen, which need not be the global minimum.
 
 ### Genetic Algorithm Convergence
 
@@ -378,7 +281,7 @@ A genetic algorithm with elitism and a mutation rate p_m > 0 converges to the gl
 4.  **Convergence**: The stationary distribution concentrates on the optimum.
 
 #### Application in Importobot
-Our prototype genetic optimizer maintains an elite subset of the population and enforces a non-zero mutation rate, aligning with theoretical assumptions. However, the Gold layer currently prioritizes gradient descent due to a lack of benchmarking on real customer data. This proof serves as a theoretical justification for retaining the implementation while its practical value is further assessed.
+Our prototype genetic optimizer maintains an elite subset of the population and enforces a non-zero mutation rate, aligning with theoretical assumptions. The number of generations is finite, so the result is not guaranteed to be the optimum.
 
 ### Simulated Annealing Convergence
 
@@ -395,11 +298,13 @@ Simulated annealing with a logarithmic cooling schedule T_k = T₀/log(k+1) conv
 
 #### Application in Importobot
 
--   **Temperature Schedule**: Employs exponential cooling for practical convergence.
+-   **Temperature Schedule**: Uses exponential cooling, which is faster but does not give the guarantee of the theorem.
 -   **Acceptance Probability**: Balances exploration and exploitation of the search space.
 -   **Global Optimization**: Facilitates escaping local minima in the parameter space.
 
-## Performance Results
+## Performance Results (Historical)
+
+These figures compare two versions from 2025. The repository has no script that reproduces them.
 
 ### Quantitative Improvements
 
@@ -446,24 +351,18 @@ Simulated annealing with a logarithmic cooling schedule T_k = T₀/log(k+1) conv
 12. Trefethen, L.N. & Bau, D. (1997). Numerical Linear Algebra
 13. Golub, G.H. & Van Loan, C.F. (2013). Matrix Computations, 4th Edition
 
-### Statistical Methods & Validation
-
-14. Efron, B. & Tibshirani, R.J. (1993). An Introduction to the Bootstrap
-15. Wasserman, L. (2006). All of Nonparametric Statistics
-16. Shao, J. (2003). Mathematical Statistics, 2nd Edition
-
 ### Genetic Algorithms & Evolutionary Computation
 
-17. Holland, J.H. (1992). Adaptation in Natural and Artificial Systems
-18. Goldberg, D.E. (1989). Genetic Algorithms in Search, Optimization, and Machine Learning
-19. Mitchell, M. (1998). An Introduction to Genetic Algorithms
+14. Holland, J.H. (1992). Adaptation in Natural and Artificial Systems
+15. Goldberg, D.E. (1989). Genetic Algorithms in Search, Optimization, and Machine Learning
+16. Mitchell, M. (1998). An Introduction to Genetic Algorithms
 
 ### Simulated Annealing & Global Optimization
 
-20. Kirkpatrick, S., et al. (1983). Optimization by Simulated Annealing
-21. Geman, S. & Geman, D. (1984). Stochastic Relaxation, Gibbs Distributions, and the Bayesian Restoration of Images
-22. van Laarhoven, P.J.M. & Aarts, E.H.L. (1987). Simulated Annealing: Theory and Applications
+17. Kirkpatrick, S., et al. (1983). Optimization by Simulated Annealing
+18. Geman, S. & Geman, D. (1984). Stochastic Relaxation, Gibbs Distributions, and the Bayesian Restoration of Images
+19. van Laarhoven, P.J.M. & Aarts, E.H.L. (1987). Simulated Annealing: Theory and Applications
 
 ## Summary
 
-Importobot's mathematical components solve specific format detection and conversion problems. The Bayesian confidence scorer identifies file formats using probability theory, while the optimization algorithms enable different conversion strategies. All mathematical implementations are tested for correctness and performance.
+Importobot's mathematical components solve specific format detection and conversion problems. The Bayesian confidence scorer identifies file formats using probability theory, and the optimization algorithms are kept for the planned Gold layer. Both have tests.

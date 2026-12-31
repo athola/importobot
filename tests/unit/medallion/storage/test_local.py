@@ -18,6 +18,7 @@ from importobot.medallion.interfaces.data_models import (
 )
 from importobot.medallion.interfaces.enums import SupportedFormat
 from importobot.medallion.storage.local import LocalStorageBackend
+from importobot.medallion.utils.query_filters import matches_query_filters
 
 
 # Shared fixtures for all test classes
@@ -195,8 +196,7 @@ class TestLocalStorageDataOps:
         sample_metadata: LayerMetadata,
     ) -> None:
         """Test data storage failure handling."""
-        # Mock json.dump to raise an exception
-        with patch("json.dump", side_effect=OSError("Disk full")):
+        with patch("os.replace", side_effect=OSError("Disk full")):
             result = storage_backend.store_data(
                 layer_name="bronze",
                 data_id="test_001",
@@ -584,7 +584,7 @@ class TestLocalStorageMaintenance:
 
         # Cleanup should handle corruption gracefully
         cleaned_count = storage_backend.cleanup_old_data("bronze", retention_days=5)
-        assert cleaned_count >= 0  # Should not crash
+        assert cleaned_count == 0  # The valid data is recent
 
     def test_backup_layer_success(
         self,
@@ -690,13 +690,14 @@ class TestLocalStorageInternals:
             user_id="test_user",
         )
 
-        query = LayerQuery(layer_name="bronze", filters={"user_id": "test_user"})
+        def matches(**wanted: Any) -> bool:
+            query = LayerQuery(layer_name="bronze", **wanted)
+            return matches_query_filters("data_001", metadata, query)
 
-        # Use the private method for testing
-        result = storage_backend._matches_query("data_001", metadata, query)
-        # This will depend on the implementation of matches_query_filters
-        # which should be tested separately
-        assert isinstance(result, bool)
+        assert matches(data_ids=["data_001"])
+        assert not matches(data_ids=["data_002"])
+        assert matches(format_types=[SupportedFormat.UNKNOWN])
+        assert not matches(format_types=[SupportedFormat.ZEPHYR])
 
     def test_load_metadata_from_file(
         self, storage_backend: LocalStorageBackend, temp_dir: Path
@@ -811,11 +812,9 @@ class TestLocalStorageInternals:
 
         query = LayerQuery(layer_name="bronze", filters={})
 
-        # Mock the _matches_query method to return True
-        with patch.object(storage_backend, "_matches_query", return_value=True):
-            matching_items, match_count = storage_backend._process_metadata_files(
-                metadata_files, temp_dir, query
-            )
+        matching_items, match_count = storage_backend._process_metadata_files(
+            metadata_files, temp_dir, query
+        )
 
         assert match_count == 3
         assert len(matching_items) == 3

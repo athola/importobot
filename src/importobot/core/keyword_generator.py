@@ -4,28 +4,38 @@ import re
 from collections.abc import Callable
 from typing import Any
 
-from importobot.core.context_analyzer import ContextAnalyzer
 from importobot.core.keywords.base_generator import BaseKeywordGenerator
 from importobot.core.keywords.generators.api_keywords import APIKeywordGenerator
 from importobot.core.keywords.generators.builtin_keywords import BuiltInKeywordGenerator
 from importobot.core.keywords.generators.database_keywords import (
     DatabaseKeywordGenerator,
+    contains_sql,
+    find_sql,
 )
 from importobot.core.keywords.generators.file_keywords import FileKeywordGenerator
 from importobot.core.keywords.generators.operating_system_keywords import (
     OperatingSystemKeywordGenerator,
 )
 from importobot.core.keywords.generators.ssh_keywords import SSHKeywordGenerator
+from importobot.core.keywords.generators.step_meaning import (
+    Check,
+    Polarity,
+    denies_existence_of,
+    is_check,
+    is_prohibition,
+    read_check,
+    read_count,
+    unconverted_step,
+)
 from importobot.core.keywords.generators.web_keywords import WebKeywordGenerator
+from importobot.core.keywords.step_values import find_path, labelled_value, plain_value
 from importobot.core.keywords_registry import IntentRecognitionEngine
 from importobot.core.multi_command_parser import MultiCommandParser
-from importobot.core.parsers import GenericTestFileParser
 from importobot.core.pattern_matcher import (
     IntentType,
     LibraryDetector,
     RobotFrameworkLibrary,
 )
-from importobot.utils.field_extraction import extract_field
 from importobot.utils.pattern_extraction import extract_pattern
 from importobot.utils.ssh_patterns import (
     SSH_FILE_PATH_INDICATORS,
@@ -34,6 +44,115 @@ from importobot.utils.ssh_patterns import (
 from importobot.utils.step_processing import (
     extract_step_information,
 )
+from importobot.utils.validation import (
+    mark_imported_text,
+    split_keywords,
+    to_single_line,
+)
+
+_PAGE_CHECKS = frozenset(
+    {
+        IntentType.VERIFY_CONTENT,
+        IntentType.CONTENT_VERIFICATION,
+        IntentType.ELEMENT_VERIFICATION,
+    }
+)
+_PAGE_INTENTS = _PAGE_CHECKS | {
+    IntentType.INPUT_USERNAME,
+    IntentType.INPUT_PASSWORD,
+    IntentType.CREDENTIAL_INPUT,
+    IntentType.CLICK_ACTION,
+}
+# Assertions about a text, and what a negated one of that kind denies
+_TEXT_CHECKS = {
+    IntentType.ASSERTION_CONTAINS: "contain",
+    IntentType.SHOULD_START_WITH: "start",
+    IntentType.SHOULD_END_WITH: "end",
+    IntentType.SHOULD_MATCH: "match",
+}
+_SSH_INTENTS = frozenset(
+    intent for intent in IntentType if intent.name.startswith("SSH_")
+)
+_FILE_INTENTS = frozenset(
+    intent for intent in IntentType if intent.name.startswith("FILE_")
+)
+_GETS_FILE = frozenset({IntentType.FILE_TRANSFER, IntentType.SSH_FILE_DOWNLOAD})
+# Keywords OperatingSystem has as well, for local files
+_LOCAL_AND_REMOTE = re.compile(
+    r"^(?=(?:(?:File|Directory) Should (?:Not )?Exist|Get File|List Directory)\b)",
+    re.MULTILINE,
+)
+
+_VERIFY_FIRST = re.compile(r"\bverify.*\b(?:log|record)\b")
+_LOG_AND_VERIFY = re.compile(
+    r"\b(?:log|record)\b.*(?:\band\b|\bthen\b|&).*\b(?:verify|check|assert)"
+    r"|\bverify.*(?:\band\b|\bthen\b|&).*\b(?:log|record)\b"
+)
+_CONVERT_AND_VERIFY = re.compile(
+    r"\b(?:convert|transform).*(?:\band\b|\bthen\b|&).*\b(?:validate|verify|check)"
+    r"|\bvalidate.*(?:\band\b|\bthen\b|&).*\b(?:convert|transform)"
+)
+_LENGTH = re.compile(r"\b(?:check|verify|get)\b.*\blength\b")
+_AND_VERIFY = re.compile(r"\b(?:and|then)\b(?=\s+(?:verify|check|ensure|confirm)\b)")
+_DELETES_FILE = re.compile(r"\s*(?:delete|remove)\b[^.;]*\bfile\b", re.IGNORECASE)
+_STATES_EXISTENCE = re.compile(r"\b(?:exists?|present|there)\b", re.IGNORECASE)
+_ON_PAGE = re.compile(
+    r"^(?!.*\b(?:log|console|terminal|output|response|file)s?\b)"
+    r".*\b(?:page|screen|error|warning|message|button|link|dialog|popup|menu)\b",
+    re.IGNORECASE | re.DOTALL,
+)
+_THE_FILE = re.compile(r"\b(?:it|file)\b", re.IGNORECASE)
+_STATES_DISPLAY = re.compile(
+    r"\b(?:display(?:s|ed)?|shown?|shows|appears?|visible|message|page)\b",
+    re.IGNORECASE,
+)
+# Words that choose an SSH keyword. They are looked for in the wording of the step
+# and in labels, never in values, and only as whole words: "restart" starts nothing.
+_STARTS_COMMAND = re.compile(
+    r"\bstart(?:s|ing)?\b.*\b(?:command|background|process)\b"
+    r"|\b(?:command|background|process)\b.*\bstart(?:s|ing)?\b",
+    re.IGNORECASE,
+)
+_EXECUTES = re.compile(r"\b(?:execute|run)\b", re.IGNORECASE)
+_READS_OUTPUT = re.compile(r"\bread\b.*\boutput\b|\boutput\b.*\bread\b", re.IGNORECASE)
+_KEY_WORDING = re.compile(r"\bkey(?:s|file|pair)?\b|\bpublic\b", re.IGNORECASE)
+_KEY_LABEL = re.compile(r"\bkey ?(?:file)?\s*[:=]", re.IGNORECASE)
+_ALL_CONNECTIONS = re.compile(
+    r"\bclose all\b|\ball\b[\w\s]*\b(?:connections|sessions)\b", re.IGNORECASE
+)
+_UPLOADS = re.compile(r"\b(?:upload|put|send)(?:s|t?ing)?\b", re.IGNORECASE)
+_DOWNLOADS = re.compile(
+    r"\b(?:download|get|receive|retrieve)s?\b"
+    r"|\bfrom (?:the |a )?(?:remote|server|ssh)\b",
+    re.IGNORECASE,
+)
+_WITHIN_SERVER = re.compile(
+    r"\b(?P<verb>move|copy)\b.*\bon (?:the |a )?(?:remote|server|ssh)\b", re.IGNORECASE
+)
+_FILE_ATTRIBUTE = re.compile(
+    r"\bfile (?:size|permissions?|mode|owner)\b"
+    r"|\b(?:size|permissions?|mode|owner) of\b.*\bfile\b",
+    re.IGNORECASE,
+)
+_DIRECTORY_EXISTS = re.compile(
+    r"\b(?:directory|folder) (?:(?:should|must) )?(?:exists?|is present)\b",
+    re.IGNORECASE,
+)
+_LOCAL_TARGET = re.compile(r"\blocal destination\b", re.IGNORECASE)
+# Nothing to convert: these steps are complete once they are reached
+_ONLY_WAITS = re.compile(
+    r"(?:no[ -]?op(?:eration)?\b|do\s+nothing|no\s+action(?:\s+(?:is\s+)?\w+)?"
+    r"|(?:wait|pause|sleep)(?:\s+(?:for\s+)?(?:about\s+)?\d+\s*\w+)?"
+    r"|wait\s+(?:for|while)\s+(?:(?!and\b|then\b)[\w-]+\s+)+"
+    r"(?:(?:to\s+)?(?:load|finish|complete)s?|(?:is|are)\s+loading))\W*",
+    re.IGNORECASE,
+)
+_COUNT = re.compile(r"\bcount\b.*\b(?:items|elements)\b")
+
+
+def _name_ssh_library(keywords: str) -> str:
+    """Name SSHLibrary where the keyword could also mean a local file."""
+    return _LOCAL_AND_REMOTE.sub("SSHLibrary.", keywords)
 
 
 class GenericKeywordGenerator(BaseKeywordGenerator):
@@ -50,8 +169,6 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
         self.operating_system_generator = OperatingSystemKeywordGenerator()
         self.builtin_generator = BuiltInKeywordGenerator()
         self.multi_command_parser = MultiCommandParser()
-        self.context_analyzer = ContextAnalyzer()
-        self.intent_recognizer = IntentRecognitionEngine()
 
         # Store library context for verification methods
         self.library_context: set[Any] = set()
@@ -59,28 +176,6 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
     def set_library_context(self, libraries: set[Any]) -> None:
         """Set the library context for library-aware verification methods."""
         self.library_context = libraries
-
-    def _get_library_aware_verification(self, content: str) -> str:
-        """Get library-aware verification keyword for ambiguous patterns.
-
-        This method delegates to the web generator's library-aware verification
-        to ensure consistent behavior across all verification keyword generation.
-
-        Args:
-            content: Placeholder content (e.g., "${container}    ${item}")
-
-        Returns:
-            Library-prefixed verification keyword for the current context
-        """
-        if not self.library_context:
-            # Fallback to standard verification if no library context
-            return f"Should Contain    {content}"
-
-        # Delegate to web generator for consistent library-aware verification
-        # Note: content already includes both test_data and expected
-        return self.web_generator.generate_library_aware_page_verification_keyword(
-            test_data=content, expected="", library_context=self.library_context
-        )
 
     def generate_step_keywords(self, step: dict[str, Any]) -> list[str]:
         """Generate Robot Framework keywords for a step."""
@@ -91,9 +186,9 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
         # Add traceability comments in the correct order
         indent = "    "
         if description:
-            lines.append(f"{indent}# Step: {description}")
+            lines.append(f"{indent}# Step: {to_single_line(description)}")
         if test_data:
-            lines.append(f"{indent}# Test Data: {test_data}")
+            lines.append(f"{indent}# Test Data: {to_single_line(test_data)}")
 
         # Add security warnings if sensitive data is detected (before Expected Result)
         if test_data:
@@ -101,38 +196,180 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
             lines.extend(security_warnings)
 
         if expected:
-            lines.append(f"{indent}# Expected Result: {expected}")
+            lines.append(f"{indent}# Expected Result: {to_single_line(expected)}")
 
-        # Check if test_data contains multiple fields that should generate multiple
-        # commands (prioritize MultiCommandParser for structured data)
-        parsed_data = self.multi_command_parser.parse_test_data(test_data)
-        if len(
-            parsed_data
-        ) > 1 and self.multi_command_parser.should_generate_multiple_commands(
-            description, parsed_data
+        # Parsed first: escaped backslashes would break data in JSON format
+        parsed_data = {
+            mark_imported_text(key): mark_imported_text(value)
+            for key, value in self.multi_command_parser.parse_test_data(
+                test_data
+            ).items()
+        }
+        description, test_data, expected = (
+            mark_imported_text(text) for text in (description, test_data, expected)
+        )
+
+        keywords = self._generate_keywords(
+            description, test_data, expected, parsed_data
+        )
+        # Some steps need more than one keyword, one per line
+        lines.extend(f"    {line}" for line in split_keywords(keywords))
+        return lines
+
+    def _generate_keywords(
+        self,
+        description: str,
+        test_data: str,
+        expected: str,
+        parsed_data: dict[str, str],
+    ) -> str:
+        """Generate the keywords of a step, one per line."""
+        # Data with several fields can need a keyword for each
+        parser = self.multi_command_parser
+        if (
+            len(parsed_data) > 1
+            and parser.should_generate_multiple_commands(description, parsed_data)
+            and not self._generate_guarded_keywords(description, test_data, expected)
         ):
-            # Generate multiple Robot Framework commands from structured testData
-            keyword_lines = self.multi_command_parser.generate_multiple_robot_keywords(
+            keywords = parser.generate_multiple_robot_keywords(
                 description, parsed_data, expected
             )
-            lines.extend([f"    {line}" for line in keyword_lines])
-        else:
-            # Check for composite credential input intent (when no structured data)
-            combined = f"{description} {test_data}".lower()
-            intent = IntentRecognitionEngine.recognize_intent(combined)
+            # The data may lack what those need; treat it as any other step then
+            if keywords:
+                return "\n".join(keywords)
+        return self._determine_robot_keyword(description, test_data, expected)
 
-            if intent == IntentType.CREDENTIAL_INPUT:
-                # Generate multiple keywords for credential composite intent
-                keyword_lines = self._generate_credential_input_keywords()
-                lines.extend([f"    {line}" for line in keyword_lines])
-            else:
-                # Generate single Robot keyword (existing behavior)
-                keyword_line = self._determine_robot_keyword(
-                    description, test_data, expected
+    def _generate_guarded_keywords(
+        self, description: str, test_data: str, expected: str
+    ) -> str:
+        """Generate keywords for steps that say what must not be or be done.
+
+        The other generators choose a keyword by the words a step uses, so they
+        would do the opposite. Returns an empty string for any other step.
+        """
+        sentence = description or test_data
+        check = read_check(sentence)
+        outcome = read_check(expected)
+        if is_prohibition(sentence):
+            return unconverted_step(sentence)
+        if not is_check(sentence):
+            return ""
+
+        if check.polarity is Polarity.UNCLEAR:
+            outcome = read_check(_AND_VERIFY.split(sentence)[-1])
+            if (
+                _DELETES_FILE.match(sentence)
+                and outcome.is_negative
+                and outcome.kind in ("exist", "present")
+                and _THE_FILE.search(outcome.subject)
+            ):
+                return self._remove_and_check_file(sentence, test_data)
+            return unconverted_step(sentence)
+        if check.is_negative:
+            return self._generate_negated_check(check, sentence, test_data, expected)
+        # Without words of its own, the step leaves the check to the expected result
+        if denies_existence_of(outcome) and not _STATES_DISPLAY.search(sentence):
+            if _STATES_EXISTENCE.search(sentence):
+                return unconverted_step(sentence)
+            return self._generate_negated_check(outcome, sentence, test_data, expected)
+        return ""
+
+    def _remove_and_check_file(self, sentence: str, test_data: str) -> str:
+        """Generate keywords that remove a file and check that it is gone."""
+        removal = self._handle_file_removal(sentence, test_data)
+        # The keywords for a remote file include the check
+        if "File Should Not Exist" in removal:
+            return removal
+        return f"{removal}\n{self.file_generator.generate_absence_keyword(test_data)}"
+
+    def _generate_negated_check(
+        self, check: Check, sentence: str, test_data: str, expected: str
+    ) -> str:
+        """Generate the keyword for a check that something is not so."""
+        absent = denies_existence_of(check)
+        if absent:
+            return self._generate_absence_keyword(absent, sentence, test_data)
+
+        intent = self._recognize_intent(sentence, test_data)
+        sql = find_sql(test_data) if contains_sql(test_data) else ""
+        if sql and check.kind in ("exist", "present"):
+            return f"Check Row Count    {sql}    ==    0"
+        if intent in _TEXT_CHECKS and check.kind in _TEXT_CHECKS.values():
+            return self.builtin_generator.generate_negated_keyword(
+                check.kind, test_data, expected
+            )
+        names_file = re.search(
+            r"\bfile\s*$|\bfile\s+(?:does|do|should)\b", check.subject
+        )
+        on_page = check.kind in ("exist", "present", "display", "contain")
+        page_check = intent in _PAGE_CHECKS or (
+            intent is None and _ON_PAGE.search(sentence)
+        )
+        if sql or names_file or not page_check or not on_page:
+            return unconverted_step(sentence)
+        return self.web_generator.generate_absence_keyword(
+            check, sentence, test_data, self.library_context
+        )
+
+    def _generate_absence_keyword(
+        self, kind: str, sentence: str, test_data: str
+    ) -> str:
+        """Generate a check that a file or directory does not exist."""
+        data = test_data if find_path(test_data) else sentence
+        if self._is_ssh_context(sentence, test_data):
+            if kind == "directory":
+                keyword = self.ssh_generator.generate_directory_operations_keyword(
+                    data, "verify_not_exists"
                 )
-                lines.append(f"    {keyword_line}")
+            else:
+                keyword = self.ssh_generator.generate_file_verification_keyword(
+                    data, should_exist=False
+                )
+            return _name_ssh_library(keyword)
+        return self.file_generator.generate_absence_keyword(data, kind)
 
-        return lines
+    def _generate_misread_keywords(
+        self, intent: IntentType | None, description: str, test_data: str
+    ) -> str:
+        """Generate keywords for steps that mean something else than their intent."""
+        if intent in _GETS_FILE and _FILE_ATTRIBUTE.search(description):
+            # Get File would download the file
+            return unconverted_step(description)
+        if intent not in _PAGE_CHECKS:
+            return ""
+        # Data with SQL in it is a query, however the step describes the check
+        if contains_sql(test_data):
+            return self.database_generator.generate_query_keyword(test_data)
+        if _DIRECTORY_EXISTS.search(description):
+            data = test_data if find_path(test_data) else description
+            if find_path(data):
+                return self._generate_directory_check(description, data)
+        return ""
+
+    def _generate_directory_check(self, description: str, data: str) -> str:
+        """Generate a check that a directory exists."""
+        if self._is_ssh_context(description, data):
+            return _name_ssh_library(
+                self.ssh_generator.generate_directory_operations_keyword(
+                    data, "verify_exists"
+                )
+            )
+        return self.file_generator.generate_exists_keyword(data, "directory")
+
+    def _recognize_intent(self, description: str, test_data: str) -> IntentType | None:
+        """Return what the step wants to do."""
+        intent = IntentRecognitionEngine.recognize_intent(
+            f"{description} {test_data}".lower()
+        )
+        remote = intent == IntentType.SSH_EXECUTE and self._is_ssh_context(
+            description, ""
+        )
+        # A user can be called "whoami"; one word is no command in a form or on a page
+        word = intent in _PAGE_INTENTS and plain_value(test_data).isalnum()
+        is_command = self.operating_system_generator.is_command(test_data)
+        if is_command and not remote and not word:
+            return IntentType.COMMAND_EXECUTION
+        return intent
 
     def detect_libraries(
         self, steps: list[dict[str, Any]], json_data: dict[str, Any] | None = None
@@ -140,27 +377,24 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
         """Detect required Robot Framework libraries from step content."""
         return LibraryDetector.detect_libraries_from_steps(steps, json_data)
 
-    def _get_parser(self) -> GenericTestFileParser:
-        """Get parser instance."""
-        return GenericTestFileParser()
-
-    def _extract_field(self, data: dict[str, Any], field_names: list[str]) -> str:
-        """Extract value from first matching field name."""
-        return extract_field(data, field_names)
-
     def _determine_robot_keyword(
         self, description: str, test_data: str, expected: str
     ) -> str:
         """Determine Robot Framework keyword based on step content."""
-        combined = f"{description} {test_data}".lower()
-        intent = IntentRecognitionEngine.recognize_intent(combined)
+        guarded = self._generate_guarded_keywords(description, test_data, expected)
+        if guarded:
+            return guarded
+        intent = self._recognize_intent(description, test_data)
 
-        # Check for ambiguous cases and provide suggestions
-        ambiguous_keywords = self._detect_ambiguous_cases(
+        combined_keywords = self._generate_combined_keywords(
             description, test_data, expected
         )
-        if ambiguous_keywords:
-            return self._format_suggestions(ambiguous_keywords)
+        if combined_keywords:
+            return combined_keywords
+
+        misread = self._generate_misread_keywords(intent, description, test_data)
+        if misread:
+            return misread
 
         # Delegate to specialized generators (using IntentType enums)
         web = self.web_generator
@@ -191,6 +425,9 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
             IntentType.INPUT_PASSWORD: (
                 lambda: web.generate_password_keyword(test_data)
             ),
+            IntentType.CREDENTIAL_INPUT: (
+                lambda: "\n".join(self._generate_credential_input_keywords(test_data))
+            ),
             IntentType.CLICK_ACTION: (
                 lambda: web.generate_click_keyword(description, test_data)
             ),
@@ -213,17 +450,21 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
                 lambda: database.generate_modify_keyword(test_data)
             ),
             IntentType.DATABASE_ROW_COUNT: (
-                lambda: database.generate_row_count_keyword(test_data)
+                lambda: database.generate_row_count_keyword(
+                    test_data, expected, description
+                )
             ),
             # API operations
             IntentType.API_REQUEST: (
-                lambda: api_generator.generate_request_keyword(test_data)
+                lambda: api_generator.generate_request_keyword(test_data, description)
             ),
             IntentType.API_SESSION: (
                 lambda: api_generator.generate_session_keyword(test_data)
             ),
             IntentType.API_RESPONSE: (
-                lambda: api_generator.generate_response_keyword(test_data)
+                lambda: api_generator.generate_response_keyword(
+                    test_data, expected, description
+                )
             ),
             # File operations (check for SSH context first)
             IntentType.FILE_EXISTS: lambda: self._handle_file_verification(
@@ -244,9 +485,6 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
             IntentType.FILE_CREATION: lambda: self._handle_file_creation(
                 description, test_data
             ),
-            IntentType.FILE_STAT: (
-                lambda: os_generator.generate_command_keyword(test_data)
-            ),
             # SSH operations
             IntentType.SSH_CONNECT: (
                 lambda: ssh_generator.generate_connect_keyword(test_data)
@@ -257,9 +495,7 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
             IntentType.SSH_CONFIGURATION: lambda: self._handle_ssh_configuration(
                 description, test_data
             ),
-            IntentType.SSH_DISCONNECT: lambda: self._handle_ssh_disconnect(
-                description, test_data
-            ),
+            IntentType.SSH_DISCONNECT: lambda: self._handle_ssh_disconnect(description),
             IntentType.SSH_EXECUTE: lambda: self._handle_ssh_command_execution(
                 description, test_data
             ),
@@ -296,12 +532,16 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
             IntentType.SSH_SWITCH_CONNECTION: lambda: (
                 "Switch Connection    ${connection_alias}"
             ),
-            IntentType.SSH_ENABLE_LOGGING: lambda: (
-                self._handle_ssh_enable_logging(test_data)
+            IntentType.SSH_ENABLE_LOGGING: lambda: self._handle_ssh_enable_logging(
+                test_data
             ),
             # Command execution
             IntentType.COMMAND_EXECUTION: (
-                lambda: os_generator.generate_command_keyword(test_data)
+                lambda: (
+                    os_generator.generate_command_keyword(test_data)
+                    if os_generator.is_command(test_data) or not test_data.strip()
+                    else unconverted_step(description, test_data)
+                )
             ),
             # Verification operations
             IntentType.ASSERTION_CONTAINS: (
@@ -326,8 +566,8 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
             IntentType.CONVERT_TO_NUMBER: lambda: (
                 self.builtin_generator.generate_convert_to_number_keyword(test_data)
             ),
-            IntentType.LOG_MESSAGE: lambda: (
-                self.builtin_generator.generate_log_keyword(test_data)
+            IntentType.LOG_MESSAGE: lambda: self.builtin_generator.generate_log_keyword(
+                test_data
             ),
             IntentType.SET_VARIABLE: lambda: (
                 self.builtin_generator.generate_set_variable_keyword(test_data)
@@ -344,10 +584,8 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
             IntentType.GET_LENGTH: lambda: (
                 self.builtin_generator.generate_get_length_keyword(test_data)
             ),
-            IntentType.LENGTH_SHOULD_BE: lambda: (
-                self.builtin_generator.generate_length_should_be_keyword(
-                    test_data, expected
-                )
+            IntentType.LENGTH_SHOULD_BE: lambda: self._generate_length_check(
+                description, test_data, expected
             ),
             IntentType.SHOULD_START_WITH: lambda: (
                 self.builtin_generator.generate_should_start_with_keyword(
@@ -373,8 +611,8 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
             IntentType.REPEAT_KEYWORD: lambda: (
                 self.builtin_generator.generate_repeat_keyword_keyword(test_data)
             ),
-            IntentType.FAIL_TEST: lambda: (
-                self.builtin_generator.generate_fail_keyword(test_data)
+            IntentType.FAIL_TEST: lambda: self.builtin_generator.generate_fail_keyword(
+                test_data
             ),
             IntentType.GET_COUNT: lambda: (
                 self.builtin_generator.generate_get_count_keyword(test_data, expected)
@@ -383,13 +621,22 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
 
         # Execute handler if intent is recognized
         if intent in intent_handlers:
-            return intent_handlers[intent]()
+            keywords = intent_handlers[intent]()
+            if intent in _SSH_INTENTS or (
+                intent in _FILE_INTENTS and self._is_ssh_context(description, test_data)
+            ):
+                return _name_ssh_library(keywords)
+            return keywords
 
-        # Check if this is SSH context but unrecognized operation
+        if _ONLY_WAITS.fullmatch(description.strip()):
+            return "No Operation"
         if self._is_ssh_context(description, test_data):
-            return "No Operation  # SSH operation not recognized"
-
-        return "No Operation"
+            logging = self.ssh_generator.generate_logging_keyword(
+                description, test_data
+            )
+            if logging:
+                return logging
+        return unconverted_step(description, test_data, expected)
 
     def _is_ssh_context(self, description: str, test_data: str) -> bool:
         """Check if the operation is in SSH context."""
@@ -404,9 +651,10 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
             "password:",
             "file transfer",
         ]
-        ssh_indicators = (
-            SSH_STRONG_INDICATORS + additional_indicators + SSH_FILE_PATH_INDICATORS
-        )
+        ssh_indicators = SSH_STRONG_INDICATORS + additional_indicators
+        # These folders exist on every machine: they are remote in an SSH test only
+        if RobotFrameworkLibrary.SSH_LIBRARY in self.library_context:
+            ssh_indicators = ssh_indicators + SSH_FILE_PATH_INDICATORS
         return any(indicator in combined for indicator in ssh_indicators)
 
     def _has_email_indicator(self, description: str, test_data: str) -> bool:
@@ -423,72 +671,40 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
     def _handle_file_transfer(self, description: str, test_data: str) -> str:
         """Handle file transfer operations, routing to SSH or local file operations."""
         if self._is_ssh_context(description, test_data):
-            # Determine if it's upload or download
-            if any(word in description.lower() for word in ["upload", "put", "send"]):
-                return self.ssh_generator.generate_file_transfer_keyword(
-                    test_data, "upload"
+            within_server = _WITHIN_SERVER.search(description)
+            if within_server:
+                command = "mv" if within_server["verb"].lower() == "move" else "cp"
+                return self.ssh_generator.generate_remote_transfer_keyword(
+                    test_data, command
                 )
-            if any(
-                word in description.lower()
-                for word in ["download", "get", "receive", "retrieve"]
-            ):
-                return self.ssh_generator.generate_file_transfer_keyword(
-                    test_data, "download"
-                )
-            # Default to upload for SSH file transfers
+            if _UPLOADS.search(description):
+                operation = "upload"
+            elif _DOWNLOADS.search(description) or _LOCAL_TARGET.search(test_data):
+                operation = "download"
+            else:
+                operation = "upload"
             return self.ssh_generator.generate_file_transfer_keyword(
-                test_data, "upload"
+                test_data, operation
             )
-        return self.file_generator.generate_transfer_keyword(test_data)
+        return self.file_generator.generate_transfer_keyword(test_data, description)
 
     def _handle_file_verification(self, description: str, test_data: str) -> str:
         """Handle file verification operations."""
         if self._is_ssh_context(description, test_data):
             return self.ssh_generator.generate_file_verification_keyword(test_data)
-        # Un-escape double backslashes for proper file path handling
-        processed_data = test_data.replace("\\\\", "\\")
-        return self.file_generator.generate_exists_keyword(processed_data)
+        return self.file_generator.generate_exists_keyword(test_data)
 
     def _handle_file_removal(self, description: str, test_data: str) -> str:
         """Handle file removal operations."""
         if self._is_ssh_context(description, test_data):
-            file_path = extract_pattern(test_data, r"(?:file|path):\s*([^,\s]+)")
-            if file_path:
-                return f"Remove File    {file_path}"
-            return "Remove File    ${file_path}"
+            return self.ssh_generator.generate_file_removal_keyword(test_data)
         return self.file_generator.generate_remove_keyword(test_data)
 
     def _handle_file_creation(self, description: str, test_data: str) -> str:
         """Handle file creation operations."""
         if self._is_ssh_context(description, test_data):
-            file_path = extract_pattern(test_data, r"(?:file|path):\s*([^,\s]+)")
-            content = extract_pattern(test_data, r"(?:content|data):\s*(.+)")
-            if file_path:
-                if content:
-                    return f"Create File    {file_path}    {content}"
-                return f"Create File    {file_path}"
-            return "Create File    ${file_path}    ${content}"
+            return self.ssh_generator.generate_file_creation_keyword(test_data)
         return self.file_generator.generate_create_keyword(description, test_data)
-
-    def _handle_file_operation(self, description: str, test_data: str) -> str:
-        """Handle general file operations."""
-        if self._is_ssh_context(description, test_data):
-            # Use SSH generators for general operations
-            combined = f"{description} {test_data}".lower()
-            if "directory" in combined:
-                if "create" in combined:
-                    return self.ssh_generator.generate_directory_operations_keyword(
-                        test_data, "create"
-                    )
-                if "list" in combined:
-                    return self.ssh_generator.generate_directory_operations_keyword(
-                        test_data, "list"
-                    )
-                return self.ssh_generator.generate_directory_operations_keyword(
-                    test_data, "list"
-                )
-            return "No Operation"
-        return self.file_generator.generate_operation_keyword(description, test_data)
 
     def _handle_ssh_enable_logging(self, test_data: str) -> str:
         """Handle SSH logging operations."""
@@ -499,9 +715,7 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
 
     def _handle_ssh_authentication(self, description: str, test_data: str) -> str:
         """Handle SSH authentication operations."""
-        combined = f"{description} {test_data}".lower()
-
-        if "key" in combined or "public" in combined or "private" in combined:
+        if _KEY_WORDING.search(description) or _KEY_LABEL.search(test_data):
             # SSH key-based authentication
             username = extract_pattern(test_data, r"username:\s*([^,\s]+)")
             keyfile = extract_pattern(test_data, r"(?:keyfile|key):\s*([^,\s]+)")
@@ -521,311 +735,110 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
             return f"Login    {username}    ${{password}}"
         return "Login    ${username}    ${password}"
 
-    def _handle_ssh_disconnect(self, description: str, test_data: str) -> str:
+    def _handle_ssh_disconnect(self, description: str) -> str:
         """Handle SSH disconnect operations."""
-        combined = f"{description} {test_data}".lower()
-
-        if "close all" in combined or ("close" in combined and "all" in combined):
+        if _ALL_CONNECTIONS.search(description):
             return "Close All Connections"
         return "Close Connection"
 
     def _handle_ssh_command_execution(self, description: str, test_data: str) -> str:
         """Handle SSH command execution operations."""
-        combined = f"{description} {test_data}".lower()
-
-        if "start" in combined and (
-            "command" in combined or "background" in combined or "process" in combined
+        # Start Command does not wait, so only the wording of the step may ask for
+        # it: the command itself can hold any of these words.
+        command = extract_pattern(test_data, r"(?:command|cmd):\s*(.+)")
+        if _STARTS_COMMAND.search(description) and (
+            not _EXECUTES.search(description) or "background" in description.lower()
         ):
-            command = extract_pattern(test_data, r"(?:command|cmd):\s*(.+)")
-            if command:
-                return f"Start Command    {command}"
-            return "Start Command    ${command}"
-        if "read" in combined and "output" in combined:
+            return f"Start Command    {command or '${command}'}"
+        if not test_data.strip() and _READS_OUTPUT.search(description):
             return "Read Command Output"
+        if self.operating_system_generator.is_command(plain_value(test_data)):
+            test_data = f"command: {test_data}"
         return self.ssh_generator.generate_execute_keyword(test_data)
-
-    def analyze_step_context(self, steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        """Analyze context across multiple steps for intelligent suggestions."""
-        return self.context_analyzer.analyze_step_context(steps)
 
     def _handle_ssh_configuration(self, description: str, test_data: str) -> str:
         """Handle SSH configuration operations."""
-        combined = f"{description} {test_data}".lower()
+        words = description.lower()
+        only_default = "default" in words and "client" not in words
+        return self.ssh_generator.generate_configuration_keyword(
+            test_data, "default" if only_default else "client"
+        )
 
-        if "client" in combined:
-            return self.ssh_generator.generate_configuration_keyword(
-                test_data, "client"
-            )
-        if "default" in combined:
-            return self.ssh_generator.generate_configuration_keyword(
-                test_data, "default"
-            )
-        return self.ssh_generator.generate_configuration_keyword(test_data, "client")
+    def _generate_credential_input_keywords(self, test_data: str = "") -> list[str]:
+        """Generate the keywords that enter a user name and a password.
 
-    def _handle_ssh_logging(self, description: str, test_data: str) -> str:
-        """Handle SSH logging operations."""
-        combined = f"{description} {test_data}".lower()
-
-        if "enable" in combined or "start" in combined:
-            return self.ssh_generator.generate_logging_keyword(test_data, "enable")
-        if "disable" in combined or "stop" in combined:
-            return self.ssh_generator.generate_logging_keyword(test_data, "disable")
-        return self.ssh_generator.generate_logging_keyword(test_data, "enable")
-
-    def _generate_credential_input_keywords(self) -> list[str]:
-        """Generate multiple keywords for credential composite intent.
-
-        When user says 'Enter credentials' without explicit testData,
-        intelligently decompose into username and password input steps
-        using Robot Framework variables for better test maintainability.
-
-        Returns:
-            List of Robot Framework keywords for credential input
+        Values the step does not give become variables for the author to define.
         """
-        # For credentials, default to SeleniumLibrary unless mobile context is detected
+        username = labelled_value(test_data, r"user ?name", "user", r"e-?mail")
+        password = labelled_value(test_data, "password", "pass")
+        pair = re.split(r"\s*[/,|]\s*|\s+", plain_value(test_data))
+        if len(pair) == 2:
+            username, password = pair
+
         prefix = LibraryDetector.get_keyword_prefix_for_library(
             RobotFrameworkLibrary.SELENIUM_LIBRARY
         )
-
+        prefix = f"{prefix}." if prefix else ""
         return [
-            (
-                f"{prefix}.Input Text    id=username    ${{USERNAME}}"
-                if prefix
-                else "Input Text    id=username    ${{USERNAME}}"
-            ),
-            (
-                f"{prefix}.Input Password    id=password    ${{PASSWORD}}"
-                if prefix
-                else "Input Password    id=password    ${{PASSWORD}}"
-            ),
+            f"{prefix}Input Text    id=username    {username or '${USERNAME}'}",
+            f"{prefix}Input Password    id=password    {password or '${PASSWORD}'}",
         ]
 
-    def _detect_ambiguous_cases(
+    def _generate_combined_keywords(
         self, description: str, test_data: str, expected: str
-    ) -> list[str]:
-        """Detect cases where multiple keywords could be appropriate.
+    ) -> str:
+        """Generate keywords for steps that do something and check it.
 
-        Analyze the provided description and test data to identify cases where
-        multiple Robot Framework keywords could be appropriate and return suggestions.
+        Returns an empty string for any other step.
         """
-        # expected parameter is kept for interface consistency
-        # but not used in this implementation
-        _ = expected  # Mark as intentionally unused
-        ambiguous_suggestions = []
-        combined = f"{description} {test_data}".lower()
+        text = f"{description} {test_data}".lower()
+        builtin = self.builtin_generator
+        if _LOG_AND_VERIFY.search(text):
+            check = self.web_generator.generate_library_aware_page_verification_keyword(
+                test_data, expected, self.library_context
+            )
+            keywords = [builtin.generate_log_keyword(test_data), check]
+            if _VERIFY_FIRST.search(text):
+                keywords.reverse()
+            return "\n".join(keywords)
+        if _CONVERT_AND_VERIFY.search(text):
+            converted = builtin.generate_convert_to_integer_keyword(test_data)
+            return (
+                f"${{converted}}=    {converted}\n"
+                "Should Be Equal As Strings    ${converted}    "
+                f"{expected.strip() or '${EXPECTED}'}"
+            )
+        if _LENGTH.search(text):
+            if read_count(expected):
+                return self._generate_length_check(description, test_data, expected)
+            return builtin.generate_get_length_keyword(test_data)
+        if _COUNT.search(text):
+            container = (
+                labelled_value(test_data, "container", "list", "string")
+                or plain_value(test_data)
+                or "${CONTAINER}"
+            )
+            item = labelled_value(test_data, "item", "element") or "${ITEM}"
+            count = read_count(expected)
+            if count and count.operator != "==":
+                return unconverted_step(description, test_data)
+            if count:
+                return (
+                    f"Should Contain X Times    {container}    {item}    {count.number}"
+                )
+            return f"Get Count    {container}    {item}"
+        return ""
 
-        # Define ambiguous patterns and their potential keywords
-        ambiguous_patterns = {
-            # Cases where both logging and verification could apply
-            r"\b(?:log|record).*(?:and|then|&).*(?:verify|check|assert)": [
-                "Log    ${message}",
-                self._get_library_aware_verification("${container}    ${item}"),
-            ],
-            r"\bverify.*(?:and|then|&).*(?:log|record)": [
-                self._get_library_aware_verification("${container}    ${item}"),
-                "Log    ${message}",
-            ],
-            # Cases where conversion and validation could apply
-            r"\b(?:convert|transform).*(?:and|then|&).*(?:validate|verify|check)": [
-                "Convert To Integer    ${value}",
-                "Should Be Equal    ${actual}    ${expected}",
-            ],
-            r"\bvalidate.*(?:and|then|&).*(?:convert|transform)": [
-                "Should Be Equal    ${actual}    ${expected}",
-                "Convert To Integer    ${value}",
-            ],
-            # Cases where length operations could be either get or assert
-            r"\b(?:check|verify|get).*length": [
-                "Get Length    ${container}",
-                "Length Should Be    ${container}    ${expected_length}",
-            ],
-            # Cases involving counts that could be get or assert operations
-            r"\b(?:count|get.*count).*(?:items|elements)": [
-                "Get Count    ${container}    ${item}",
-                "Should Contain X Times    ${container}    ${item}    ${count}",
-            ],
-        }
-
-        for pattern, suggestions in ambiguous_patterns.items():
-            if re.search(pattern, combined):
-                ambiguous_suggestions.extend(suggestions)
-
-        # Remove duplicates while preserving order
-        seen = set()
-        unique_suggestions = []
-        for suggestion in ambiguous_suggestions:
-            if suggestion not in seen:
-                seen.add(suggestion)
-                unique_suggestions.append(suggestion)
-
-        return unique_suggestions
-
-    def _format_suggestions(self, suggestions: list[str]) -> str:
-        """Format multiple keyword suggestions with comments."""
-        if not suggestions:
-            return "No Operation"
-
-        if len(suggestions) == 1:
-            return suggestions[0]
-
-        # Return the first suggestion with a comment about alternatives
-        primary = suggestions[0]
-        alternatives = ", ".join(suggestions[1:])
-        return f"{primary}    # Alternative keywords: {alternatives}"
-
-    def _format_wrapped_comment(
-        self, label: str, content: str, max_length: int = 80
-    ) -> list[str]:
-        """Format long comments with line wrapping to match expected test patterns."""
-        if not content:
-            return []
-
-        prefix = f"    # {label}: "
-        continuation_prefix = "    # Test Data (cont.): "
-
-        # If content is short enough, return single line
-        if len(prefix + content) <= max_length:
-            return [f"{prefix}{content}"]
-
-        # Handle specific patterns first
-        result = self._handle_specific_patterns(content, prefix, continuation_prefix)
-        if result:
-            return result
-
-        # Handle password content with special care
-        result = self._handle_password_content(
-            content, prefix, continuation_prefix, max_length
+    def _generate_length_check(
+        self, description: str, test_data: str, expected: str
+    ) -> str:
+        """Generate a check of a length. There is no keyword for limits."""
+        count = read_count(expected) or read_count(description)
+        if count and count.operator != "==":
+            return unconverted_step(description, test_data)
+        return self.builtin_generator.generate_length_should_be_keyword(
+            test_data, expected
         )
-        if result:
-            return result
-
-        # Default to generic wrapping
-        return self._generic_wrapping(content, prefix, continuation_prefix, max_length)
-
-    def _handle_specific_patterns(
-        self, content: str, prefix: str, continuation_prefix: str
-    ) -> list[str] | None:
-        """Handle specific test patterns with predefined splitting rules."""
-        lines = []
-
-        # Handle SSH connection pattern
-        if (
-            "Remote Host:" in content
-            and "Username:" in content
-            and "Password:" in content
-        ):
-            if content.count(",") >= 2:
-                first_comma = content.find(",")
-                first_comma_iter = first_comma + 1
-                second_comma = content.find(",", first_comma_iter)
-                if second_comma != -1:
-                    second_comma_iter = second_comma + 1
-                    first_part = content[:second_comma_iter].rstrip()
-                    remaining_part = content[second_comma_iter:].lstrip()
-                    lines.append(f"{prefix}{first_part}")
-                    lines.append(f"{continuation_prefix}{remaining_part}")
-                    return lines
-
-        # Handle file transfer pattern
-        elif "Remote File Path:" in content and "Local Destination Path:" in content:
-            comma_pos = content.find(",")
-            if comma_pos != -1:
-                comma_pos_iter = comma_pos + 1
-                first_part = content[:comma_pos_iter].rstrip()
-                remaining_part = content[comma_pos_iter:].lstrip()
-                lines.append(f"{prefix}{first_part}")
-                lines.append(f"{continuation_prefix}{remaining_part}")
-                return lines
-
-        return None
-
-    def _handle_password_content(
-        self, content: str, prefix: str, continuation_prefix: str, max_length: int
-    ) -> list[str] | None:
-        """Handle content containing passwords with conservative wrapping."""
-        if "password:" not in content.lower():
-            return None
-
-        lines = []
-
-        # Only wrap if the line is extremely long
-        if len(prefix + content) <= 100:
-            return None
-
-        # Find a safe split point that doesn't break password field
-        comma_positions = [i for i, c in enumerate(content) if c == ","]
-        for comma_pos in comma_positions:
-            comma_pos_iter = comma_pos + 1
-            if comma_pos_iter <= max_length - len(prefix):
-                # Check if this split would break password field
-                before_comma = content[:comma_pos_iter]
-                after_comma = content[comma_pos_iter:].strip()
-                if "password:" not in after_comma.lower():
-                    first_part = before_comma.rstrip()
-                    remaining_part = after_comma
-                    lines.append(f"{prefix}{first_part}")
-                    lines.append(f"{continuation_prefix}{remaining_part}")
-                    return lines
-
-        # If we can't find a safe split, use single line even if long
-        lines.append(f"{prefix}{content}")
-        return lines
-
-    def _generic_wrapping(
-        self, content: str, prefix: str, continuation_prefix: str, max_length: int
-    ) -> list[str]:
-        """Wrap lines generically for content without special patterns."""
-        lines = []
-        remaining_content = content
-        first_line_space = max_length - len(prefix)
-
-        if first_line_space > 20:
-            # Find last comma that fits
-            comma_positions = [i for i, c in enumerate(remaining_content) if c == ","]
-            split_pos = first_line_space
-
-            for comma_pos in reversed(comma_positions):
-                if comma_pos + 1 <= first_line_space:
-                    split_pos = comma_pos + 1
-                    break
-
-            if split_pos < len(remaining_content):
-                first_part = remaining_content[:split_pos].rstrip()
-                remaining_content = remaining_content[split_pos:].lstrip()
-                lines.append(f"{prefix}{first_part}")
-            else:
-                lines.append(f"{prefix}{remaining_content}")
-                remaining_content = ""
-
-        # Continuation lines
-        while remaining_content:
-            cont_space = max_length - len(continuation_prefix)
-            if len(remaining_content) <= cont_space:
-                lines.append(f"{continuation_prefix}{remaining_content}")
-                break
-
-            # Find split point
-            split_pos = self._find_split_point(remaining_content, cont_space)
-
-            if split_pos < len(remaining_content):
-                part = remaining_content[:split_pos].rstrip()
-                remaining_content = remaining_content[split_pos:].lstrip()
-                lines.append(f"{continuation_prefix}{part}")
-            else:
-                lines.append(f"{continuation_prefix}{remaining_content}")
-                break
-
-        return lines
-
-    def _find_split_point(self, content: str, cont_space: int) -> int:
-        """Find the best split point for continuation lines."""
-        split_pos = cont_space
-        for i in range(min(cont_space, len(content)), max(0, cont_space - 20), -1):
-            i_iter = i + 1
-            if i < len(content) and content[i:i_iter] == ",":
-                split_pos = i + 1
-                break
-        return split_pos
 
     def _generate_security_warnings(self, test_data: str) -> list[str]:
         """Generate security warnings for sensitive data in test data."""

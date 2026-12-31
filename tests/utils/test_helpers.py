@@ -75,9 +75,9 @@ def measure_performance(
     Returns:
         Time taken for the operation
     """
-    start_time = time.time()
+    start_time = time.perf_counter()
     result = operation()
-    detection_time = time.time() - start_time
+    detection_time = time.perf_counter() - start_time
 
     assert result == expected_result, f"Operation returned unexpected result: {result}"
     assert detection_time < max_time, error_message

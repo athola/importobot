@@ -12,7 +12,6 @@ potential memory leaks.
 from __future__ import annotations
 
 import atexit
-import os
 import threading
 import time
 from typing import Literal, TypedDict, cast
@@ -20,6 +19,7 @@ from weakref import WeakKeyDictionary
 
 from importobot.services.performance_cache import PerformanceCache
 from importobot.telemetry import TelemetryClient, get_telemetry_client
+from importobot.utils.env import float_from_env, int_from_env
 from importobot.utils.logging import get_logger
 
 logger = get_logger()
@@ -32,6 +32,7 @@ class ApplicationContext:
         """Initialize the application context."""
         self._performance_cache: PerformanceCache | None = None
         self._telemetry_client: TelemetryClient | None = None
+        self._replaced: list[ApplicationContext | None] = []
 
     @property
     def performance_cache(self) -> PerformanceCache:
@@ -74,7 +75,9 @@ class ApplicationContext:
         self._telemetry_client = None
 
     def __enter__(self) -> ApplicationContext:
-        """Enter a runtime context."""
+        """Make this the context of the current thread for the block."""
+        self._replaced.append(getattr(_context_storage, "context", None))
+        set_context(self)
         return self
 
     def __exit__(
@@ -83,9 +86,19 @@ class ApplicationContext:
         exc_val: BaseException | None,
         exc_tb: object,
     ) -> Literal[False]:
-        """Exit the runtime context and perform cleanup."""
-        self.reset()
-        clear_context()
+        """Clean up and return to the context that was active before.
+
+        A block inside another block of the same context leaves the cleanup to
+        the outer one, which is still using it.
+        """
+        previous = self._replaced.pop()
+        outermost = not self._replaced
+        if outermost:
+            self.reset()
+        if previous is None or (outermost and previous is self):
+            clear_context()
+        else:
+            set_context(previous)
         return False
 
 
@@ -96,8 +109,8 @@ _context_registry: WeakKeyDictionary[threading.Thread, ApplicationContext] = (
 )
 
 # Configuration for monitoring and cleanup
-_CONTEXT_MAX_SIZE = int(os.getenv("IMPORTOBOT_CONTEXT_MAX_SIZE", "100"))
-_CLEANUP_INTERVAL = float(os.getenv("IMPORTOBOT_CONTEXT_CLEANUP_INTERVAL", "0"))
+_CONTEXT_MAX_SIZE = int_from_env("IMPORTOBOT_CONTEXT_MAX_SIZE", 100)
+_CLEANUP_INTERVAL = float_from_env("IMPORTOBOT_CONTEXT_CLEANUP_INTERVAL", 0.0)
 _cleanup_state = {"last_cleanup_time": time.time()}
 _cleanup_enabled = _CLEANUP_INTERVAL > 0
 
@@ -115,21 +128,26 @@ class CleanupStats(TypedDict):
     min_cleanup_duration_ms: float
 
 
+def _empty_cleanup_stats() -> CleanupStats:
+    """Return the statistics of a tracker that has recorded nothing."""
+    return {
+        "cleanup_count": 0,
+        "total_cleanup_time_ms": 0.0,
+        "total_threads_processed": 0,
+        "average_cleanup_time_ms": 0.0,
+        "last_cleanup_time": None,
+        "last_cleanup_duration_ms": None,
+        "max_cleanup_duration_ms": 0.0,
+        "min_cleanup_duration_ms": float("inf"),
+    }
+
+
 class CleanupPerformanceTracker:
     """Track performance statistics for context cleanup operations."""
 
     def __init__(self) -> None:
         """Initialize the performance tracker."""
-        self._stats = {
-            "cleanup_count": 0,
-            "total_cleanup_time_ms": 0.0,
-            "total_threads_processed": 0,
-            "average_cleanup_time_ms": 0.0,
-            "last_cleanup_time": None,
-            "last_cleanup_duration_ms": None,
-            "max_cleanup_duration_ms": 0.0,
-            "min_cleanup_duration_ms": float("inf"),
-        }
+        self._stats = _empty_cleanup_stats()
         self._lock = threading.RLock()
 
     def record_cleanup(self, cleanup_duration_ms: float, total_threads: int) -> None:
@@ -140,36 +158,20 @@ class CleanupPerformanceTracker:
             total_threads: The number of threads processed during the cleanup.
         """
         with self._lock:
-            # Update running totals - cast to ensure proper types
-            cleanup_count = int(self._stats["cleanup_count"] or 0)
-            total_time = float(self._stats["total_cleanup_time_ms"] or 0.0)
-            threads_processed = int(self._stats["total_threads_processed"] or 0)
-
-            self._stats["cleanup_count"] = cleanup_count + 1
-            self._stats["total_cleanup_time_ms"] = total_time + cleanup_duration_ms
-            self._stats["total_threads_processed"] = threads_processed + total_threads
-
-            # Update average
-            new_count = int(self._stats["cleanup_count"] or 0)
-            new_total_time = float(self._stats["total_cleanup_time_ms"] or 0.0)
-            if new_count > 0:
-                self._stats["average_cleanup_time_ms"] = new_total_time / new_count
-            else:
-                self._stats["average_cleanup_time_ms"] = 0.0
-
-            # Update timestamps
-            self._stats["last_cleanup_time"] = time.time()
-            self._stats["last_cleanup_duration_ms"] = cleanup_duration_ms
-
-            # Update min/max
-            current_max = float(self._stats["max_cleanup_duration_ms"] or 0.0)
-            self._stats["max_cleanup_duration_ms"] = max(
-                current_max, cleanup_duration_ms
+            stats = self._stats
+            stats["cleanup_count"] += 1
+            stats["total_cleanup_time_ms"] += cleanup_duration_ms
+            stats["total_threads_processed"] += total_threads
+            stats["average_cleanup_time_ms"] = (
+                stats["total_cleanup_time_ms"] / stats["cleanup_count"]
             )
-
-            current_min = float(self._stats["min_cleanup_duration_ms"] or float("inf"))
-            self._stats["min_cleanup_duration_ms"] = min(
-                current_min, cleanup_duration_ms
+            stats["last_cleanup_time"] = time.time()
+            stats["last_cleanup_duration_ms"] = cleanup_duration_ms
+            stats["max_cleanup_duration_ms"] = max(
+                stats["max_cleanup_duration_ms"], cleanup_duration_ms
+            )
+            stats["min_cleanup_duration_ms"] = min(
+                stats["min_cleanup_duration_ms"], cleanup_duration_ms
             )
 
     def get_stats(self) -> CleanupStats:
@@ -179,21 +181,12 @@ class CleanupPerformanceTracker:
             A dictionary containing all performance metrics.
         """
         with self._lock:
-            return self._stats.copy()  # type: ignore[return-value]
+            return self._stats.copy()
 
     def reset(self) -> None:
         """Reset all performance statistics."""
         with self._lock:
-            self._stats = {
-                "cleanup_count": 0,
-                "total_cleanup_time_ms": 0.0,
-                "total_threads_processed": 0,
-                "average_cleanup_time_ms": 0.0,
-                "last_cleanup_time": None,
-                "last_cleanup_duration_ms": None,
-                "max_cleanup_duration_ms": 0.0,
-                "min_cleanup_duration_ms": float("inf"),
-            }
+            self._stats = _empty_cleanup_stats()
 
 
 # Global performance tracker instance

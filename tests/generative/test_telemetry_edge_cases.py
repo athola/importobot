@@ -11,9 +11,12 @@ Property-based and fuzz testing to discover edge cases:
 import json
 import os
 import sys
-import threading
+from collections import Counter
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from hypothesis import assume, given, settings
@@ -21,10 +24,16 @@ from hypothesis import strategies as st
 
 from importobot.telemetry import (
     TelemetryClient,
-    _flag_from_env,
-    _float_from_env,
-    _int_from_env,
 )
+from importobot.utils.env import flag_from_env, float_from_env, int_from_env
+
+
+def _parsed(convert: Callable[[str], float], text: str, default: float) -> float:
+    """Return the number in a text, or the default if there is none."""
+    try:
+        return convert(text)
+    except ValueError:
+        return default
 
 
 class TestExtremParameterValues:
@@ -110,26 +119,23 @@ class TestUnusualDataTypes:
     def test_non_serializable_extras_handled(self) -> None:
         """Non-JSON-serializable extras should be handled gracefully."""
         client = TelemetryClient(min_emit_interval=0.0, min_sample_delta=0)
-        client.clear_exporters()
-
-        emitted = []
-
-        def safe_exporter(n: str, p: Any) -> None:
-            # Try to serialize - should handle via default=str
-            json.dumps(p, default=str)
-            emitted.append((n, p))
-
-        client.register_exporter(safe_exporter)
-
-        # Extras with non-serializable objects
-        extras = {
+        emitted: list[dict[str, object]] = []
+        client.register_exporter(lambda _name, payload: emitted.append(payload))
+        extras: dict[str, object] = {
             "decimal": Decimal("3.14"),
             "complex": complex(1, 2),
             "set": {1, 2, 3},
         }
 
-        # Default logger exporter uses default=str, so should not raise
-        client.record_cache_metrics("cache", hits=10, misses=5, extras=extras)
+        with patch("importobot.telemetry.logger") as logger:
+            client.record_cache_metrics("cache", hits=10, misses=5, extras=extras)
+
+        # A failing exporter is only logged, so look at what came out
+        logger.exception.assert_not_called()
+        logged = json.loads(logger.warning.call_args.args[2])
+        assert logged["decimal"] == "3.14"
+        (payload,) = emitted
+        assert extras.items() <= payload.items()
 
 
 class TestMalformedInputs:
@@ -175,25 +181,15 @@ class TestMalformedInputs:
 
     @given(st.text(min_size=0, max_size=1000).filter(lambda s: "\x00" not in s))
     def test_env_var_parsing_never_crashes(self, value: str) -> None:
-        """Environment variable parsing should never crash (except null bytes)."""
-        old_value = os.environ.get("TEST_VAR_GEN")
-        try:
-            os.environ["TEST_VAR_GEN"] = value
+        """Text that is no number gives the default (null bytes cannot be set)."""
+        with patch.dict(os.environ, {"TEST_VAR_GEN": value}):
+            flag = flag_from_env("TEST_VAR_GEN")
+            number = float_from_env("TEST_VAR_GEN", default=1.0)
+            whole = int_from_env("TEST_VAR_GEN", default=1)
 
-            # All parsing functions should handle any string
-            flag_result = _flag_from_env("TEST_VAR_GEN")
-            assert isinstance(flag_result, bool)
-
-            float_result = _float_from_env("TEST_VAR_GEN", default=1.0)
-            assert isinstance(float_result, float)
-
-            int_result = _int_from_env("TEST_VAR_GEN", default=1)
-            assert isinstance(int_result, int)
-        finally:
-            if old_value is None:
-                os.environ.pop("TEST_VAR_GEN", None)
-            else:
-                os.environ["TEST_VAR_GEN"] = old_value
+        assert flag is (value.strip().lower() in {"1", "true", "yes", "on"})
+        assert str(number) == str(_parsed(float, value, 1.0))
+        assert whole == _parsed(int, value, 1)
 
 
 class TestBoundaryConditions:
@@ -356,19 +352,14 @@ class TestEdgeCaseCompositions:
             assert payload["total_requests"] == hits + misses
 
     def test_rapid_state_transitions(self) -> None:
-        """Rapid enable/disable transitions should be handled."""
-        for _ in range(100):
-            enabled = bool(_ % 2)
-            if not enabled:
-                # Disabled telemetry represented by absence of client
-                continue
-
-            client = TelemetryClient(min_emit_interval=0.0, min_sample_delta=0)
-            client.clear_exporters()
-            client.register_exporter(lambda n, p: None)
-
-            # Should not crash when enabled
+        """A new client does not inherit the rate limit of the one before."""
+        emitted: list[dict[str, object]] = []
+        for _ in range(50):
+            client = TelemetryClient(min_emit_interval=60.0, min_sample_delta=1000)
+            client.register_exporter(lambda _name, payload: emitted.append(payload))
             client.record_cache_metrics("cache", hits=10, misses=5)
+
+        assert len(emitted) == 50
 
 
 class TestFloatingPointPrecision:
@@ -425,42 +416,45 @@ class TestConcurrentEdgeCases:
     """Test edge cases under concurrent access."""
 
     def test_concurrent_clear_and_record(self) -> None:
-        """Concurrent clear and record should not crash."""
+        """The client still works after threads cleared it while others recorded."""
         client = TelemetryClient(min_emit_interval=0.0, min_sample_delta=0)
 
         def worker() -> None:
-            for _ in range(100):
-                if _ % 10 == 0:
+            for i in range(100):
+                if i % 10 == 0:
                     client.clear_exporters()
                 else:
                     client.record_cache_metrics("cache", hits=10, misses=5)
 
-        threads = [threading.Thread(target=worker) for _ in range(5)]
-        for thread in threads:
-            thread.start()
-        for thread in threads:
-            thread.join()
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            for future in [pool.submit(worker) for _ in range(5)]:
+                future.result()
+
+        emitted: list[dict[str, object]] = []
+        client.register_exporter(lambda _name, payload: emitted.append(payload))
+        client.record_cache_metrics("cache", hits=7, misses=3)
+        assert [payload["hits"] for payload in emitted] == [7]
 
         # Should complete without crash
 
     @given(st.lists(st.text(min_size=1, max_size=20), min_size=1, max_size=20))
     def test_concurrent_different_cache_names(self, cache_names: list[str]) -> None:
-        """Concurrent access to different cache names should be safe."""
+        """No event is lost or reported for another cache."""
         client = TelemetryClient(min_emit_interval=0.0, min_sample_delta=0)
         client.clear_exporters()
-        client.register_exporter(lambda n, p: None)
+        emitted: list[object] = []
+        client.register_exporter(
+            lambda _name, payload: emitted.append(payload["cache_name"])
+        )
 
         def worker(cache_name: str) -> None:
             for _ in range(10):
                 client.record_cache_metrics(cache_name, hits=10, misses=5)
 
-        threads = [
-            threading.Thread(target=worker, args=(name,)) for name in cache_names
-        ]
-        for thread in threads:
-            thread.start()
-        for thread in threads:
-            thread.join()
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            list(pool.map(worker, cache_names))
+
+        assert Counter(emitted) == Counter(cache_names * 10)
 
         # Should complete successfully
 
@@ -516,6 +510,6 @@ class TestRegressionCases:
 
         client.record_cache_metrics("cache", hits=10, misses=5)
 
-        # Both should see the modification (shared dict)
-        # This documents current behavior - isolation would require copying
-        assert all(p[1].get("modified") for p in payloads_received)
+        received = dict(payloads_received)
+        assert received["mutating"]["modified"] is True
+        assert "modified" not in received["observing"]

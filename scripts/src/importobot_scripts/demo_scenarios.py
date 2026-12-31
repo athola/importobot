@@ -11,21 +11,10 @@ from typing import Any, TypedDict
 
 # Import from local demo_config module
 import numpy as np
-import pandas as pd  # type: ignore[import-untyped]
 
 from .demo_config import BusinessMetrics, EnterpriseScenario
 
 # Imports are now at the top of the file
-
-
-class TimelineScenarioData(TypedDict):
-    """Type definition for timeline scenario data."""
-
-    scenario: EnterpriseScenario
-    timeline: str
-    pressure_multiplier: float
-    description: str
-    metrics: dict[str, Any]
 
 
 class ScaleScenarioData(TypedDict):
@@ -35,14 +24,6 @@ class ScaleScenarioData(TypedDict):
     test_cases: int
     team_size: int
     characteristics: str
-
-
-class RiskData(TypedDict):
-    """Type definition for risk data."""
-
-    probability: float
-    impact_multiplier: float
-    description: str
 
 
 class IndustryVertical(Enum):
@@ -183,7 +164,7 @@ class ScenarioModeler:
         self, base_scenario: EnterpriseScenario, base_metrics: BusinessMetrics
     ) -> list[dict[str, Any]]:
         """Model different timeline scenarios (normal, accelerated, rush)."""
-        scenarios = []
+        scenarios: list[dict[str, Any]] = []
 
         # Normal timeline
         normal_scenario = EnterpriseScenario(
@@ -238,11 +219,11 @@ class ScenarioModeler:
 
         # Calculate metrics for each scenario
         for scenario_data in scenarios:
-            scenario: EnterpriseScenario = scenario_data["scenario"]  # type: ignore
+            scenario: EnterpriseScenario = scenario_data["scenario"]
             metrics = scenario.calculate_metrics(base_metrics)
 
             # Add timeline-specific adjustments
-            pressure = float(scenario_data["pressure_multiplier"])  # type: ignore
+            pressure = float(scenario_data["pressure_multiplier"])
             metrics["stress_factor"] = pressure
             metrics["coordination_overhead"] = (
                 float(scenario.team_size - base_scenario.team_size)
@@ -309,143 +290,6 @@ class ScenarioModeler:
             )
 
         return scenarios
-
-    def model_risk_scenarios(
-        self, base_scenario: EnterpriseScenario, base_metrics: BusinessMetrics
-    ) -> dict[str, dict[str, Any]]:
-        """Model risk scenarios for manual vs automated approaches."""
-        # Manual approach risks
-        manual_risks: dict[str, RiskData] = {
-            "human_error": {
-                "probability": 0.25,  # 25% chance per project
-                "impact_multiplier": 1.5,  # 50% cost increase
-                "description": "Human errors requiring rework",
-            },
-            "timeline_overrun": {
-                "probability": 0.60,  # 60% chance
-                "impact_multiplier": 1.3,  # 30% time increase
-                "description": "Project timeline overruns",
-            },
-            "quality_issues": {
-                "probability": 0.40,  # 40% chance
-                "impact_multiplier": 1.2,  # 20% additional QA cost
-                "description": "Quality issues requiring fixes",
-            },
-            "staff_turnover": {
-                "probability": 0.20,  # 20% chance
-                "impact_multiplier": 2.0,  # 100% cost for knowledge transfer
-                "description": "Key staff leaving during project",
-            },
-        }
-
-        # Automated approach risks
-        automated_risks: dict[str, RiskData] = {
-            "tool_learning_curve": {
-                "probability": 0.80,  # 80% chance (expected)
-                "impact_multiplier": 1.05,  # 5% initial overhead
-                "description": "Initial learning curve for automation tool",
-            },
-            "edge_case_handling": {
-                "probability": 0.15,  # 15% chance
-                "impact_multiplier": 1.1,  # 10% additional manual work
-                "description": "Handling complex edge cases manually",
-            },
-            "tool_limitation": {
-                "probability": 0.05,  # 5% chance
-                "impact_multiplier": 1.15,  # 15% workaround cost
-                "description": "Tool limitations requiring workarounds",
-            },
-        }
-
-        base_manual_metrics = base_scenario.calculate_metrics(base_metrics)
-
-        # Calculate risk-adjusted metrics
-        manual_expected_cost = base_manual_metrics["manual_cost_usd"]
-        auto_expected_cost = base_manual_metrics["importobot_cost_usd"]
-
-        # Apply risk probabilities and impacts
-        for _risk_name, risk_data in manual_risks.items():
-            risk_dict = dict(risk_data)
-            expected_impact = float(risk_dict["probability"]) * (  # type: ignore
-                float(risk_dict["impact_multiplier"]) - 1  # type: ignore[arg-type]
-            )
-            manual_expected_cost *= 1 + expected_impact
-
-        for _risk_name, risk_data in automated_risks.items():
-            risk_dict = dict(risk_data)
-            expected_impact = float(risk_dict["probability"]) * (  # type: ignore
-                float(risk_dict["impact_multiplier"]) - 1  # type: ignore[arg-type]
-            )
-            auto_expected_cost *= 1 + expected_impact
-
-        return {
-            "manual_risks": manual_risks,
-            "automated_risks": automated_risks,
-            "risk_adjusted_costs": {
-                "manual_cost_with_risk": manual_expected_cost,
-                "automated_cost_with_risk": auto_expected_cost,
-                "risk_adjusted_savings": manual_expected_cost - auto_expected_cost,
-            },
-        }
-
-    def create_sensitivity_analysis(
-        self, base_scenario: EnterpriseScenario, base_metrics: BusinessMetrics
-    ) -> Any:
-        """Create sensitivity analysis showing impact of parameter changes."""
-        # Parameters to vary
-        parameters = {
-            "test_cases": [0.5, 0.8, 1.0, 1.5, 2.0],
-            "team_size": [0.5, 0.8, 1.0, 1.2, 1.5],
-            "complexity_factor": [0.7, 0.85, 1.0, 1.3, 1.8],
-            "daily_cost": [0.8, 0.9, 1.0, 1.1, 1.3],
-        }
-
-        results = []
-
-        for param_name, multipliers in parameters.items():
-            for multiplier in multipliers:
-                # Create modified scenario
-                modified_scenario = EnterpriseScenario(
-                    name=f"Sensitivity_{param_name}_{multiplier}",
-                    test_cases=int(
-                        base_scenario.test_cases
-                        * (multiplier if param_name == "test_cases" else 1)
-                    ),
-                    team_size=int(
-                        base_scenario.team_size
-                        * (multiplier if param_name == "team_size" else 1)
-                    ),
-                    complexity_factor=base_scenario.complexity_factor
-                    * (multiplier if param_name == "complexity_factor" else 1),
-                )
-
-                # Create modified metrics
-                modified_metrics = BusinessMetrics(
-                    test_cases=base_metrics.test_cases,
-                    manual_time_per_test_days=base_metrics.manual_time_per_test_days,
-                    daily_cost_usd=int(
-                        base_metrics.daily_cost_usd
-                        * (multiplier if param_name == "daily_cost" else 1)
-                    ),
-                    importobot_time_days=base_metrics.importobot_time_days,
-                    manual_success_rate=base_metrics.manual_success_rate,
-                    importobot_success_rate=base_metrics.importobot_success_rate,
-                )
-
-                # Calculate metrics
-                scenario_metrics = modified_scenario.calculate_metrics(modified_metrics)
-
-                results.append(
-                    {
-                        "parameter": param_name,
-                        "multiplier": multiplier,
-                        "cost_savings": scenario_metrics["cost_savings_usd"],
-                        "time_savings": scenario_metrics["time_savings_days"],
-                        "roi": scenario_metrics["roi_multiplier"],
-                    }
-                )
-
-        return pd.DataFrame(results)
 
     def generate_executive_summary(
         self, scenarios: list[dict[str, Any]]

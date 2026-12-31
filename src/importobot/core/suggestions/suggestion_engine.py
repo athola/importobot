@@ -4,7 +4,10 @@ import copy
 from typing import Any
 
 from importobot import exceptions
-from importobot.core.constants import TEST_CONTAINER_FIELD_NAMES
+from importobot.core.constants import (
+    TEST_CASE_WRAPPER_FIELD_NAMES,
+    TEST_CONTAINER_FIELD_NAMES,
+)
 from importobot.core.interfaces import SuggestionEngine
 from importobot.core.parsers import GenericTestFileParser
 from importobot.utils.logging import get_logger
@@ -93,7 +96,7 @@ class GenericSuggestionEngine(SuggestionEngine):
             improved_data = copy.deepcopy(json_data)
             changes_made: list[dict[str, Any]] = []
 
-            test_cases = self._extract_test_cases_for_improvement(improved_data)
+            test_cases = self._extract_test_cases(improved_data)
             if isinstance(test_cases, str):
                 raise exceptions.ImportobotError(test_cases)
 
@@ -118,11 +121,6 @@ class GenericSuggestionEngine(SuggestionEngine):
                     test_case, steps, i, changes_made
                 )
 
-                # Apply BuiltIn keyword improvements
-                self.builtin_analyzer.suggest_builtin_keyword_improvements(
-                    test_case, i, changes_made
-                )
-
             return improved_data, changes_made
 
         except Exception as e:
@@ -144,23 +142,10 @@ class GenericSuggestionEngine(SuggestionEngine):
                     return value
             for key, value in json_data.items():
                 if key.lower() in TEST_CONTAINER_FIELD_NAMES:
-                    return value
-            return [json_data]  # Single test case
-        return "Invalid JSON structure: expected object or array"
-
-    def _extract_test_cases_for_improvement(self, data: Any) -> Any:
-        """Extract test cases from data for improvement."""
-        if isinstance(data, list):
-            return data
-        if isinstance(data, dict):
-            for key, value in data.items():
-                if (
-                    isinstance(value, list)
-                    and key.lower() in TEST_CONTAINER_FIELD_NAMES
+                    return f"Invalid JSON structure: '{key}' is not a list"
+                if key.lower() in TEST_CASE_WRAPPER_FIELD_NAMES and isinstance(
+                    value, dict
                 ):
-                    return value
-            for key, value in data.items():
-                if key.lower() in TEST_CONTAINER_FIELD_NAMES:
-                    return value
-            return [data]  # Single test case
+                    return [value]
+            return [json_data]  # Single test case
         return "Invalid JSON structure: expected object or array"

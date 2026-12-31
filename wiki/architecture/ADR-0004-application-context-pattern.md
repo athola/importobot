@@ -4,6 +4,8 @@
 
 Accepted – October 2025
 
+> **Implementation status (December 2026):** The performance cache and the telemetry client moved into the context. The blueprint registries, the schema registry and the global telemetry client are still shared by the whole process, so two threads cannot use different templates or schemas.
+
 ## Context
 
 -   Prior to this decision, Importobot relied on module-level global variables for shared services (e.g., caches, telemetry).

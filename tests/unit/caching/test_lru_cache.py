@@ -14,6 +14,7 @@ import pytest
 
 from importobot.caching import CacheConfig, LRUCache, SecurityPolicy
 from importobot.telemetry import TelemetryClient, TelemetryPayload
+from tests.utils.performance_utils import timing_slack
 
 
 class TestLRUCacheBasicOperations:
@@ -75,7 +76,11 @@ class TestLRUCacheBasicOperations:
         """
         cache = LRUCache[str, str]()
 
-        cache.delete("nonexistent")  # Should not raise
+        cache.set("other", "kept")
+
+        cache.delete("nonexistent")
+
+        assert cache.get("other") == "kept"
 
     def test_clear_removes_all_entries(self) -> None:
         """GIVEN a cache with multiple entries
@@ -750,12 +755,12 @@ class TestHeapBasedCleanupOptimizations:
         time.sleep(1.1)
 
         # Measure cleanup time - should be fast due to heap optimization
-        start_time = time.perf_counter()
+        start_time = time.thread_time()
         cache._cleanup_expired_entries()
-        cleanup_time = time.perf_counter() - start_time
+        cleanup_time = time.thread_time() - start_time
 
         # Cleanup should be very fast (< 5ms for 100 entries)
-        assert cleanup_time < 0.005, (
+        assert cleanup_time < 0.005 * timing_slack(), (
             f"Cleanup took {cleanup_time * 1000:.2f}ms, expected < 5ms"
         )
 
@@ -775,12 +780,12 @@ class TestHeapBasedCleanupOptimizations:
         time.sleep(1.1)
 
         # Cleanup should remain fast even with large caches
-        start_time = time.perf_counter()
+        start_time = time.thread_time()
         cache._cleanup_expired_entries()
-        cleanup_time = time.perf_counter() - start_time
+        cleanup_time = time.thread_time() - start_time
 
         # Even with 5000 entries, cleanup should be fast (< 50ms)
-        assert cleanup_time < 0.05, (
+        assert cleanup_time < 0.05 * timing_slack(), (
             f"Cleanup took {cleanup_time * 1000:.2f}ms for 5000 entries"
         )
         assert len(cache) == 0

@@ -13,9 +13,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from hypothesis import HealthCheck, settings
+from hypothesis import strategies as st
 
 from importobot import telemetry
-from tests.business_requirements import BusinessRequirements
+from importobot.core.templates import configure_template_sources
 
 # Import shared fixtures to make them available globally
 try:
@@ -80,6 +82,25 @@ try:
 except ImportError:
     # Fixtures module not available, skip imports
     pass
+
+
+# Hypothesis drops these two wall-clock limits on CI. Dropping them everywhere
+# keeps a busy machine from failing tests of what the code does.
+settings.register_profile(
+    "importobot", deadline=None, suppress_health_check=[HealthCheck.too_slow]
+)
+settings.load_profile("importobot")
+
+
+@pytest.fixture(scope="session", autouse=True)
+def blueprint_cache_outside_the_repository(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> Generator[None, None, None]:
+    """Keep learned templates out of the working directory."""
+    with pytest.MonkeyPatch.context() as patch:
+        cache = tmp_path_factory.mktemp("blueprints")
+        patch.setenv("IMPORTOBOT_BLUEPRINT_CACHE_DIR", str(cache))
+        yield
 
 
 @pytest.fixture
@@ -165,11 +186,11 @@ def benchmark() -> Callable[..., dict[str, Any]]:
 
     def _benchmark(func: Callable[[], Any], *, iterations: int = 1) -> dict[str, Any]:
         """Run function and return timing/result information."""
-        start = time.perf_counter()
+        start = time.thread_time()
         result = None
         for _ in range(iterations):
             result = func()
-        elapsed = (time.perf_counter() - start) / max(iterations, 1)
+        elapsed = (time.thread_time() - start) / max(iterations, 1)
         return {"elapsed": elapsed, "result": result}
 
     return _benchmark
@@ -186,6 +207,29 @@ def test_config() -> dict[str, int | float]:
     }
 
 
+@pytest.fixture(scope="session", autouse=True)
+def build_unicode_table() -> None:
+    """Build Hypothesis' Unicode table before any test draws text.
+
+    A fresh checkout has no cached table. Building it inside a test under
+    coverage takes long enough to fail the "input generation is slow" check.
+    """
+    st.text(alphabet="a").validate()
+
+
+@pytest.fixture(autouse=True)
+def reset_blueprint_templates() -> Generator[None, None, None]:
+    """Drop templates a test registered, since the registry is process-wide."""
+    yield
+    configure_template_sources([])
+
+
+@pytest.fixture(autouse=True)
+def reset_telemetry() -> None:
+    """Start without the client an earlier test enabled for the whole process."""
+    telemetry.reset_telemetry_client()
+
+
 @pytest.fixture(autouse=True)
 def configure_timeout(
     request: pytest.FixtureRequest, test_config: dict[str, Any]
@@ -197,28 +241,3 @@ def configure_timeout(
     # Mark test with timeout if it doesn't already have one
     if "timeout" not in request.node.keywords:
         request.node.add_marker(pytest.mark.timeout(timeout))
-
-
-@pytest.fixture(scope="session")
-def business_requirements() -> dict[str, Any]:
-    """Load business requirements for testing."""
-    br = BusinessRequirements()
-    return {
-        "format_confidence": {
-            "standard": br.MIN_FORMAT_CONFIDENCE_STANDARD,
-            "high_quality": br.MIN_FORMAT_CONFIDENCE_HIGH_QUALITY,
-            "perfect_match": br.MIN_FORMAT_CONFIDENCE_PERFECT_MATCH,
-            "generic": br.MIN_GENERIC_FORMAT_CONFIDENCE,
-        },
-        "bayesian_confidence": {
-            "strong_evidence_min": br.STRONG_EVIDENCE_MIN_CONFIDENCE,
-            "zero_evidence_max": br.ZERO_EVIDENCE_MAX_CONFIDENCE,
-            "zero_evidence_tolerance": br.ZERO_EVIDENCE_TOLERANCE,
-        },
-        "performance": {
-            "max_format_detection_time": br.MAX_FORMAT_DETECTION_TIME,
-            "max_confidence_calculation_time": br.MAX_CONFIDENCE_CALCULATION_TIME,
-            "min_bulk_processing_speedup": br.MIN_BULK_PROCESSING_SPEEDUP,
-            "max_memory_usage_large_dataset": br.MAX_MEMORY_USAGE_LARGE_DATASET,
-        },
-    }

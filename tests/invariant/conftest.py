@@ -4,7 +4,7 @@ This module provides shared configuration and fixtures for property-based
 invariant testing across the entire codebase.
 """
 
-from collections.abc import Generator
+import os
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +24,29 @@ def pytest_collection_modifyitems(session: Any, config: Any, items: Any) -> None
             continue
         if base_dir in path.parents or path.parent == base_dir:
             item.add_marker(pytest.mark.slow)
+            if "HYPOTHESIS_PROFILE" in os.environ:
+                _run_all_examples_of_profile(item)
+
+
+def _run_all_examples_of_profile(item: Any) -> None:
+    """Raise the number of examples and the time limit to those of the profile.
+
+    Most tests name both for the quick default run, and Hypothesis lets those win
+    over the profile. It has no public way to change them afterwards.
+    """
+    function = getattr(item.obj, "__func__", item.obj)
+    own = getattr(function, "_hypothesis_internal_use_settings", None)
+    if own is None:
+        return
+    profile = settings()
+    deadline = own.deadline
+    if deadline is not None and profile.deadline is not None:
+        deadline = max(deadline, profile.deadline)
+    function._hypothesis_internal_use_settings = settings(
+        own,
+        max_examples=max(own.max_examples, profile.max_examples),
+        deadline=deadline,
+    )
 
 
 # Configure Hypothesis settings for invariant tests
@@ -51,20 +74,4 @@ settings.register_profile(
     suppress_health_check=[],
 )
 
-# Use CI profile by default
-settings.load_profile("ci")
-
-
-@pytest.fixture(scope="session")
-def invariant_test_session() -> Generator[None, None, None]:
-    """Session-wide fixture for invariant test setup."""
-    print("\n*** Starting system-wide invariant test session")
-    yield
-    print("\n Invariant test session completed")
-
-
-@pytest.fixture
-def clean_temp_dir(tmp_path: Path) -> Path:
-    """Provide a clean temporary directory for each test."""
-    return tmp_path
-    # Cleanup is automatic with tmp_path
+settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "ci"))

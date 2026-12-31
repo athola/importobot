@@ -10,8 +10,10 @@ from importobot.core.constants import (
     TEST_DATA_FIELD_NAMES,
 )
 from importobot.core.field_definitions import TEST_SCRIPT_FIELDS
+from importobot.core.parsers import GenericTestFileParser
 from importobot.utils.logging import get_logger
-from importobot.utils.step_processing import collect_command_steps
+
+from .steps import steps_container
 
 logger = get_logger()
 
@@ -69,12 +71,6 @@ class StepAnalyzer:
                 f"{expected_sequence_0} or {expected_sequence_1}"
             )
 
-    def collect_command_steps(
-        self, steps: list[dict[str, Any]]
-    ) -> list[dict[str, Any]]:
-        """Collect steps that contain command execution."""
-        return collect_command_steps(steps)
-
     def improve_steps(
         self,
         test_case: dict[str, Any],
@@ -82,20 +78,10 @@ class StepAnalyzer:
         changes_made: list[dict[str, Any]],
     ) -> None:
         """Improve step definitions and structure."""
-        # Get or create test script structure using field definitions
-        script_field, script_data = TEST_SCRIPT_FIELDS.find_first(test_case)
-        if not script_field:
-            script_field = "testScript"  # Use canonical name
-            test_case[script_field] = {STEPS_FIELD_NAME: []}
-            script_data = test_case[script_field]
-        elif not isinstance(script_data, dict):
-            script_data = {STEPS_FIELD_NAME: []}
-            test_case[script_field] = script_data
-
-        if STEPS_FIELD_NAME not in script_data:
-            script_data[STEPS_FIELD_NAME] = []
-
-        steps = script_data[STEPS_FIELD_NAME]
+        # Steps can be nested where only the parser finds them
+        steps = steps_container(test_case) or GenericTestFileParser().find_steps(
+            test_case
+        )
         if not steps:
             # Add a default step if none exist
             default_step = {
@@ -103,7 +89,13 @@ class StepAnalyzer:
                 "expectedResult": "Test completes successfully",
                 "index": 1,
             }
-            steps.append(default_step)
+            script_field, script = TEST_SCRIPT_FIELDS.find_first(test_case)
+            if isinstance(script, dict):
+                script[STEPS_FIELD_NAME] = [default_step]
+            else:
+                test_case[script_field or "testScript"] = {
+                    STEPS_FIELD_NAME: [default_step]
+                }
             changes_made.append(
                 {
                     "type": "step_added",
@@ -200,10 +192,6 @@ class StepAnalyzer:
         if not any(field in step for field in STEP_DESCRIPTION_FIELD_NAMES):
             improved |= self._add_default_action(step)
 
-        # Add missing expected result
-        if not any(field in step for field in EXPECTED_RESULT_FIELD_NAMES):
-            improved |= self._add_default_expected_result(step)
-
         # Fix unmatched braces
         improved |= self._fix_unmatched_braces(step)
 
@@ -238,16 +226,6 @@ class StepAnalyzer:
 
         return False
 
-    def _add_default_expected_result(self, step: dict[str, Any]) -> bool:
-        """Add default expected result to step."""
-        # Use the first available expected result field name
-        for field_name in EXPECTED_RESULT_FIELD_NAMES:
-            if field_name not in step:
-                step[field_name] = "Step completes successfully"
-                return True
-
-        return False
-
     def _fix_unmatched_braces(self, step: dict[str, Any]) -> bool:
         """Fix unmatched braces in step fields."""
         improved = False
@@ -267,25 +245,7 @@ class StepAnalyzer:
 
     def _fix_brace_mismatches(self, text: str) -> str:
         """Fix brace mismatches in text."""
-        # Fix common parameter format issues
-        fixes = [
-            # Convert (param) to ${param}
-            (r"\(([^)]+)\)", r"${\1}"),
-            # Convert <param> to ${param}
-            (r"<([^>]+)>", r"${\1}"),
-            # Convert [param] to ${param}
-            (r"\[([^\]]+)\]", r"${\1}"),
-        ]
-
         fixed_text = text
-        for pattern, replacement in fixes:
-            # Only apply if the parameter looks like a variable name
-            matches = re.findall(pattern, fixed_text)
-            for match in matches:
-                if match and re.match(r"^[a-zA-Z_][a-zA-Z0-9_]*$", match.strip()):
-                    fixed_text = re.sub(pattern, replacement, fixed_text)
-
-        # Fix incomplete {param sequences (missing closing brace)
         # Look for { followed by a word character and no closing }
         # before end of line or space
         incomplete_braces = re.findall(

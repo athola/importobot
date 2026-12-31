@@ -336,43 +336,56 @@ class TestSimulatedAnnealing:
     """Test simulated annealing function."""
 
     def test_simple_optimization(self) -> None:
-        """Test simulated annealing on simple function."""
+        """Almost every run ends near the minimum, and none loses its start.
+
+        GIVEN a parabola with its minimum at x=3
+        WHEN annealing runs from x=0 with 100 different seeds
+        THEN at least 90 runs end within 1.0 of the minimum
+        AND no run returns a point worse than its start
+
+        The steps shrink as the temperature falls, so about 1 run in 100 stops
+        too early. A single run without a seed therefore failed now and then.
+        """
 
         def objective_function(params: dict[str, Any]) -> float:
-            x = float(params.get("x", 0))
-            return (x - 3.0) ** 2  # Minimum at x=3
+            return float((params["x"] - 3.0) ** 2)
 
         config = AnnealingConfig(
             initial_temperature=10.0, max_iterations=100, min_temperature=0.01
         )
+        near_minimum = 0
+        state = random.getstate()
+        try:
+            for seed in range(100):
+                random.seed(seed)
+                best_params, best_value, metadata = simulated_annealing(
+                    objective_function=objective_function,
+                    initial_parameters={"x": 0.0},
+                    parameter_bounds={"x": (-10, 10)},
+                    config=config,
+                )
+                near_minimum += abs(best_params["x"] - 3.0) < 1.0
+                assert best_value == objective_function(best_params)
+                assert best_value <= objective_function({"x": 0.0})
+                assert metadata["iterations"] == 100
+                assert 0 <= metadata["acceptance_rate"] <= 1
+        finally:
+            random.setstate(state)
 
-        result = simulated_annealing(
-            objective_function=objective_function,
-            initial_parameters={"x": 0.0},
-            parameter_bounds={"x": (-10, 10)},
-            config=config,
-        )
-
-        best_params, _, metadata = result
-        assert abs(best_params["x"] - 3.0) < 1.0
-        assert metadata["iterations"] > 0
-        assert 0 <= metadata["acceptance_rate"] <= 1
+        assert near_minimum >= 90
 
     def test_default_config(self) -> None:
         """Test simulated annealing with default configuration."""
-
-        def objective_function(params: dict[str, Any]) -> float:
-            return float(params.get("x", 0) ** 2)
-
-        result = simulated_annealing(
-            objective_function=objective_function,
+        best_params, best_value, metadata = simulated_annealing(
+            objective_function=lambda params: params["x"] ** 2,
             initial_parameters={"x": 5.0},
         )
 
-        _, best_value, metadata = result
-        assert best_value >= 0  # Should be non-negative
-        assert "iterations" in metadata
-        assert "acceptance_rate" in metadata
+        # Only parameters with bounds are changed
+        assert best_params == {"x": 5.0}
+        assert best_value == 25.0
+        assert metadata["iterations"] > 0
+        assert metadata["acceptance_rate"] == 1.0
 
     def test_temperature_cooling(self) -> None:
         """Test that temperature decreases during annealing."""
@@ -420,26 +433,26 @@ class TestSimulatedAnnealing:
     def test_acceptance_probability(
         self, mock_gauss: MagicMock, mock_random: MagicMock
     ) -> None:
-        """Test acceptance probability calculation."""
+        """A worse solution is accepted only below exp(-delta / temperature)."""
         mock_gauss.return_value = 0.1
-        mock_random.return_value = 0.5
-
-        def objective_function(params: dict[str, Any]) -> float:
-            return float(params.get("x", 0) ** 2)
-
         config = AnnealingConfig(
             initial_temperature=1.0, max_iterations=5, min_temperature=0.1
         )
 
-        result = simulated_annealing(
-            objective_function=objective_function,
-            initial_parameters={"x": 1.0},
-            parameter_bounds={"x": (-5, 5)},
-            config=config,
-        )
+        def acceptance_rate(random_value: float) -> float:
+            mock_random.return_value = random_value
+            best_params, best_value, metadata = simulated_annealing(
+                objective_function=lambda params: params["x"] ** 2,
+                initial_parameters={"x": 1.0},
+                parameter_bounds={"x": (-5, 5)},
+                config=config,
+            )
+            # Every move is uphill, so the start stays the best
+            assert (best_params, best_value) == ({"x": 1.0}, 1.0)
+            return float(metadata["acceptance_rate"])
 
-        # Should complete without errors
-        assert result is not None
+        assert acceptance_rate(0.5) == 1.0
+        assert acceptance_rate(0.99) == 0.0
 
 
 class TestIntegrationScenarios:
@@ -500,24 +513,21 @@ class TestIntegrationScenarios:
         assert abs(gd_result[0]["x"] - 2.0) < 0.5
 
     def test_convergence_with_noise(self) -> None:
-        """Test optimization with noisy objective function."""
+        """A noisy objective does not make the result worse than the start."""
 
         def noisy_quadratic(params: dict[str, Any]) -> float:
-            x = float(params.get("x", 0))
-            noise = random.gauss(0, 0.01)
-            return x**2 + noise
+            return float(params["x"]) ** 2 + random.gauss(0, 0.01)
 
         optimizer = GradientDescentOptimizer(
             OptimizerConfig(learning_rate=0.05, max_iterations=200, tolerance=1e-4)
         )
 
-        result = optimizer.optimize(
+        best_params, best_value, metadata = optimizer.optimize(
             objective_function=noisy_quadratic,
             initial_parameters={"x": 3.0},
         )
 
-        _, best_value, metadata = result
-        # With noise, convergence is less reliable, so we use a more lenient check
-        # Just verify the algorithm ran and produced a reasonable result
-        assert best_value >= 0  # Quadratic function should be non-negative
-        assert metadata["iterations"] > 0
+        # Noise can hide the slope, but must not lead away from the start
+        assert abs(best_params["x"]) <= 3.0
+        assert best_value < 9.1
+        assert 0 < metadata["iterations"] <= 200

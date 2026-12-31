@@ -1,13 +1,11 @@
 """Unit tests for Chrome options functionality."""
 
 from collections.abc import Generator
-from unittest.mock import patch
 
 import pytest
 
 from importobot.core.converter import JsonToRobotConverter
 from importobot.core.templates.blueprints.registry import (
-    KEYWORD_LIBRARY,
     KNOWLEDGE_BASE,
     RESOURCE_IMPORTS,
     SUITE_SETTINGS_REGISTRY,
@@ -22,7 +20,6 @@ def clean_template_state() -> Generator[None, None, None]:
     # Clear global registries before test
     TEMPLATE_REGISTRY.clear()
     KNOWLEDGE_BASE.clear()
-    KEYWORD_LIBRARY.clear()
     RESOURCE_IMPORTS.clear()
     SUITE_SETTINGS_REGISTRY.clear()
     TEMPLATE_STATE["base_dir"] = None
@@ -33,7 +30,6 @@ def clean_template_state() -> Generator[None, None, None]:
     # Clear after test as well
     TEMPLATE_REGISTRY.clear()
     KNOWLEDGE_BASE.clear()
-    KEYWORD_LIBRARY.clear()
     RESOURCE_IMPORTS.clear()
     SUITE_SETTINGS_REGISTRY.clear()
     TEMPLATE_STATE["base_dir"] = None
@@ -68,8 +64,8 @@ class TestChromeOptions:
         assert "--disable-dev-shm-usage" in result
         assert "--disable-gpu" in result
         assert "--headless" in result
-        assert "--disable-web-security" in result
-        assert "--allow-running-insecure-content" in result
+        assert "--disable-web-security" not in result
+        assert "--allow-running-insecure-content" not in result
 
     def test_chrome_options_with_default_url(self) -> None:
         """Test that Chrome options work with default URL."""
@@ -86,14 +82,10 @@ class TestChromeOptions:
             ],
         }
 
-        with patch(
-            "importobot.config.TEST_LOGIN_URL", "http://localhost:8000/login.html"
-        ):
-            result = converter.convert_json_data(test_data)
+        result = converter.convert_json_data(test_data)
 
-        # Verify that default URL is used and Chrome options are included
-        assert "Open Browser" in result
-        assert "http://localhost:8000/login.html" in result
+        # The author has to define the URL; Chrome options are included
+        assert "Open Browser    ${URL}    chrome" in result
         assert "options=" in result
         assert "--no-sandbox" in result
         assert "--headless" in result
@@ -124,5 +116,3 @@ class TestChromeOptions:
         assert "add_argument('--disable-dev-shm-usage')" in result
         assert "add_argument('--disable-gpu')" in result
         assert "add_argument('--headless')" in result
-        assert "add_argument('--disable-web-security')" in result
-        assert "add_argument('--allow-running-insecure-content')" in result

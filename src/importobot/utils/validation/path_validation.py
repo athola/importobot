@@ -30,8 +30,8 @@ def validate_safe_path(file_path: str, base_dir: str | None = None) -> str:
     if not file_path.strip():
         raise exceptions.ValidationError("File path cannot be empty or whitespace")
 
-    # Check for directory traversal in original path before resolving
-    if ".." in file_path:
+    # Compare whole components, so that "a..b.json" stays an ordinary name
+    if ".." in re.split(r"[\\/]", file_path):
         raise exceptions.ValidationError("Directory traversal detected in path")
 
     # Resolve the path to catch any directory traversal attempts
@@ -40,7 +40,7 @@ def validate_safe_path(file_path: str, base_dir: str | None = None) -> str:
     # Check if path is within allowed base directory
     if base_dir:
         base = Path(base_dir).resolve()
-        if not str(path).startswith(str(base)):
+        if not path.is_relative_to(base):
             raise exceptions.ValidationError("Path outside allowed directory")
 
     # Additional security checks
@@ -82,33 +82,5 @@ def validate_file_path(path: str, must_exist: bool = False) -> Path:
 
     if must_exist and not path_obj.exists():
         raise exceptions.FileNotFound(f"File not found: {path}")
-
-    return path_obj
-
-
-def validate_directory_path(path: str, must_exist: bool = False) -> Path:
-    """Validate a directory path.
-
-    Args:
-        path: The directory path to validate
-        must_exist: Whether the directory must exist
-
-    Returns:
-        Validated Path object
-
-    Raises:
-        ValidationError: If the path is invalid
-        FileNotFound: If must_exist is True and directory doesn't exist
-    """
-    validate_type(path, str, "Directory path")
-    validate_not_empty(path, "Directory path")
-
-    path_obj = Path(path).resolve()
-
-    if must_exist:
-        if not path_obj.exists():
-            raise exceptions.FileNotFound(f"Directory not found: {path}")
-        if not path_obj.is_dir():
-            raise exceptions.ValidationError(f"Path is not a directory: {path}")
 
     return path_obj

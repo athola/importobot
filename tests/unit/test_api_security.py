@@ -4,13 +4,16 @@ from __future__ import annotations
 
 from argparse import Namespace
 from collections.abc import Iterator
-from typing import Any, ClassVar
+from typing import Any, ClassVar, cast
 
 import pytest
 
 from importobot.config import _mask, resolve_api_ingest_config
 from importobot.integrations.clients import BaseAPIClient
 from importobot.medallion.interfaces.enums import SupportedFormat
+
+SAMPLE_TOKEN = "alpha-access-hash-1234"
+ENV_SAMPLE_TOKEN = "beta-access-hash-5678"
 
 
 class _FakeResponse:
@@ -43,6 +46,7 @@ class _FakeSession:
         *,
         params: dict[str, Any],
         headers: dict[str, str],
+        **_options: Any,
     ) -> _FakeResponse:
         """Record GET request call."""
         self.calls.append((url, "GET"))
@@ -54,6 +58,7 @@ class _FakeSession:
         *,
         json: dict[str, Any],
         headers: dict[str, str] | None = None,
+        **_options: Any,
     ) -> _FakeResponse:
         """Record POST request call."""
         self.calls.append((url, "POST"))
@@ -98,7 +103,7 @@ def _make_args(**overrides: object) -> Namespace:
     defaults: dict[str, object] = {
         "fetch_format": SupportedFormat.TESTRAIL,
         "api_url": "https://testrail.example/api",
-        "api_tokens": ["token"],
+        "api_tokens": [SAMPLE_TOKEN],
         "api_user": "cli-user",
         "project": "PRJ",
         "input_dir": None,
@@ -121,7 +126,7 @@ def test_insecure_flag_requires_explicit_opt_in(
 ) -> None:
     """Non-whitelisted values must not disable TLS verification."""
     monkeypatch.setenv("IMPORTOBOT_TESTRAIL_API_URL", "https://env.example/api")
-    monkeypatch.setenv("IMPORTOBOT_TESTRAIL_TOKENS", "env-token")
+    monkeypatch.setenv("IMPORTOBOT_TESTRAIL_TOKENS", ENV_SAMPLE_TOKEN)
     monkeypatch.setenv("IMPORTOBOT_TESTRAIL_API_USER", "env-user")
     monkeypatch.setenv("IMPORTOBOT_TESTRAIL_INSECURE", "definitely-not-true")
 
@@ -139,14 +144,14 @@ def test_request_rejects_http_method_injection(monkeypatch: pytest.MonkeyPatch) 
     )
     client = _DummyClient(
         api_url="https://api.example",
-        tokens=["token"],
+        tokens=[SAMPLE_TOKEN],
         user=None,
         project_name=None,
         project_id=None,
         max_concurrency=None,
         verify_ssl=True,
     )
-    client._session = _FakeSession()  # type: ignore[assignment]
+    client._session = cast(Any, _FakeSession())
 
     with pytest.raises(ValueError, match="Unsupported HTTP method"):
         client._request(
@@ -165,7 +170,7 @@ def test_rate_limiter_blocks_request_bypass(monkeypatch: pytest.MonkeyPatch) -> 
     )
     client = _DummyClient(
         api_url="https://api.example",
-        tokens=["token"],
+        tokens=[SAMPLE_TOKEN],
         user=None,
         project_name=None,
         project_id=None,
@@ -173,7 +178,7 @@ def test_rate_limiter_blocks_request_bypass(monkeypatch: pytest.MonkeyPatch) -> 
         verify_ssl=True,
     )
     fake_session = _FakeSession()
-    client._session = fake_session  # type: ignore[assignment]
+    client._session = cast(Any, fake_session)
 
     response = client._request(
         "GET", "https://api.example/resource", headers={}, params={}, json=None

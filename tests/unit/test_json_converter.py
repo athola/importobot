@@ -21,15 +21,6 @@ from tests.shared_test_data import (
 class TestJsonToRobotConverterPublicAPI:
     """Tests for JsonToRobotConverter through public API."""
 
-    def test_converter_instantiation(self) -> None:
-        """Test that converter can be instantiated via public API."""
-        converter = JsonToRobotConverter()
-        assert converter is not None
-
-        # Test that it has expected public methods
-        assert hasattr(converter, "convert_json_string")
-        assert callable(converter.convert_json_string)
-
     def test_convert_json_string_empty_input(self) -> None:
         """Test convert_json_string with empty input."""
         converter = JsonToRobotConverter()
@@ -122,14 +113,14 @@ class TestJsonToRobotConverterPublicAPI:
 
         # Convert all test cases - measure that it completes without degradation
         results = []
-        start_time = time.time()
+        start_time = time.perf_counter()
 
         for test_data in test_cases:
             test_json = json.dumps(test_data)
             result = converter.convert_json_string(test_json)
             results.append(result)
 
-        end_time = time.time()
+        end_time = time.perf_counter()
         conversion_time = end_time - start_time
 
         # Verify all conversions succeeded
@@ -200,14 +191,14 @@ class TestJsonToRobotConverterPublicAPI:
 
         # Convert all test cases and measure performance
         results = []
-        start_time = time.time()
+        start_time = time.perf_counter()
 
         for test_data in test_cases:
             test_json = json.dumps(test_data)
             result = converter.convert_json_string(test_json)
             results.append(result)
 
-        end_time = time.time()
+        end_time = time.perf_counter()
         conversion_time = end_time - start_time
 
         # Business Requirement: 100% conversion success rate
@@ -405,12 +396,12 @@ class TestJsonToRobotConverterPublicAPI:
         converter = JsonToRobotConverter()
 
         # Create a large test case to simulate enterprise scale
+        steps: list[dict[str, str]] = []
         large_test_data = {
             "name": "Large Scale Enterprise Test",
             "description": "Test case with many steps for enterprise automation",
-            "steps": [],
+            "steps": steps,
         }
-        steps: list[dict[str, str]] = large_test_data["steps"]  # type: ignore
 
         # Add 100 steps to simulate large test case
         for i in range(100):

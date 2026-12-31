@@ -1,9 +1,19 @@
 """Tests for GitHub Actions workflow validation."""
 
+import re
 from pathlib import Path
 
 import pytest
 import yaml
+
+REPOSITORY = Path(__file__).parent.parent.parent
+
+
+def _commands(workflow_file: Path, job: str) -> str:
+    """Return the shell commands of a job."""
+    workflow = yaml.safe_load(workflow_file.read_text("utf-8"))
+    steps = workflow["jobs"][job]["steps"]
+    return "\n".join(step.get("run", "") for step in steps)
 
 
 class TestGitHubWorkflows:
@@ -110,20 +120,6 @@ class TestGitHubWorkflows:
         assert len(python_versions) >= 2, "Should test multiple Python versions"
         assert "3.10" in python_versions, "Should test Python 3.10"
 
-    def test_cache_keys_include_python_version(self, workflows_dir: Path) -> None:
-        """Test that cache keys include Python version to avoid pollution."""
-        for workflow_file in workflows_dir.glob("*.yml"):
-            with open(workflow_file, encoding="utf-8") as f:
-                content = f.read()
-
-            # If workflow uses caching and has matrix python-version, check cache key
-            if "actions/cache@v" in content and "matrix.python-version" in content:
-                work_assert = (
-                    f"Workflow {workflow_file.name} should include Python "
-                    "version in cache key"
-                )
-                assert "python-${{ matrix.python-version }}" in content, work_assert
-
     def test_codecov_conditional_upload(self, workflows_dir: Path) -> None:
         """Test that Codecov upload is conditional on token availability."""
         test_workflow_file = workflows_dir / "test.yml"
@@ -181,20 +177,114 @@ class TestGitHubWorkflows:
                     assert runner == "ubuntu-latest", job_assert
 
     def test_action_versions_pinned(self, workflow_files: list[Path]) -> None:
-        """Test that GitHub Actions use pinned versions."""
+        """Every action names a release or a commit, never a branch."""
         for workflow_file in workflow_files:
-            with open(workflow_file, encoding="utf-8") as f:
-                content = f.read()
-
-            # Check for common actions that should be pinned
-            if "actions/checkout@" in content:
-                assert "@v4" in content or "@v3" in content or "@v5" in content, (
-                    f"checkout action in {workflow_file.name} should use pinned version"
+            for used in re.findall(r"uses:\s*(\S+)", workflow_file.read_text("utf-8")):
+                assert re.search(r"@(v\d+(\.\d+)*|[0-9a-f]{40})$", used), (
+                    f"{workflow_file.name} uses {used} without a version"
                 )
 
-            if "actions/setup-python@" in content:
-                setup_assert = (
-                    f"setup-python action in {workflow_file.name} should "
-                    "use pinned version"
-                )
-                assert "@v5" in content or "@v4" in content, setup_assert
+    def test_scans_can_fail(self, workflows_dir: Path) -> None:
+        """The scan jobs report success only when they found nothing."""
+        scans = _commands(workflows_dir / "security.yml", "security")
+        assert "bandit -r src/ -ll\n" in scans
+        assert "--requirement locked-requirements.txt" in scans
+
+        secret_scan = _commands(workflows_dir / "secret-scan.yml", "secret-scan")
+        assert "./scripts/check-secrets.sh" in secret_scan.splitlines()
+        assert "|| true" not in scans + secret_scan
+
+    def test_secret_scan_runs_for_every_change(self, workflows_dir: Path) -> None:
+        """A secret can be in a document or in a file nobody thought of."""
+        workflow = yaml.safe_load(
+            (workflows_dir / "secret-scan.yml").read_text("utf-8")
+        )
+        # YAML 1.1 reads the key "on" as True.
+        assert workflow[True] == {
+            "push": {"branches": ["main"]},
+            "pull_request": {
+                "types": ["opened", "synchronize"],
+                "branches": ["main"],
+            },
+        }
+
+    def test_commit_list_failure_is_not_ignored(self, workflows_dir: Path) -> None:
+        """The shell drops the exit status of a command in a "for" list."""
+        script = _commands(workflows_dir / "pre-commit.yml", "pre-commit")
+        assert "commits=$(git rev-list" in script
+        assert "in $(git" not in script
+
+
+def test_only_the_attribution_check_runs_on_commit_messages() -> None:
+    """CI replays every commit message, so a slow hook would run each time."""
+    config = yaml.safe_load((REPOSITORY / ".pre-commit-config.yaml").read_text("utf-8"))
+    default = config.get("default_stages", ["pre-commit", "commit-msg"])
+    hooks = [
+        hook["id"]
+        for repo in config["repos"]
+        if repo["repo"] == "local"
+        for hook in repo["hooks"]
+        if "commit-msg" in hook.get("stages", default)
+    ]
+    assert hooks == ["no-ai-attribution"]
+
+
+WORKFLOWS = sorted((REPOSITORY / ".github" / "workflows").glob("*.yml"))
+
+
+def _path_filters(workflow_file: Path) -> dict[str, list[str]]:
+    """Return the path filter of each event that has one."""
+    workflow = yaml.safe_load(workflow_file.read_text("utf-8"))
+    # YAML 1.1 reads the key "on" as True.
+    events = workflow[True]
+    return {
+        event: options["paths"]
+        for event, options in events.items()
+        if isinstance(options, dict) and "paths" in options
+    }
+
+
+@pytest.mark.parametrize("workflow_file", WORKFLOWS, ids=lambda path: path.stem)
+def test_path_filters_match_something(workflow_file: Path) -> None:
+    """A filter for a folder that was moved away no longer starts the workflow."""
+    for paths in _path_filters(workflow_file).values():
+        unmatched = [path for path in paths if not any(REPOSITORY.glob(path))]
+        assert unmatched == []
+
+
+@pytest.mark.parametrize("name", ["test.yml", "security.yml"])
+def test_package_data_starts_the_checks(name: str) -> None:
+    """The patterns and templates in the package decide what a test becomes."""
+    for paths in _path_filters(REPOSITORY / ".github/workflows" / name).values():
+        assert "src/**" in paths
+
+
+def test_commit_messages_are_checked_for_every_change() -> None:
+    """A path filter would let a commit that only touches documents pass."""
+    assert _path_filters(REPOSITORY / ".github/workflows/pre-commit.yml") == {}
+
+
+def test_every_supported_python_is_tested() -> None:
+    """The package metadata promises these versions."""
+    metadata = (REPOSITORY / "pyproject.toml").read_text("utf-8")
+    supported = re.findall(r'"Programming Language :: Python :: (3\.\d+)"', metadata)
+    workflow = yaml.safe_load(
+        (REPOSITORY / ".github/workflows/test.yml").read_text("utf-8")
+    )
+    matrix = workflow["jobs"]["test"]["strategy"]["matrix"]
+    assert matrix["python-version"] == supported
+
+
+def test_workflows_call_make_targets_that_exist() -> None:
+    """A renamed target would only fail after the push."""
+    makefile = (REPOSITORY / "Makefile").read_text("utf-8")
+    targets = set(re.findall(r"^([\w-]+):", makefile, re.M))
+    called = {
+        target
+        for workflow_file in WORKFLOWS
+        for target in re.findall(
+            r"run:\s*make ([\w-]+)", workflow_file.read_text("utf-8")
+        )
+    }
+    assert called
+    assert called <= targets

@@ -1,9 +1,7 @@
 """Helper functions for test generation."""
 
-import random
 from typing import Any
 
-from importobot.core.keywords_registry import RobotFrameworkKeywordRegistry
 from importobot.core.pattern_matcher import LibraryDetector
 from importobot.utils.test_generation.distributions import DistributionDict, WeightsDict
 from importobot.utils.test_generation.generators import TestSuiteGenerator
@@ -85,23 +83,3 @@ def get_required_libraries_for_keywords(keywords: list[dict[str, Any]]) -> set[s
     # Detect libraries from the generated steps (same as conversion process)
     detected_libs = LibraryDetector.detect_libraries_from_steps(steps)
     return {lib.value for lib in detected_libs}
-
-
-def generate_keyword_list(num_keywords: int) -> list[dict[str, Any]]:
-    """Generate a list of random Robot Framework keywords for testing."""
-    all_keywords = []
-
-    # Get keywords from all libraries
-    keyword_libraries = RobotFrameworkKeywordRegistry.KEYWORD_LIBRARIES
-    for library_name, keywords in keyword_libraries.items():
-        for keyword_name, keyword_info in keywords.items():
-            all_keywords.append(
-                {
-                    "keyword": keyword_name,
-                    "library": library_name,
-                    "description": keyword_info["description"],
-                }
-            )
-
-    # Return random sample
-    return random.sample(all_keywords, min(num_keywords, len(all_keywords)))

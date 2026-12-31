@@ -18,35 +18,11 @@ from importobot.core.pattern_matcher import IntentType
 class TestGenericKeywordGeneratorInitialization:
     """Test GenericKeywordGenerator initialization."""
 
-    def test_generator_initializes_correctly(self) -> None:
-        """Test that generator initializes with all specialized generators."""
-        generator = GenericKeywordGenerator()
-
-        # Check that all specialized generators are initialized
-        assert hasattr(generator, "web_generator")
-        assert hasattr(generator, "database_generator")
-        assert hasattr(generator, "api_generator")
-        assert hasattr(generator, "file_generator")
-        assert hasattr(generator, "ssh_generator")
-        assert hasattr(generator, "operating_system_generator")
-        assert hasattr(generator, "builtin_generator")
-
     def test_generator_implements_keyword_generator_interface(self) -> None:
         """Test that GenericKeywordGenerator implements KeywordGenerator interface."""
 
         generator = GenericKeywordGenerator()
         assert isinstance(generator, KeywordGenerator)
-
-    def test_generator_has_required_methods(self) -> None:
-        """Test that generator has required methods."""
-        generator = GenericKeywordGenerator()
-
-        assert hasattr(generator, "generate_test_case")
-        assert callable(generator.generate_test_case)
-        assert hasattr(generator, "generate_step_keywords")
-        assert callable(generator.generate_step_keywords)
-        assert hasattr(generator, "detect_libraries")
-        assert callable(generator.detect_libraries)
 
 
 class TestGenerateTestCase:
@@ -101,9 +77,11 @@ class TestGenerateTestCase:
         generator = GenericKeywordGenerator()
         test_data = {"name": "Test Case"}
 
-        result = generator.generate_test_case(test_data)
-        assert isinstance(result, list)
-        assert any("No Operation" in line for line in result)
+        assert generator.generate_test_case(test_data) == [
+            "Test Case",
+            "    Fail    No test steps found in the source",
+            "",
+        ]
 
     def test_generate_test_case_name_extraction_variants(self) -> None:
         """Test that test case name is extracted from various field names."""
@@ -183,24 +161,17 @@ class TestGenerateStepKeywords:
         """Test generate_step_keywords with intent recognition."""
         mock_intent_engine.recognize_intent.return_value = IntentType.CLICK_ACTION
 
-        generator = GenericKeywordGenerator()
-        step = {"step": "Click submit button"}
+        result = GenericKeywordGenerator().generate_step_keywords(
+            {"step": "Click submit button"}
+        )
 
-        result = generator.generate_step_keywords(step)
-        assert isinstance(result, list)
-        # recognize_intent is called twice now:
-        # 1) to check for credential_input composite intent
-        # 2) in _determine_robot_keyword for actual keyword generation
-        assert mock_intent_engine.recognize_intent.call_count == 2
-
-    def test_generate_multiple_keywords_from_single_step(self) -> None:
-        """Test that a single step with multiple test data parts generates "
-        "multiple keywords."""
-        # This test validates multi-step keyword generation
-        generator = GenericKeywordGenerator()
-        test_step = {"step": "step with user details and multiple data parts"}
-        result = generator.generate_step_keywords(test_step)
-        assert isinstance(result, list)
+        assert result == [
+            "    # Step: Click submit button",
+            "    Click Button    submit",
+        ]
+        mock_intent_engine.recognize_intent.assert_called_once_with(
+            "click submit button "
+        )
 
     def test_generate_command_execution_keyword(self) -> None:
         """Filesystem/CLI commands should map to Run keyword instead of No Operation."""
@@ -240,10 +211,7 @@ class TestDetectLibraries:
 
     def test_detect_libraries_with_empty_steps(self) -> None:
         """Test detect_libraries with empty steps list."""
-        generator = GenericKeywordGenerator()
-
-        result = generator.detect_libraries([])
-        assert isinstance(result, set)
+        assert GenericKeywordGenerator().detect_libraries([]) == set()
 
 
 class TestPrivateHelperMethods:
@@ -394,7 +362,7 @@ class TestIntentHandling:
         # pylint: disable=protected-access
         result = generator._determine_robot_keyword("unknown action", "", "")
 
-        assert result == "No Operation"
+        assert result == "Fail    Step not converted: unknown action"
 
     @patch("importobot.core.keyword_generator.IntentRecognitionEngine")
     @patch("importobot.core.keyword_generator.BuiltInKeywordGenerator")
@@ -473,7 +441,7 @@ class TestFileOperationHandling:
 
         assert result == "Copy File"
         mock_file_generator.generate_transfer_keyword.assert_called_once_with(
-            "local file data"
+            "local file data", "copy local file"
         )
 
     @patch("importobot.core.keyword_generator.SSHKeywordGenerator")
@@ -509,7 +477,7 @@ class TestFileOperationHandling:
         generator = GenericKeywordGenerator()
         # pylint: disable=protected-access
         result = generator._handle_file_verification(
-            "verify file", "C:\\\\temp\\\\file.txt"
+            "verify file", "C:\\temp\\file.txt"
         )
         assert result == "File Should Exist"
         mock_file_generator.generate_exists_keyword.assert_called_once_with(
@@ -625,18 +593,23 @@ class TestKeywordGeneratorIntegration:
         )
 
     def test_keyword_generator_error_handling(self) -> None:
-        """Test that keyword generator handles malformed data gracefully."""
+        """Every step that cannot be converted fails, so none goes unnoticed."""
         generator = GenericKeywordGenerator()
 
-        # Test with empty dict instead of None to avoid TypeError
-        result = generator.generate_test_case({})
-        assert isinstance(result, list)
-
-        # Test with empty step
-        result = generator.generate_step_keywords({})
-        assert isinstance(result, list)
-
-        # Test with malformed steps
+        assert generator.generate_test_case({}) == [
+            "Unnamed Test",
+            "    Fail    No test steps found in the source",
+            "",
+        ]
+        assert generator.generate_step_keywords({}) == [
+            "    Fail    Step not converted: empty step"
+        ]
         test_data: dict[str, Any] = {"steps": [None, "invalid", {}]}
-        result = generator.generate_test_case(test_data)
-        assert isinstance(result, list)
+        assert generator.generate_test_case(test_data) == [
+            "Unnamed Test",
+            "    Fail    Step not converted: null",
+            "    # Step: invalid",
+            "    Fail    Step not converted: invalid",
+            "    Fail    Step not converted: {}",
+            "",
+        ]

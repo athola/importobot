@@ -2,7 +2,6 @@ name: Type Check
 
 permissions:
   contents: read # For actions/checkout to fetch code
-  actions: write # For actions/cache to save/restore cache
 
 concurrency:
   group: typecheck-${{ github.ref }}
@@ -12,36 +11,36 @@ on:
   push:
     branches: [ main ]
     paths:
-      - "src/**/*.py"
-      - "tests/**/*.py"
-      - "examples/json/**/*.json"
+      - "**/*.py"
       - "pyproject.toml"
+      - "uv.lock"
+      - "scripts/**"
       - "Makefile"
-      - ".github/workflows/typecheck.yml"
+      - ".github/workflows/**"
   pull_request:
     types: [opened, synchronize]
     branches: [ main ]
     paths:
-      - "src/**/*.py"
-      - "tests/**/*.py"
-      - "examples/json/**/*.json"
+      - "**/*.py"
       - "pyproject.toml"
+      - "uv.lock"
+      - "scripts/**"
       - "Makefile"
-      - ".github/workflows/typecheck.yml"
+      - ".github/workflows/**"
 
 jobs:
   typecheck:
     runs-on: ubuntu-latest
-    
+
     steps:
     - uses: actions/checkout@v6
-    
+
     - name: Install uv
       uses: astral-sh/setup-uv@v7
       with:
         version: "latest"
         enable-cache: true
-    
+
     - name: Set up Python
       uses: actions/setup-python@v6
       with:
@@ -49,16 +48,16 @@ jobs:
 
     - name: Install dependencies
       run: uv sync --dev
-    
+
     - name: Run ty type checker
       run: uv run ty check .
-    
+
     - name: Run mypy type checker
       run: |
         uv run mypy -p importobot
         uv run mypy tests
         (cd scripts && uv run mypy -p importobot_scripts)
         (cd scripts && uv run mypy tests)
-    
+
     - name: Minimize uv cache
       run: uv cache prune --ci

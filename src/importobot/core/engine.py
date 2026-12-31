@@ -3,22 +3,43 @@
 from typing import Any
 
 from importobot import exceptions
-from importobot.core.field_definitions import (
-    TEST_DESCRIPTION_FIELDS,
-    TEST_TAG_FIELDS,
-)
+from importobot.core.field_definitions import TEST_DESCRIPTION_FIELDS
 from importobot.core.interfaces import ConversionEngine
 from importobot.core.keyword_generator import GenericKeywordGenerator
-from importobot.core.parsers import GenericTestFileParser
+from importobot.core.keyword_imports import (
+    qualify_shared_keywords,
+    required_libraries,
+)
+from importobot.core.keywords.base_generator import render_tags
+from importobot.core.parsers import GenericTestFileParser, find_tags
 from importobot.core.pattern_matcher import LibraryDetector
+from importobot.core.source_formats import normalize_export
 from importobot.core.templates.blueprints import render_with_blueprints
 from importobot.utils.logging import get_logger
+from importobot.utils.step_processing import extract_step_information
 from importobot.utils.validation import (
     convert_parameters_to_robot_variables,
-    sanitize_robot_string,
+    escape_evaluated_variables,
+    to_robot_argument,
 )
 
 logger = get_logger()
+
+# Lines whose words name no library. SSHLibrary's Login would read as a web login.
+_NOT_KEYWORD_TEXT = ("Login    ", "[Tags]    ", "Fail    ")
+
+
+def _escape_imported(value: Any) -> Any:
+    """Return a copy of JSON data without variable syntax that runs Python."""
+    if isinstance(value, str):
+        return escape_evaluated_variables(value)
+    if isinstance(value, list):
+        return [_escape_imported(item) for item in value]
+    if isinstance(value, dict):
+        return {
+            _escape_imported(key): _escape_imported(item) for key, item in value.items()
+        }
+    return value
 
 
 class GenericConversionEngine(ConversionEngine):
@@ -38,7 +59,10 @@ class GenericConversionEngine(ConversionEngine):
         Args:
             json_data: The JSON data to convert
         """
-        specialized = render_with_blueprints(json_data)
+        json_data = normalize_export(json_data)
+
+        # Escaped before rendering: templates may contain Python of their own.
+        specialized = render_with_blueprints(_escape_imported(json_data))
         if specialized is not None:
             return specialized
 
@@ -46,9 +70,13 @@ class GenericConversionEngine(ConversionEngine):
         tests = self.parser.find_tests(json_data)
 
         # Extract all steps for library detection
-        all_steps = []
+        all_steps: list[dict[str, Any]] = []
         for test in tests:
-            all_steps.extend(self.parser.find_steps(test))
+            all_steps.extend(
+                step
+                for step in self.parser.find_steps(test)
+                if any(extract_step_information(step))
+            )
 
         # Build Robot Framework output
         output_lines = []
@@ -57,11 +85,10 @@ class GenericConversionEngine(ConversionEngine):
         output_lines.append("*** Settings ***")
         output_lines.append(self._extract_documentation(json_data))
 
-        # Tags section
-        tags = self._extract_all_tags(json_data)
+        # Each test has its own tags; these are given beside the tests
+        tags = render_tags(find_tags(json_data, skip=tests))
         if tags:
-            sanitized_tags = [sanitize_robot_string(tag) for tag in tags]
-            output_lines.append(f"Force Tags    {'    '.join(sanitized_tags)}")
+            output_lines.append(f"Force Tags    {tags}")
 
         # Generate test cases
         test_cases_content = []
@@ -92,13 +119,21 @@ class GenericConversionEngine(ConversionEngine):
                 test_cases_content.extend(test_case_lines)
 
         # Also detect from generated Robot Framework content
-        generated_content = "\n".join(test_cases_content)
+        generated_content = "\n".join(
+            line
+            for line in test_cases_content
+            if not line.strip().startswith(_NOT_KEYWORD_TEXT)
+        )
         additional_libraries = LibraryDetector.detect_libraries_from_text(
             generated_content
         )
 
         # Combine all detected libraries
-        all_libraries = detected_libraries.union(additional_libraries)
+        all_libraries = detected_libraries.union(
+            additional_libraries,
+            required_libraries(test_cases_content, detected_libraries),
+        )
+        test_cases_content = qualify_shared_keywords(test_cases_content, all_libraries)
 
         # Libraries - convert enum values to strings for Robot Framework
         output_lines.extend(
@@ -110,7 +145,10 @@ class GenericConversionEngine(ConversionEngine):
         output_lines.extend(test_cases_content)
 
         # Convert parameter placeholders to Robot Framework variables
-        robot_content = "\n".join(output_lines)
+        robot_content = "\n".join(
+            line if line.lstrip().startswith("#") else escape_evaluated_variables(line)
+            for line in output_lines
+        )
         robot_content = convert_parameters_to_robot_variables(robot_content)
 
         return robot_content
@@ -119,11 +157,11 @@ class GenericConversionEngine(ConversionEngine):
         """Extract documentation from common fields."""
         field_name, value = TEST_DESCRIPTION_FIELDS.find_first(data)
         if field_name and value:
-            return f"Documentation    {sanitize_robot_string(value)}"
+            return f"Documentation    {to_robot_argument(value)}"
 
         # Check summary field as well
         if data.get("summary"):
-            return f"Documentation    {sanitize_robot_string(data['summary'])}"
+            return f"Documentation    {to_robot_argument(data['summary'])}"
 
         # Default to first test case when working with synthetic wrappers
         test_cases = data.get("testCases")
@@ -132,34 +170,13 @@ class GenericConversionEngine(ConversionEngine):
             if isinstance(first_case, dict):
                 field_name, value = TEST_DESCRIPTION_FIELDS.find_first(first_case)
                 if field_name and value:
-                    return f"Documentation    {sanitize_robot_string(value)}"
+                    return f"Documentation    {to_robot_argument(value)}"
                 if first_case.get("summary"):
                     summary = first_case["summary"]
-                    return f"Documentation    {sanitize_robot_string(summary)}"
+                    return f"Documentation    {to_robot_argument(summary)}"
 
         # Default documentation when none found
         return "Documentation    Converted test case"
-
-    def _extract_all_tags(self, data: dict[str, Any]) -> list[str]:
-        """Extract tags from anywhere in the JSON structure."""
-        tags = []
-
-        def find_tags(obj: Any) -> None:
-            if isinstance(obj, dict):
-                for key, value in obj.items():
-                    if key in TEST_TAG_FIELDS:
-                        if isinstance(value, list):
-                            tags.extend([str(t) for t in value])
-                        elif value:
-                            tags.append(str(value))
-                    elif isinstance(value, (dict, list)):
-                        find_tags(value)
-            elif isinstance(obj, list):
-                for item in obj:
-                    find_tags(item)
-
-        find_tags(data)
-        return tags
 
 
 __all__ = [

@@ -100,7 +100,7 @@ class TestPublicAPIIntegration:
 
         output = converter.convert_json_data(_make_test_payload())
 
-        assert "Force Tags" in output or "*** Test Cases ***" in output
+        assert "*** Test Cases ***" in output
         assert "Login Test" in output
 
     def test_suggestions_api_workflow(self) -> None:

@@ -1,8 +1,11 @@
 """Tests for generating Robot Framework SSH keywords from various input formats."""
 
+import re
+import shlex
 from typing import Any
 
 import pytest
+from robot.variables import Variables  # type: ignore[import-untyped]
 
 from importobot.core.keywords.generators.ssh_keywords import SSHKeywordGenerator
 
@@ -24,7 +27,7 @@ class TestSSHKeywordGenerator:
         """Test SSH connection keyword generation from ssh command format."""
         test_data = "ssh testuser@example.com"
         result = ssh_generator.generate_connect_keyword(test_data)
-        assert result == "Open Connection    example.com    testuser"
+        assert result == "Open Connection    example.com"
 
     def test_generate_connect_keyword_structured_format(
         self, ssh_generator: SSHKeywordGenerator
@@ -32,7 +35,9 @@ class TestSSHKeywordGenerator:
         """Test SSH connection keyword generation from structured format."""
         test_data = "host: example.com username: testuser password: testpass"
         result = ssh_generator.generate_connect_keyword(test_data)
-        assert result == "Open Connection    example.com    testuser    testpass"
+        assert result == (
+            "Open Connection    example.com\nLogin    testuser    testpass"
+        )
 
     def test_generate_connect_keyword_host_only(
         self, ssh_generator: SSHKeywordGenerator
@@ -180,7 +185,10 @@ class TestSSHDirectoryOperationKeywords:
         result = ssh_generator.generate_directory_operations_keyword(
             test_data, "create"
         )
-        assert result == "Create Directory    /path/to/dir"
+        assert result == (
+            "Execute Command    mkdir -p /path/to/dir\n"
+            "SSHLibrary.Directory Should Exist    /path/to/dir"
+        )
 
     def test_generate_directory_operations_keyword_remove(
         self, ssh_generator: SSHKeywordGenerator
@@ -190,7 +198,10 @@ class TestSSHDirectoryOperationKeywords:
         result = ssh_generator.generate_directory_operations_keyword(
             test_data, "remove"
         )
-        assert result == "Remove Directory    /path/to/dir"
+        assert result == (
+            "Execute Command    rmdir /path/to/dir\n"
+            "SSHLibrary.Directory Should Not Exist    /path/to/dir"
+        )
 
     def test_generate_directory_operations_keyword_list(
         self, ssh_generator: SSHKeywordGenerator
@@ -228,7 +239,10 @@ class TestSSHDirectoryOperationKeywords:
         result = ssh_generator.generate_directory_operations_keyword(
             test_data, "create"
         )
-        assert result == "Create Directory    ${DIRECTORY_PATH}"
+        assert result == (
+            "Execute Command    mkdir -p '${DIRECTORY_PATH}'\n"
+            "SSHLibrary.Directory Should Exist    ${DIRECTORY_PATH}"
+        )
 
     def test_generate_directory_operations_keyword_default_operation(
         self, ssh_generator: SSHKeywordGenerator
@@ -330,7 +344,7 @@ class TestSSHConnectionKeywords:
         combined = "connect to server"
         test_data = "host: example.com username: user"
         result = ssh_generator._generate_connection_keywords(combined, test_data)
-        assert result == "Open Connection    example.com    user"
+        assert result == "Open Connection    example.com"
 
     def test_generate_connection_keywords_close_connection(
         self, ssh_generator: SSHKeywordGenerator
@@ -520,7 +534,10 @@ class TestSSHFileOperationKeywords:
         combined = "create file on server"
         test_data = "file: /path/to/file content: hello world"
         result = ssh_generator._generate_file_operation_keywords(combined, test_data)
-        assert result == "Create File    /path/to/file    hello world"
+        assert result == (
+            "Execute Command    printf '%s' 'hello world' > /path/to/file\n"
+            "SSHLibrary.File Should Exist    /path/to/file"
+        )
 
     def test_generate_file_operation_keywords_create_file_no_content(
         self, ssh_generator: SSHKeywordGenerator
@@ -529,7 +546,10 @@ class TestSSHFileOperationKeywords:
         combined = "create file on server"
         test_data = "file: /path/to/file"
         result = ssh_generator._generate_file_operation_keywords(combined, test_data)
-        assert result == "Create File    /path/to/file"
+        assert result == (
+            "Execute Command    touch /path/to/file\n"
+            "SSHLibrary.File Should Exist    /path/to/file"
+        )
 
     def test_generate_file_operation_keywords_create_file_with_empty_input(
         self, ssh_generator: SSHKeywordGenerator
@@ -538,7 +558,10 @@ class TestSSHFileOperationKeywords:
         combined = "create file on server"
         test_data = ""
         result = ssh_generator._generate_file_operation_keywords(combined, test_data)
-        assert result == "Create File    ${FILE_PATH}    ${CONTENT}"
+        assert result == (
+            "Execute Command    printf '%s' '${CONTENT}' > '${FILE_PATH}'\n"
+            "SSHLibrary.File Should Exist    ${FILE_PATH}"
+        )
 
     def test_generate_file_operation_keywords_file_removal(
         self, ssh_generator: SSHKeywordGenerator
@@ -547,7 +570,10 @@ class TestSSHFileOperationKeywords:
         combined = "remove file from server"
         test_data = "file: /path/to/file"
         result = ssh_generator._generate_file_operation_keywords(combined, test_data)
-        assert result == "Remove File    /path/to/file"
+        assert result == (
+            "Execute Command    rm -f /path/to/file\n"
+            "SSHLibrary.File Should Not Exist    /path/to/file"
+        )
 
     def test_generate_file_operation_keywords_remove_file_with_empty_input(
         self, ssh_generator: SSHKeywordGenerator
@@ -556,7 +582,10 @@ class TestSSHFileOperationKeywords:
         combined = "delete file from server"
         test_data = ""
         result = ssh_generator._generate_file_operation_keywords(combined, test_data)
-        assert result == "Remove File    ${FILE_PATH}"
+        assert result == (
+            "Execute Command    rm -f '${FILE_PATH}'\n"
+            "SSHLibrary.File Should Not Exist    ${FILE_PATH}"
+        )
 
     def test_generate_file_operation_keywords_no_pattern_match(
         self, ssh_generator: SSHKeywordGenerator
@@ -566,6 +595,72 @@ class TestSSHFileOperationKeywords:
         test_data = ""
         result = ssh_generator._generate_file_operation_keywords(combined, test_data)
         assert result == ""
+
+    @pytest.mark.parametrize(
+        ("test_data", "command"),
+        [
+            ("file: /tmp/a;reboot", "rm -f '/tmp/a;reboot'"),
+            ("file: ~/old.log", "rm -f ~/old.log"),
+        ],
+    )
+    def test_remote_commands_quote_paths(
+        self, ssh_generator: SSHKeywordGenerator, test_data: str, command: str
+    ) -> None:
+        """Shell metacharacters are quoted while home expansion still works."""
+        result = ssh_generator.generate_file_removal_keyword(test_data)
+        assert result.splitlines()[0] == f"Execute Command    {command}"
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            r"a\x27;touch pwned;\x27",
+            r"a\u0027;id;\u0027",
+            "a${{chr(39)}};id;${{chr(39)}}",
+            "a${SPACE.replace(chr(32),chr(39))};id",
+            r"C:\new\table",
+            "it's",
+            "a\tb",
+        ],
+    )
+    def test_remote_values_reach_the_shell_unchanged(
+        self, ssh_generator: SSHKeywordGenerator, value: str
+    ) -> None:
+        """Robot must not decode a value back into shell syntax."""
+        result = ssh_generator.generate_file_creation_keyword(
+            f"file: /tmp/a content: {value}"
+        )
+        cells = re.split(r" {2,}|\t", result.splitlines()[0])
+        assert len(cells) == 2
+
+        variables = Variables()
+        variables["${SPACE}"] = " "
+        command = variables.replace_string(cells[1])
+        assert shlex.split(command) == ["printf", "%s", value, ">", "/tmp/a"]
+
+    def test_check_uses_the_same_path_as_the_command(
+        self, ssh_generator: SSHKeywordGenerator
+    ) -> None:
+        """The follow-up check escapes the path for Robot as well."""
+        result = ssh_generator.generate_file_removal_keyword(r"file: /tmp/a\x27b")
+        check = result.splitlines()[1].split("    ")[1]
+        assert Variables().replace_string(check) == r"/tmp/a\x27b"
+
+    def test_file_content_stays_one_robot_argument(
+        self, ssh_generator: SSHKeywordGenerator
+    ) -> None:
+        """Repeated spaces must not split the command into several arguments."""
+        result = ssh_generator.generate_file_creation_keyword(
+            "file: /tmp/a content: x   y"
+        )
+        command = result.splitlines()[0].removeprefix("Execute Command    ")
+        assert command == "printf '%s' 'x ${SPACE} y' > /tmp/a"
+
+    def test_disable_logging_has_no_ssh_keyword(
+        self, ssh_generator: SSHKeywordGenerator
+    ) -> None:
+        """SSHLibrary can start logging but offers no keyword to stop it."""
+        result = ssh_generator._generate_logging_keywords("disable ssh logging", "")
+        assert result.startswith("No Operation  # ")
 
 
 class TestSSHStepKeywords:
@@ -586,7 +681,7 @@ class TestSSHStepKeywords:
         assert result[0] == "# Step: Connect to SSH server"
         assert result[1] == "    # Test Data: host: example.com username: testuser"
         assert result[2] == "# Expected Result: Connection established"
-        assert result[3] == "Open Connection    example.com    testuser"
+        assert result[3] == "Open Connection    example.com"
 
     def test_generate_step_keywords_file_transfer_scenario(
         self, ssh_generator: SSHKeywordGenerator
@@ -634,7 +729,7 @@ class TestSSHStepKeywords:
         assert len(result) == 3
         assert result[0] == "# Step: Perform unknown operation"
         assert result[1] == "    # Test Data: some unknown data"
-        assert result[2] == "No Operation  # SSH operation not recognized"
+        assert result[2] == "Fail    Step not converted: Perform unknown operation"
 
     def test_generate_step_keywords_minimal_step_data(
         self, ssh_generator: SSHKeywordGenerator
@@ -644,7 +739,7 @@ class TestSSHStepKeywords:
         result = ssh_generator.generate_step_keywords(step)
 
         assert len(result) == 1
-        assert result[0] == "No Operation  # SSH operation not recognized"
+        assert result[0] == "Fail    Step not converted: empty step"
 
     def test_generate_step_keywords_directory_operations(
         self, ssh_generator: SSHKeywordGenerator
@@ -656,10 +751,11 @@ class TestSSHStepKeywords:
         }
         result = ssh_generator.generate_step_keywords(step)
 
-        assert len(result) == 3
+        assert len(result) == 4
         assert result[0] == "# Step: Create directory for logs"
         assert result[1] == "    # Test Data: directory: /var/log/myapp"
-        assert result[2] == "Create Directory    /var/log/myapp"
+        assert result[2] == "Execute Command    mkdir -p /var/log/myapp"
+        assert result[3] == "SSHLibrary.Directory Should Exist    /var/log/myapp"
 
     def test_generate_step_keywords_interactive_shell_operations(
         self, ssh_generator: SSHKeywordGenerator

@@ -10,8 +10,7 @@ from typing import Any
 # Export the test generator
 __all__ = ["TestSuiteGenerator"]
 
-from importobot.core.business_domains import BusinessDomainTemplates, TestCaseTemplates
-from importobot.core.keywords_registry import RobotFrameworkKeywordRegistry
+from importobot.core.business_domains import TestCaseTemplates
 from importobot.utils.defaults import (
     KEYWORD_PATTERNS,
     PROGRESS_CONFIG,
@@ -30,9 +29,6 @@ from importobot.utils.test_generation.distributions import (
 from importobot.utils.test_generation.templates import TemplateManager
 
 # Resource limits to prevent exhaustion
-MAX_TOTAL_TESTS = 50000  # Maximum number of tests in a single generation
-MAX_FILE_SIZE_MB = 100  # Maximum size per generated file in MB
-MAX_MEMORY_USAGE_MB = 500  # Maximum memory usage for generation process
 
 
 @dataclass
@@ -83,9 +79,7 @@ class TestSuiteGenerator:
 
     def __init__(self) -> None:
         """Initialize test generator with domain templates and keywords."""
-        self.domain_templates = BusinessDomainTemplates()
         self.test_templates = TestCaseTemplates()
-        self.keyword_registry = RobotFrameworkKeywordRegistry()
         self.template_manager = TemplateManager()
         self.resource_manager = get_resource_manager()
         self.logger = get_logger()
@@ -392,9 +386,11 @@ class TestSuiteGenerator:
 
         # Select appropriate number of steps based on complexity
         if complexity == "very_high":
-            num_steps = random.randint(max(min_steps, 12), max_steps)
-        if complexity == "high":
-            num_steps = random.randint(max(min_steps, 8), min(max_steps, 14))
+            fewest = max(min_steps, 12)
+            num_steps = random.randint(fewest, max(fewest, max_steps))
+        elif complexity == "high":
+            fewest = max(min_steps, 8)
+            num_steps = random.randint(fewest, max(fewest, min(max_steps, 14)))
         else:
             num_steps = random.randint(min_steps, max(min_steps + 4, max_steps - 4))
 
@@ -514,7 +510,6 @@ class TestSuiteGenerator:
         # Create output directory before validation
         Path(output_dir).mkdir(parents=True, exist_ok=True)
 
-        # Comprehensive resource validation
         self.resource_manager.validate_generation_request(total_tests, output_dir)
 
         # Start operation tracking
@@ -653,9 +648,7 @@ class TestSuiteGenerator:
                 filename = f"test_{test_params.category}_{test_id:04d}.json"
                 filepath = Path(test_params.category_info["dir"]) / filename
 
-                self._queue_file_write(filepath, test_case)
-
-                test_params.category_info["count"] += 1
+                self._queue_file_write(filepath, test_case, test_params.category_info)
                 test_id += 1
 
                 # Update progress reporting
@@ -664,9 +657,16 @@ class TestSuiteGenerator:
         # Flush any remaining queued writes
         self._flush_write_queue()
 
-    def _queue_file_write(self, filepath: Path, content: dict[str, Any]) -> None:
-        """Queue a file write operation for batching."""
-        self._file_write_queue.append({"filepath": filepath, "content": content})
+    def _queue_file_write(
+        self,
+        filepath: Path,
+        content: dict[str, Any],
+        category_info: CategoryInfo | None = None,
+    ) -> None:
+        """Queue a file write for batching; a successful write is counted."""
+        self._file_write_queue.append(
+            {"filepath": filepath, "content": content, "category_info": category_info}
+        )
 
         # Batch write based on configured batch size
         if len(self._file_write_queue) >= PROGRESS_CONFIG.file_write_batch_size:
@@ -752,6 +752,9 @@ class TestSuiteGenerator:
             self.logger.error("Failed to write %s: %s", item["filepath"], error)
             return
 
+        category_info = item.get("category_info")
+        if category_info is not None:
+            category_info["count"] += 1
         reporter.report_batch_progress(index, queue_size)
 
     def _gen_builtin_conversion_data(

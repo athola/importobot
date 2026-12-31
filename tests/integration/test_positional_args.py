@@ -11,7 +11,7 @@ from importobot.cli.handlers import InputType, detect_input_type
 class TestPositionalArgsIntegration:
     """Integration tests for positional arguments with real files."""
 
-    def testdetect_input_type_file(self) -> None:
+    def test_detect_input_type_file(self) -> None:
         """Tests file type detection with real file."""
         sample_json_data: dict[str, Any] = {"tests": []}
 
@@ -27,7 +27,7 @@ class TestPositionalArgsIntegration:
             assert input_type == InputType.FILE
             assert files == [str(test_file)]
 
-    def testdetect_input_type_directory(self) -> None:
+    def test_detect_input_type_directory(self) -> None:
         """Tests directory type detection with real directory."""
         with tempfile.TemporaryDirectory() as temp_dir:
             input_type, files = detect_input_type(temp_dir)
@@ -35,7 +35,7 @@ class TestPositionalArgsIntegration:
             assert input_type == InputType.DIRECTORY
             assert files == [temp_dir]
 
-    def testdetect_input_type_wildcard_single_match(self) -> None:
+    def test_detect_input_type_wildcard_single_match(self) -> None:
         """Tests wildcard detection with single matching file."""
         sample_json_data: dict[str, Any] = {"tests": []}
 
@@ -54,7 +54,7 @@ class TestPositionalArgsIntegration:
             assert len(files) == 1
             assert str(test_file) in files
 
-    def testdetect_input_type_wildcard_multiple_matches(self) -> None:
+    def test_detect_input_type_wildcard_multiple_matches(self) -> None:
         """Tests wildcard detection with multiple matching files."""
         sample_json_data: dict[str, Any] = {"tests": []}
 
@@ -79,7 +79,7 @@ class TestPositionalArgsIntegration:
             for i in range(3):
                 assert str(temp_path / f"test{i}.json") in files
 
-    def testdetect_input_type_recursive_wildcard(self) -> None:
+    def test_detect_input_type_recursive_wildcard(self) -> None:
         """Tests recursive wildcard detection."""
         sample_json_data: dict[str, Any] = {"tests": []}
 
@@ -103,7 +103,7 @@ class TestPositionalArgsIntegration:
             assert str(temp_path / "test1.json") in files
             assert str(sub_dir / "test2.json") in files
 
-    def testdetect_input_type_wildcard_no_matches(self) -> None:
+    def test_detect_input_type_wildcard_no_matches(self) -> None:
         """Tests wildcard with no matching files."""
         with tempfile.TemporaryDirectory() as temp_dir:
             temp_path = Path(temp_dir)
@@ -118,7 +118,7 @@ class TestPositionalArgsIntegration:
             assert input_type == InputType.ERROR
             assert not files
 
-    def testdetect_input_type_nonexistent_file(self, tmp_path: Path) -> None:
+    def test_detect_input_type_nonexistent_file(self, tmp_path: Path) -> None:
         """Tests detection of nonexistent file."""
         nonexistent_file = tmp_path / "nonexistent" / "file.json"
         input_type, files = detect_input_type(str(nonexistent_file))
@@ -126,7 +126,7 @@ class TestPositionalArgsIntegration:
         assert input_type == InputType.ERROR
         assert files == []
 
-    def testdetect_input_type_case_insensitive_json(self) -> None:
+    def test_detect_input_type_case_insensitive_json(self) -> None:
         """Tests wildcard detection with case-insensitive JSON extensions."""
         sample_json_data: dict[str, Any] = {"tests": []}
 
@@ -147,7 +147,7 @@ class TestPositionalArgsIntegration:
             for i in range(1, 4):
                 assert any(f"test{i}." in f for f in files)
 
-    def testdetect_input_type_mixed_extensions(self) -> None:
+    def test_detect_input_type_mixed_extensions(self) -> None:
         """Tests wildcard with mixed file extensions, only JSON should match."""
         sample_json_data: dict[str, Any] = {"tests": []}
 

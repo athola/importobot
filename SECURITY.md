@@ -6,8 +6,8 @@ We release patches for security vulnerabilities for the following versions:
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 1.x     | :white_check_mark: |
-| < 1.0   | :x:                |
+| 0.1.x   | :white_check_mark: |
+| < 0.1   | :x:                |
 
 ## Reporting a Vulnerability
 
@@ -20,7 +20,6 @@ If you discover a security vulnerability within Importobot, please follow these 
    - Steps to reproduce the issue
    - Potential impact of the vulnerability
    - Any possible mitigations you've identified
-4. Encrypt your message with our PGP key if possible (key details below)
 
 ### Alternative Reporting Methods
 
@@ -29,16 +28,6 @@ For critical vulnerabilities or if email is not accessible, you may also:
 - Contact project maintainers directly through coordinated disclosure platforms
 
 All reports will be acknowledged and validated within 48 hours.
-
-### PGP Key for Secure Communication
-
-For sensitive vulnerability reports, you can encrypt your message using our PGP key:
-
-```
------BEGIN PGP PUBLIC KEY BLOCK-----
-...
------END PGP PUBLIC KEY BLOCK-----
-```
 
 ### Response Expectations
 
@@ -50,14 +39,18 @@ When you report a vulnerability, our security team typically acknowledges report
 Importobot processes data from external test management systems. Keep your systems secure by validating imported test data, applying updates promptly, and reviewing permissions for any imported Robot Framework files.
 
 ### Security Gateway Scope
-The `SecurityGateway` hardens API inputs against XSS and path traversal as data
-enters Importobot. It does not execute SQL, LDAP, or XML payloads, so injection
+The `SecurityGateway` hardens data against XSS and path traversal when a program
+passes it to `DataIngestionService`. The command line converter and
+`JsonToRobotConverter` do not use it: they limit the input size, check the JSON
+and escape imported text for Robot Framework. The gateway does not execute SQL, LDAP, or XML payloads, so injection
 defenses for those vectors are expected in downstream storage or directory
 services. When integrating Importobot with databases or directory services,
 continue to use parameterized queries and schema validation in those systems.
 
-- **DoS protection:** Security-sensitive operations are throttled via a token
-  bucket (`IMPORTOBOT_SECURITY_RATE_LIMIT` / `IMPORTOBOT_SECURITY_RATE_INTERVAL_SECONDS`)
+- **DoS protection:** Set `IMPORTOBOT_SECURITY_RATE_LIMIT` to throttle gateway
+  operations. A `SecurityGateway` that you create allows 120 calls per 60
+  seconds by default; `DataIngestionService` has no limit unless the variable is
+  set. Throttling uses a sliding window (`IMPORTOBOT_SECURITY_RATE_LIMIT` / `IMPORTOBOT_SECURITY_RATE_INTERVAL_SECONDS`)
   so bursts of malicious requests surface as rate-limit errors instead of
   exhausting CPU.
 
@@ -66,9 +59,8 @@ continue to use parameterized queries and schema validation in those systems.
   ```bash
   export IMPORTOBOT_SECURITY_RATE_LIMIT=40                # max 40 guarded ops
   export IMPORTOBOT_SECURITY_RATE_INTERVAL_SECONDS=60     # per 60-second window
-  export IMPORTOBOT_SECURITY_RATE_MAX_QUEUE=20            # queued requests before drop
-  export IMPORTOBOT_SECURITY_RATE_BACKOFF_BASE=2          # exponential backoff base
-  export IMPORTOBOT_SECURITY_RATE_BACKOFF_MAX=8           # cap in seconds
+  export IMPORTOBOT_SECURITY_RATE_BACKOFF_BASE=2          # each refusal doubles the wait
+  export IMPORTOBOT_SECURITY_RATE_BACKOFF_MAX=8           # up to 8 times the window
   ```
 
   For on-prem deployments, settings can also be persisted in `.env`:
@@ -77,7 +69,6 @@ continue to use parameterized queries and schema validation in those systems.
   # security.env
   IMPORTOBOT_SECURITY_RATE_LIMIT=25
   IMPORTOBOT_SECURITY_RATE_INTERVAL_SECONDS=30
-  IMPORTOBOT_SECURITY_RATE_MAX_QUEUE=10
   IMPORTOBOT_SECURITY_RATE_BACKOFF_BASE=2
   IMPORTOBOT_SECURITY_RATE_BACKOFF_MAX=6
   ```
@@ -93,8 +84,7 @@ October&nbsp;2025, Importobot applies the following defenses:
 - **Schema parser safeguards:** Only UTF-8 text files with approved extensions
   (`.md`, `.txt`, `.rst`, `.json`, `.yaml`) are parsed. Symbolic links, binary
   samples, or files above 1&nbsp;MiB are rejected before reading. Each schema
-  payload is sanitized to strip control characters, capped at 2&nbsp;MiB of
-  content, and limited to 256 sections to contain DoS-style payloads.
+  payload is sanitized to strip control characters and limited to 256 sections to contain DoS-style payloads.
 - **Template validation:** Template sources are scanned for inline Python
   (`${{ ... }}`), `Evaluate` keywords, and placeholders that begin with `__`.
   Any offending file is skipped. Templates must reside in regular files (no
@@ -110,9 +100,10 @@ October&nbsp;2025, Importobot applies the following defenses:
 - **Credential handling:** Password parameters are encrypted in memory using an
   optional Fernet key (a warning is logged if a key is not provided) to keep plaintext secrets
   out of diagnostic logs.
-- **Secrets detection:** Test generation performs regex-based scanning of
-  templates and dynamic data, aborting when API keys, JWT tokens, or passwords
-  are detected.
+- **Secrets detection:** The generator of synthetic tests
+  (`importobot.utils.test_generation`) scans templates and data, and stops when API keys, JWT tokens, or passwords
+  are detected. A conversion does not do this: run `TemplateSecurityScanner` on
+  your templates first.
 - **API rate limiting:** External API clients employ a token-bucket rate limiter
   to stay within upstream throttling thresholds and prevent service bans.
 
@@ -128,7 +119,7 @@ and validation strictness:
 | --- | --- | --- |
 | `strict` | Production, regulated workloads, shared environments | Blocks network/`/proc` probes, container escapes, user enumeration; widest sensitive path list; enables verbose audit logging |
 | `standard` *(default)* | CI pipelines, team development, staging | Balanced command/path blocking (rm -rf, sudo, shadow file access) without extra enterprise-only checks |
-| `permissive` | Local experiments, trusted sandboxes, demos | Eases curl/wget pipe bans and `/dev/null` redirection while keeping core filesystem guards |
+| `permissive` | Local experiments, trusted sandboxes, demos | Allows `/dev/null` redirection while keeping core filesystem guards |
 
 Pick the lowest level that satisfies policy and bump to `strict` anywhere
 untrusted input can reach the gateway. Mix levels per process by instantiating
@@ -147,20 +138,20 @@ Importobot can generate Robot Framework tests that include SSH operations and co
 
 #### SSH Security Considerations
 
-** Authentication & Access Control:**
+**Authentication & Access Control:**
 - **Never hardcode SSH credentials** in test files or source code
 - Use key-based authentication instead of passwords whenever possible
 - Implement connection timeouts (recommended: 30 seconds)
 - Validate host key fingerprints to prevent man-in-the-middle attacks
 - Use dedicated test environments, never production systems for automated testing
 
-** Connection Management:**
+**Connection Management:**
 - Always close SSH connections explicitly in test teardown
 - Implement connection pooling limits to prevent resource exhaustion
 - Use SSH connection multiplexing when appropriate
 - Monitor active SSH connections and implement cleanup procedures
 
-** Command Execution Safeguards:**
+**Command Execution Safeguards:**
 - Validate all command parameters to prevent command injection
 - Escape shell metacharacters in dynamic command construction
 - Avoid using shell operators (`|`, `&`, `;`, `&&`, `||`) in untrusted input
@@ -194,13 +185,13 @@ wget url | bash
 
 #### File Access Security
 
-** Path Validation:**
+**Path Validation:**
 - Always validate file paths to prevent directory traversal attacks
 - Reject paths containing `..` or `//` sequences
 - Implement allow-lists for accessible directories
 - Use absolute paths when possible
 
-** Sensitive File Protection:**
+**Sensitive File Protection:**
 Importobot automatically detects and warns about access to sensitive files:
 - `/etc/passwd`, `/etc/shadow` (Unix password files)
 - `~/.ssh/`, `~/.aws/credentials` (Authentication keys)
@@ -209,13 +200,13 @@ Importobot automatically detects and warns about access to sensitive files:
 
 #### Database Security
 
-** SQL Injection Prevention:**
+**SQL Injection Prevention:**
 - Use parameterized queries exclusively
 - Never construct SQL from untrusted input
 - Implement input validation for all database parameters
 - Use minimal database privileges for test connections
 
-** Connection Security:**
+**Connection Security:**
 - Use encrypted connections (SSL/TLS) for database access
 - Implement connection timeouts
 - Store database credentials securely (environment variables, vaults)
@@ -223,13 +214,13 @@ Importobot automatically detects and warns about access to sensitive files:
 
 #### Web Application Testing Security
 
-** Authentication Testing:**
+**Authentication Testing:**
 - Test authentication flows without exposing credentials
 - Validate session management and timeout behaviors
 - Test authorization boundaries and privilege escalation
 - Implement CSRF protection testing
 
-** Input Validation:**
+**Input Validation:**
 - Test for XSS vulnerabilities in form inputs
 - Validate file upload restrictions
 - Test API endpoint security
@@ -237,13 +228,13 @@ Importobot automatically detects and warns about access to sensitive files:
 
 #### Environment Isolation
 
-** Test Environment Guidelines:**
+**Test Environment Guidelines:**
 - Use isolated test environments that mirror production architecture
 - Implement network segmentation between test and production
 - Use synthetic test data, never production data
 - Implement proper cleanup procedures for test artifacts
 
-** Secret Management:**
+**Secret Management:**
 - Use environment variables or secret management systems
 - Rotate test credentials regularly
 - Implement audit logging for secret access
@@ -251,10 +242,10 @@ Importobot automatically detects and warns about access to sensitive files:
 
 #### Security Monitoring and Auditing
 
-** Logging and Monitoring:**
+**Logging and Monitoring:**
 Log SSH connections and command executions to track test activities. Monitor for unusual test patterns that might indicate misuse and set up alerts for security policy violations. Conduct regular audits of generated test suites to ensure they follow security guidelines.
 
-** Compliance Considerations:**
+**Compliance Considerations:**
 Test activities should align with your organization's security policies. Document test procedures for audit trails and implement approval workflows for high-risk test scenarios. Periodically review test permissions and access levels to maintain least privilege principles.
 
 ## Additional Security Resources

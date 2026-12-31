@@ -2,10 +2,11 @@
 
 import json
 import os
+from pathlib import Path
 from typing import Any
 
 from importobot import exceptions
-from importobot.services.performance_cache import get_performance_cache
+from importobot.config import MAX_JSON_SIZE_MB
 from importobot.utils.validation import validate_safe_path
 
 _MULTI_TEST_CONTAINER_KEY = "testCases"
@@ -22,7 +23,7 @@ def load_json_file(json_file_path: str | None) -> dict[str, Any]:
 
     Raises:
         ValidationError: For invalid file paths or non-dictionary data
-        FileNotFoundError: If file doesn't exist
+        FileNotFound: If file doesn't exist
         json.JSONDecodeError: If file contains invalid JSON
         FileAccessError: For file permission or access issues
     """
@@ -31,6 +32,13 @@ def load_json_file(json_file_path: str | None) -> dict[str, Any]:
 
     # Ensure file exists
     _check_file_exists(validated_path)
+
+    size_mb = os.path.getsize(validated_path) / 1024**2
+    if size_mb > MAX_JSON_SIZE_MB:
+        raise exceptions.ValidationError(
+            f"{validated_path} is {size_mb:.1f} MB, over the limit of "
+            f"{MAX_JSON_SIZE_MB} MB. Set IMPORTOBOT_MAX_JSON_SIZE_MB to raise it."
+        )
 
     # Load and process JSON data
     return _load_and_process_json_data(validated_path)
@@ -59,8 +67,8 @@ def _validate_file_path_input(json_file_path: str | None) -> str:
     if not json_file_path.strip():
         raise ValueError("File path cannot be empty or None")
 
-    # Validate path safety
-    return validate_safe_path(json_file_path)
+    # People name their own files here, so "../x.json" is resolved, not refused
+    return validate_safe_path(str(Path(json_file_path).resolve()))
 
 
 def _check_file_exists(file_path: str) -> None:
@@ -70,10 +78,10 @@ def _check_file_exists(file_path: str) -> None:
         file_path: Path to check
 
     Raises:
-        FileNotFoundError: If file doesn't exist
+        FileNotFound: If file doesn't exist
     """
     if not os.path.exists(file_path):
-        raise FileNotFoundError(f"Could not find JSON file: {file_path}")
+        raise exceptions.FileNotFound(f"Could not find JSON file: {file_path}")
 
 
 def _load_and_process_json_data(file_path: str) -> dict[str, Any]:
@@ -92,7 +100,7 @@ def _load_and_process_json_data(file_path: str) -> dict[str, Any]:
     """
     try:
         raw_data = _read_json_file(file_path)
-        return _process_json_structure(raw_data)
+        return process_json_structure(raw_data)
     except json.JSONDecodeError as e:
         raise json.JSONDecodeError(
             f"JSON file appears to be corrupted at line {e.lineno}, "
@@ -101,6 +109,8 @@ def _load_and_process_json_data(file_path: str) -> dict[str, Any]:
             e.doc,
             e.pos,
         ) from e
+    except UnicodeDecodeError as e:
+        raise exceptions.ParseError(f"{file_path} is not UTF-8 text: {e}") from e
     except PermissionError as e:
         raise exceptions.FileAccessError(
             f"Permission denied accessing file: {file_path}"
@@ -118,11 +128,12 @@ def _read_json_file(file_path: str) -> Any:
     Returns:
         Raw JSON data
     """
-    with open(file_path, encoding="utf-8") as f:
+    # "-sig" skips the byte order mark that Windows programs write
+    with open(file_path, encoding="utf-8-sig") as f:
         return json.load(f)
 
 
-def _process_json_structure(data: dict[str, Any] | list[Any]) -> dict[str, Any]:
+def process_json_structure(data: dict[str, Any] | list[Any]) -> dict[str, Any]:
     """Process JSON data structure and validate format.
 
     Args:
@@ -158,9 +169,3 @@ def _process_json_structure(data: dict[str, Any] | list[Any]) -> dict[str, Any]:
         raise exceptions.ValidationError("JSON content must be a dictionary or array.")
 
     return data
-
-
-def dumps_cached(data: Any) -> str:
-    """Serialize data to JSON using the shared performance cache."""
-    cache = get_performance_cache()
-    return cache.get_cached_json_string(data)

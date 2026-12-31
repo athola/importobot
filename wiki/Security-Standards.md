@@ -15,7 +15,7 @@ All external input must be treated as untrusted and validated before use.
 
 Careless file handling can lead to data exposure or corruption.
 
-- **Temporary Files**: Always create temporary files with restrictive permissions (`0600`). Use helpers like `temporary_json_file` which handle this automatically.
+- **Temporary Files**: Always create temporary files with restrictive permissions (`0600`). `tempfile` does this by default.
 - **File Permissions**: Never write sensitive data to world-readable paths (e.g., `/tmp`). When writing to user-specific locations, use project-specific subdirectories.
 - **Path Normalization**: Before use, all file paths must be normalized with `Path.resolve()` to prevent symbolic link vulnerabilities.
 - **Atomic Operations**: To prevent data corruption from partial writes, use atomic move/copy operations with rollback mechanisms.
@@ -38,15 +38,15 @@ Error messages can be a source of information leakage.
 ## Dependency Management
 
 Vulnerabilities in dependencies are a major risk.
-- **Scanning**: We use Bandit and Safety to scan for vulnerabilities in our codebase and dependencies. These scans run weekly and on every pull request.
+- **Scanning**: We use Bandit and pip-audit to scan for vulnerabilities in our codebase and dependencies. Both run on pull requests to `main` that change code, tests or dependencies.
 - **Unsafe Primitives**: Avoid dangerous Python primitives like `eval()`, `exec()`, and `pickle` with untrusted data.
-- **Pinning**: All runtime dependencies must be pinned to specific versions in `pyproject.toml` and `uv.lock` to ensure reproducible and secure builds.
+- **Pinning**: `pyproject.toml` gives the lowest version that works, and `uv.lock` pins the exact versions for development and CI. Commit both together.
 - **SBOM**: A Software Bill of Materials (SBOM) should be generated for each release to meet compliance requirements.
 
 ## CI/CD Security
 
 Our CI/CD pipeline is a critical control point for security.
-- The `.github/workflows/security.yml` workflow automatically runs multiple security checks (Bandit, Safety, SQL pattern detection, credential scanning) on every push and pull request.
+- The `.github/workflows/security.yml` workflow automatically runs multiple security checks (Bandit, pip-audit, SQL pattern detection, credential scanning) on pull requests to `main`, and on `main` itself.
 - A failure in this workflow is a release blocker and must be investigated and fixed before merging. The artifacts from the scan are saved to provide an audit trail.
 
 ## Operational Checklist

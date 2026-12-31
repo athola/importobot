@@ -11,6 +11,8 @@ from importobot.cli.handlers import handle_api_ingest
 from importobot.config import APIIngestConfig
 from importobot.medallion.interfaces.enums import SupportedFormat
 
+SAMPLE_TOKEN = "alpha-access-hash-1234"
+
 
 class DummyClient:
     """Simple client that yields predefined payloads."""
@@ -35,7 +37,7 @@ def make_args(**overrides: object) -> Namespace:
     defaults: dict[str, object] = {
         "fetch_format": SupportedFormat.JIRA_XRAY,
         "api_url": "https://jira.example/rest",
-        "api_tokens": ["token"],
+        "api_tokens": [SAMPLE_TOKEN],
         "api_user": "jira-user",
         "project": "JIRA",
         "input_dir": None,
@@ -51,32 +53,11 @@ def make_args(**overrides: object) -> Namespace:
     return Namespace(**defaults)
 
 
-@pytest.fixture
-def fake_config(monkeypatch: pytest.MonkeyPatch) -> APIIngestConfig:
-    """Provide a configuration fixture and patch resolver to return it."""
-    config = APIIngestConfig(
-        fetch_format=SupportedFormat.JIRA_XRAY,
-        api_url="https://jira.example/rest",
-        tokens=["token"],
-        user="jira-user",
-        project_name="JIRA",
-        project_id=None,
-        output_dir=Path.cwd(),
-        max_concurrency=None,
-        insecure=False,
-    )
-
-    monkeypatch.setattr(
-        "importobot.cli.handlers.resolve_api_ingest_config", lambda args: config
-    )
-    return config
-
-
 def test_handle_api_ingest_writes_payload(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """Handler should stream payloads to a single JSON file."""
-    payloads = [
+    payloads: list[dict[str, object]] = [
         {"items": [{"id": 1}], "page": 1, "total": 2},
         {"items": [{"id": 2}], "page": 2, "total": 2},
     ]
@@ -117,7 +98,7 @@ def test_handler_provides_progress_feedback(
                 calls.append(payload)
                 yield payload
 
-    payloads = [
+    payloads: list[dict[str, object]] = [
         {"items": [{"id": "A"}], "page": 1, "total": 3},
         {"items": [{"id": "B"}], "page": 2, "total": 3},
         {"items": [{"id": "C"}], "page": 3, "total": 3},

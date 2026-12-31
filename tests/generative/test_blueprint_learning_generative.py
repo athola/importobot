@@ -23,13 +23,11 @@ def _restrict_cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 def reset_registry_state() -> Iterator[None]:
     registry.TEMPLATE_REGISTRY.clear()
     registry.KNOWLEDGE_BASE.clear()
-    registry.KEYWORD_LIBRARY.clear()
     registry.RESOURCE_IMPORTS.clear()
     registry.TEMPLATE_STATE["base_dir"] = None
     yield
     registry.TEMPLATE_REGISTRY.clear()
     registry.KNOWLEDGE_BASE.clear()
-    registry.KEYWORD_LIBRARY.clear()
     registry.RESOURCE_IMPORTS.clear()
     registry.TEMPLATE_STATE["base_dir"] = None
 
@@ -45,7 +43,7 @@ def _safe_placeholder() -> st.SearchStrategy[str]:
     tail = st.text(alphabet=body_chars, min_size=0, max_size=5)
     return (
         st.tuples(head, tail)
-        .map(lambda parts: "".join(parts))
+        .map("".join)
         .filter(lambda name: not name.startswith("__"))
     )
 
@@ -101,7 +99,13 @@ def robot_templates(draw: DrawFn) -> tuple[str, str]:
     return content, command_token
 
 
-@settings(max_examples=60, suppress_health_check=[HealthCheck.function_scoped_fixture])
+@settings(
+    max_examples=60,
+    suppress_health_check=[
+        HealthCheck.function_scoped_fixture,
+        HealthCheck.too_slow,
+    ],
+)
 @given(template_data=robot_templates())
 @example(
     template_data=(

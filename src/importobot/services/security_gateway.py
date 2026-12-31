@@ -1,6 +1,6 @@
 """Security gateway service for API input validation and sanitization.
 
-Implements centralized security hardening identified in the staff review:
+Implements centralized security hardening:
 - Centralized input sanitization at API boundaries
 - JSON deserialization with validation
 - Unified security checks across file operations
@@ -8,8 +8,8 @@ Implements centralized security hardening identified in the staff review:
 
 from __future__ import annotations
 
+import html
 import json
-import os
 import re
 import threading
 import time
@@ -22,8 +22,10 @@ from typing import (
     TypedDict,
 )
 
+from importobot.exceptions import SecurityError
 from importobot.services.security_types import SecurityLevel
 from importobot.services.validation_service import ValidationService
+from importobot.utils.env import float_from_env, int_from_env
 from importobot.utils.logging import get_logger
 from importobot.utils.security import SecurityValidator
 from importobot.utils.validation import (
@@ -59,27 +61,46 @@ INLINE_EVENT_HANDLER_PATTERN = (
     r"touchstart|unload|wheel)\s*="
 )
 
+# Element names of HTML, SVG and MathML. Test steps use other bare names in angle
+# brackets, such as <username>, as placeholders for a value.
+_MARKUP_NAMES = """
+    a abbr acronym address animate animatemotion animatetransform annotation-xml
+    applet area article aside audio b base basefont bdi bdo bgsound big blink
+    blockquote body br button canvas caption center circle cite code col colgroup
+    data datalist dd defs del desc details dfn dialog dir div dl dt ellipse em embed
+    fieldset figcaption figure font footer foreignobject form frame frameset g h1 h2
+    h3 h4 h5 h6 head header hgroup hr html i iframe image img input ins isindex kbd
+    keygen label legend li line link listing main map mark marquee math menu menuitem
+    meta meter nav nobr noembed noframes noscript object ol optgroup option output p
+    param path picture plaintext polygon polyline portal pre progress q rb rect rp rt
+    rtc ruby s samp script search section select set slot small source spacer span
+    strike strong style sub summary sup svg switch symbol table tbody td template
+    text textarea tfoot th thead time title tr track tspan tt u ul use var video wbr
+    xmp
+"""
+_MARKUP_ELEMENTS = frozenset(_MARKUP_NAMES.split())
+_PLACEHOLDER = re.compile(r"<([^\W\d_][\w.-]*)((?: [\w.-]+)*)>")
+_TAG = re.compile(r"<(?:[/!?a-zA-Z]|\s*/?\s*script\b)[^>]*>", re.IGNORECASE)
+
+# A call such as os.system(cmd). Ordinary text writes "the system (staging)" or
+# "system(s)", so without the dot a space needs a quoted or variable argument.
+_SYSTEM_CALL = r"\.system\s*\(|system(?:\((?!s\))|\s+\(\s*\\*['\"$])"
+
 logger = get_logger()
 
 
-def _int_from_env(var_name: str, default: int) -> int:
-    raw = os.getenv(var_name)
-    if raw is None:
-        return default
-    try:
-        return int(raw)
-    except ValueError:
-        return default
+def _escape_placeholder(match: re.Match[str]) -> str:
+    """Escape ``<username>`` so that the sanitizer does not take it for a tag."""
+    if match[1].lower() in _MARKUP_ELEMENTS:
+        return match[0]
+    return html.escape(match[0], quote=False)
 
 
-def _float_from_env(var_name: str, default: float) -> float:
-    raw = os.getenv(var_name)
-    if raw is None:
-        return default
-    try:
-        return float(raw)
-    except ValueError:
-        return default
+def _same_text(sanitized: str, original: str) -> bool:
+    """Return whether sanitizing only rewrote characters and removed nothing."""
+    original = original.replace("\r\n", "\n").replace("\r", "\n")
+    sanitized = html.unescape(sanitized.replace("\r\n", "\n").replace("\r", "\n"))
+    return sanitized in (original, html.unescape(original))
 
 
 class _SecurityRateLimiter:
@@ -105,7 +126,8 @@ class _SecurityRateLimiter:
         """
         self._max_calls = max_calls
         self._interval = interval
-        self._max_queue_size = max_queue_size or max_calls
+        # A shorter queue would drop events before the limit is reached
+        self._max_queue_size = max(max_queue_size or max_calls, max_calls)
         self._backoff_base = backoff_base
         self._max_backoff_multiplier = max_backoff_multiplier
         self._events: dict[str, deque[float]] = {}
@@ -184,9 +206,7 @@ class SecurityGateway:
             self.security_level = SecurityLevel.from_string(security_level)
         else:
             self.security_level = security_level
-        self.security_validator = SecurityValidator(
-            security_level=self.security_level.value
-        )
+        self.security_validator = SecurityValidator(security_level=self.security_level)
         self.validation_service = ValidationService(
             security_level=self.security_level.value
         )
@@ -199,16 +219,16 @@ class SecurityGateway:
         max_calls = (
             rate_limit_max_calls
             if rate_limit_max_calls is not None
-            else _int_from_env("IMPORTOBOT_SECURITY_RATE_LIMIT", 120)
+            else int_from_env("IMPORTOBOT_SECURITY_RATE_LIMIT", 120)
         )
         interval = (
             rate_limit_interval_seconds
             if rate_limit_interval_seconds is not None
-            else _float_from_env("IMPORTOBOT_SECURITY_RATE_INTERVAL_SECONDS", 60.0)
+            else float_from_env("IMPORTOBOT_SECURITY_RATE_INTERVAL_SECONDS", 60.0)
         )
-        max_queue_size = _int_from_env("IMPORTOBOT_SECURITY_RATE_MAX_QUEUE", max_calls)
-        backoff_base = _float_from_env("IMPORTOBOT_SECURITY_RATE_BACKOFF_BASE", 2.0)
-        max_backoff_multiplier = _float_from_env(
+        max_queue_size = int_from_env("IMPORTOBOT_SECURITY_RATE_MAX_QUEUE", max_calls)
+        backoff_base = float_from_env("IMPORTOBOT_SECURITY_RATE_BACKOFF_BASE", 2.0)
+        max_backoff_multiplier = float_from_env(
             "IMPORTOBOT_SECURITY_RATE_BACKOFF_MAX", 8.0
         )
         if max_calls and max_calls > 0 and interval > 0:
@@ -227,7 +247,7 @@ class SecurityGateway:
 
         # NOTE: This gateway hardens XSS vectors at API boundaries. SQL injection,
         # LDAP injection, and XXE are out of scope because this service neither
-        # executes database or directory queries nor processes XML payloads—it
+        # executes database or directory queries nor processes XML payloads. It
         # only receives JSON and delegates data storage to downstream layers with
         # their own validators.
 
@@ -252,12 +272,14 @@ class SecurityGateway:
                 re.compile(r"vbscript\s*:", re.IGNORECASE),
                 "VBScript protocol detected",
             ),
+            # Bounded, because an open repetition takes quadratic time
             (
-                re.compile(r"data\s*:[^;]+;?base64", re.IGNORECASE),
+                re.compile(r"data\s*:\s*(?:;\s*|[^\s,;]){0,200}base64", re.IGNORECASE),
                 "Base64-encoded data URI detected",
             ),
+            # An address, not a label such as "Select file: invoice.pdf"
             (
-                re.compile(r"file\s*:", re.IGNORECASE),
+                re.compile(r"\bfile\s*:(?:[\\/%]|[a-z][:|])", re.IGNORECASE),
                 "File protocol reference detected",
             ),
             (
@@ -285,7 +307,7 @@ class SecurityGateway:
                 "Dangerous file deletion command detected",
             ),
             (
-                re.compile(r";\s*(?:rm|del|format)\s+", re.IGNORECASE),
+                re.compile(r";\s*(?:(?:rm|del)\s+|format\s+[a-z]:)", re.IGNORECASE),
                 "Dangerous chained command detected",
             ),
         ]
@@ -296,8 +318,13 @@ class SecurityGateway:
         return [
             (re.compile(r"eval\s*\(", re.IGNORECASE), "JavaScript eval detected"),
             (re.compile(r"exec\s*\(", re.IGNORECASE), "Python exec detected"),
-            (re.compile(r"system\s*\(", re.IGNORECASE), "System command detected"),
-            (re.compile(r"subprocess", re.IGNORECASE), "Subprocess usage detected"),
+            (re.compile(_SYSTEM_CALL, re.IGNORECASE), "System command detected"),
+            (
+                re.compile(
+                    r"\bsubprocess\.\w|\b(?:import|from)\s+subprocess\b", re.IGNORECASE
+                ),
+                "Subprocess usage detected",
+            ),
             (re.compile(r"__import__", re.IGNORECASE), "Dynamic import detected"),
             (
                 re.compile(r"rm\s+-rf", re.IGNORECASE),
@@ -400,7 +427,9 @@ class SecurityGateway:
                 "input_type": input_type,
                 "correlation_id": correlation_id,
             }
-        except Exception as e:
+        except (ValueError, OSError, TypeError, SecurityError) as e:
+            # Only failures caused by the input. Catching ``Exception`` would
+            # report programming errors as invalid input.
             logger.error("Security gateway error: %s", e, extra=log_extra)
             raise SecurityError(f"Security validation failed: {e}") from e
 
@@ -516,12 +545,13 @@ class SecurityGateway:
         issues: list[str] = []
         seen: set[str] = set()
         original = data
+        markup = _PLACEHOLDER.sub(_escape_placeholder, data)
 
         # Apply HTML sanitization using optimized bleach when available,
         # otherwise use lightweight regex-based sanitization.
         if _BLEACH_AVAILABLE and bleach is not None:
             sanitized_string = bleach.clean(
-                data,
+                markup,
                 tags=[],
                 attributes={},
                 protocols=[],
@@ -535,7 +565,10 @@ class SecurityGateway:
                 )
                 _BleachState.warned = True
             # Lightweight regex-based sanitization for performance
-            sanitized_string = re.sub(r"<[^>]*>", "", data)
+            # Nothing after the last ">" can be a tag; searching there for the
+            # end of each "<" would take quadratic time
+            end = markup.rfind(">") + 1
+            sanitized_string = _TAG.sub("", markup[:end]) + markup[end:]
             sanitized_string = re.sub(
                 INLINE_EVENT_HANDLER_PATTERN,
                 "",
@@ -543,7 +576,9 @@ class SecurityGateway:
                 flags=re.IGNORECASE,
             )
 
-        if sanitized_string != original:
+        if _same_text(sanitized_string, original):
+            sanitized_string = original
+        else:
             issues.append("HTML content sanitized for security")
             seen.add("HTML content sanitized for security")
 
@@ -557,10 +592,14 @@ class SecurityGateway:
     def _sanitize_dict_values(
         self, data: dict[str, Any]
     ) -> tuple[dict[str, Any], list[str]]:
-        """Recursively sanitize dictionary values."""
+        """Recursively sanitize dictionary keys and values."""
         issues: list[str] = []
         sanitized: dict[str, Any] = {}
-        for key, value in data.items():
+        for raw_key, value in data.items():
+            key = raw_key
+            if isinstance(raw_key, str):
+                key, key_issues = self._sanitize_string_input(raw_key)
+                issues.extend(key_issues)
             if isinstance(value, str):
                 str_value, string_issues = self._sanitize_string_input(value)
                 sanitized[key] = str_value
@@ -634,5 +673,9 @@ class SecurityGateway:
         return {}
 
 
-class SecurityError(Exception):
-    """Exception raised for security validation failures."""
+__all__ = [
+    "FileOperationResult",
+    "SanitizationResult",
+    "SecurityError",
+    "SecurityGateway",
+]

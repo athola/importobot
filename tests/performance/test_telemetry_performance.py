@@ -25,7 +25,7 @@ from importobot.telemetry import (
 )
 
 # pylint: disable=no-name-in-module
-from tests.utils.performance_utils import get_adaptive_thresholds
+from tests.utils.performance_utils import get_adaptive_thresholds, timing_slack
 
 
 class TestTelemetryOverhead:
@@ -78,7 +78,7 @@ class TestTelemetryOverhead:
                 client.record_cache_metrics("cache", hits=i, misses=i // 2)
 
         result = benchmark(record_many_metrics)
-        assert result["elapsed"] < 1e-3
+        assert result["elapsed"] < 1e-3 * timing_slack()
 
         # Rate limiting should have prevented most emissions
         assert call_count[0] < 10  # Much less than 100
@@ -95,7 +95,7 @@ class TestTelemetryOverhead:
 
         result = benchmark(cache_operations, iterations=10)
         # Should complete in <2ms on average even with telemetry
-        assert result["elapsed"] < 2e-3
+        assert result["elapsed"] < 2e-3 * timing_slack()
 
 
 class TestConcurrentPerformance:
@@ -146,7 +146,7 @@ class TestConcurrentPerformance:
         num_threads = 20
         ops_per_thread = 500
 
-        start_time = time.time()
+        start_time = time.perf_counter()
 
         def worker() -> None:
             for i in range(ops_per_thread):
@@ -159,7 +159,7 @@ class TestConcurrentPerformance:
         for thread in threads:
             thread.join()
 
-        elapsed = time.time() - start_time
+        elapsed = time.perf_counter() - start_time
 
         # Use adaptive threshold based on system performance - be much more lenient
         threshold = get_adaptive_thresholds().get_operation_threshold(200.0) * 10
@@ -174,12 +174,12 @@ class TestConcurrentPerformance:
         for _ in range(10):
             client.register_exporter(lambda n, p: None)
 
-        start_time = time.time()
+        start_time = time.thread_time()
 
         for i in range(1000):
             client.record_cache_metrics("cache", hits=i, misses=i // 2)
 
-        elapsed = time.time() - start_time
+        elapsed = time.thread_time() - start_time
 
         # Even with 10 exporters, should complete quickly
         # Use adaptive threshold based on system performance
@@ -285,12 +285,12 @@ class TestScalability:
 
         num_caches = 1000
 
-        start_time = time.time()
+        start_time = time.thread_time()
 
         for i in range(num_caches):
             client.record_cache_metrics(f"cache_{i}", hits=10, misses=5)
 
-        elapsed = time.time() - start_time
+        elapsed = time.thread_time() - start_time
 
         # Should handle 1000 unique caches very quickly
         # Use adaptive threshold based on system performance
@@ -309,12 +309,12 @@ class TestScalability:
             for _ in range(num_exporters):
                 client.register_exporter(lambda n, p: None)
 
-            start_time = time.time()
+            start_time = time.thread_time()
 
             for i in range(100):
                 client.record_cache_metrics("cache", hits=i, misses=i // 2)
 
-            elapsed = time.time() - start_time
+            elapsed = time.thread_time() - start_time
             timings.append(elapsed)
 
         # Verify roughly linear scaling (within factor of 2)
@@ -335,15 +335,15 @@ class TestRealWorldScenarios:
         # Simulate realistic access pattern
         test_data = [{"key": i % 100} for i in range(10_000)]
 
-        start_time = time.time()
+        start_time = time.thread_time()
 
         for data in test_data:
             cache.get_cached_string_lower(data)
 
-        elapsed = time.time() - start_time
+        elapsed = time.thread_time() - start_time
 
         # Should complete 10k operations quickly (<200ms)
-        assert elapsed < 0.2
+        assert elapsed < 0.2 * timing_slack()
 
         # Verify telemetry was collected
         stats = cache.get_stats()
@@ -364,16 +364,16 @@ class TestRealWorldScenarios:
 
         cache = PerformanceCache(max_cache_size=1000, ttl_seconds=0)
 
-        start_time = time.time()
+        start_time = time.thread_time()
 
         # Perform many operations
         for i in range(1000):
             cache.get_cached_string_lower({"iteration": i})
 
-        elapsed = time.time() - start_time
+        elapsed = time.thread_time() - start_time
 
         # Should complete quickly even with telemetry (<300ms)
-        assert elapsed < 0.3
+        assert elapsed < 0.3 * timing_slack()
 
         # Should have throttled emissions
         assert len(emitted) < 50  # Much less than 1000
@@ -394,7 +394,7 @@ class TestRealWorldScenarios:
                 else:
                     cache.get_cached_string_lower({"common": i % 10})
 
-        start_time = time.time()
+        start_time = time.perf_counter()
 
         threads = [threading.Thread(target=worker) for _ in range(num_workers)]
         for thread in threads:
@@ -402,7 +402,7 @@ class TestRealWorldScenarios:
         for thread in threads:
             thread.join()
 
-        elapsed = time.time() - start_time
+        elapsed = time.perf_counter() - start_time
         total_ops = num_workers * ops_per_worker
         ops_per_sec = total_ops / elapsed
 
@@ -432,13 +432,13 @@ class TestTelemetryDisabledPerformance:
         enabled_times = []
 
         for _ in range(100):
-            start = time.time()
+            start = time.thread_time()
             disabled_client.record_cache_metrics("cache", hits=100, misses=50)
-            disabled_times.append(time.time() - start)
+            disabled_times.append(time.thread_time() - start)
 
-            start = time.time()
+            start = time.thread_time()
             enabled_client.record_cache_metrics("cache", hits=100, misses=50)
-            enabled_times.append(time.time() - start)
+            enabled_times.append(time.thread_time() - start)
 
         avg_disabled = sum(disabled_times) / len(disabled_times)
         avg_enabled = sum(enabled_times) / len(enabled_times)
@@ -461,14 +461,14 @@ class TestTelemetryDisabledPerformance:
 
         cache = PerformanceCache(max_cache_size=1000, ttl_seconds=300)
 
-        start_time = time.time()
+        start_time = time.thread_time()
 
         # Simulate production workload
         for _ in range(10_000):
             data = {"value": random.randint(0, 100)}
             cache.get_cached_string_lower(data)
 
-        elapsed = time.time() - start_time
+        elapsed = time.thread_time() - start_time
 
         # Should handle production workload efficiently (< 2 seconds)
-        assert elapsed < 2.0
+        assert elapsed < 2.0 * timing_slack()

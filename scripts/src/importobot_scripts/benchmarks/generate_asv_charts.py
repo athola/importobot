@@ -7,6 +7,8 @@ performance across releases and commits.
 """
 
 import json
+import sys
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +16,6 @@ try:
     import matplotlib
 
     matplotlib.use("Agg")  # Non-interactive backend
-    from datetime import datetime
 
     import matplotlib.dates as mdates
     import matplotlib.pyplot as plt
@@ -59,230 +60,121 @@ def load_asv_results(results_dir: Path) -> dict[str, Any]:
     return {"metadata": benchmarks_meta, "results": all_results}
 
 
-def generate_conversion_performance_chart(
-    data: dict[str, Any], output_path: Path
-) -> None:
-    """Generate chart showing conversion performance trends.
+def benchmark_series(
+    data: dict[str, Any], benchmark: str, param: str | None = None
+) -> tuple[list[datetime], list[float]]:
+    """Return the commit dates and values of a benchmark, oldest first.
 
     Args:
         data: ASV results data
-        output_path: Path to save PNG file
+        benchmark: Name of the benchmark
+        param: Parameter value to pick from a parameterized benchmark
     """
-    if not MATPLOTLIB_AVAILABLE:
-        return
+    points = []
+    for run in data["results"].values():
+        # ASV stores [values, parameter lists, ...] for each benchmark.
+        result = run.get("results", {}).get(benchmark)
+        if not result or not result[0] or not run.get("date"):
+            continue
+        index = 0
+        if param is not None:
+            if param not in result[1][0]:
+                continue
+            index = result[1][0].index(param)
+        if result[0][index] is not None:
+            points.append((run["date"], float(result[0][index])))
+
+    points.sort()
+    dates = [datetime.fromtimestamp(date / 1000) for date, _ in points]
+    return dates, [value for _, value in points]
+
+
+def save_chart(
+    path: Path,
+    title: str,
+    ylabel: str,
+    series: list[tuple[str, tuple[list[datetime], list[float]]]],
+) -> bool:
+    """Plot the series against the commit date. Return False if all are empty."""
+    if not any(values for _, (_, values) in series):
+        print(f"Error: no results for {path.name}")
+        return False
 
     fig, ax = plt.subplots(figsize=(12, 6))
+    for label, (dates, values) in series:
+        if values:
+            date_nums = mdates.date2num(dates)  # type: ignore[no-untyped-call]
+            ax.plot(date_nums, values, marker="o", label=label)
+    ax.set_title(title, fontsize=14, fontweight="bold")
+    ax.set_xlabel("Commit Date", fontsize=12)
+    ax.set_ylabel(ylabel, fontsize=12)
+    ax.legend(loc="best")
+    ax.grid(True, alpha=0.3)
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y-%m-%d"))  # type: ignore[no-untyped-call]
+    plt.setp(ax.get_xticklabels(), rotation=45)
+    fig.savefig(path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+    print(f"Generated: {path}")
+    return True
 
-    # Extract benchmark data for ZephyrConversionSuite
-    benchmark_names = [
-        "ZephyrConversionSuite.time_convert_simple_single_test",
-        "ZephyrConversionSuite.time_convert_moderate_multiple_tests",
-        "ZephyrConversionSuite.time_convert_large_complex_suite",
+
+def generate_charts(data: dict[str, Any], output_dir: Path) -> bool:
+    """Write all charts. Return False if one of them has no data."""
+    suite = "ZephyrConversionSuite"
+    dates, memory = benchmark_series(data, f"{suite}.peakmem_convert_large_suite")
+    directory = "DirectoryConversionSuite.time_convert_directory"
+    charts = [
+        save_chart(
+            output_dir / "asv-conversion-performance.png",
+            "Conversion Performance Across Releases",
+            "Time (seconds)",
+            [
+                (label, benchmark_series(data, f"{suite}.{name}"))
+                for label, name in (
+                    ("Simple (1 test)", "time_convert_simple_single_test"),
+                    ("Moderate (20 tests)", "time_convert_moderate_multiple_tests"),
+                    ("Large (100 tests)", "time_convert_large_complex_suite"),
+                )
+            ],
+        ),
+        save_chart(
+            output_dir / "asv-memory-usage.png",
+            "Memory Usage for Large Suite Conversion",
+            "Peak Memory (MB)",
+            [("Large (100 tests)", (dates, [m / 1024**2 for m in memory]))],
+        ),
+        save_chart(
+            output_dir / "asv-bulk-conversion.png",
+            "Bulk Directory Conversion Performance",
+            "Time (seconds)",
+            [
+                (f"{count} files", benchmark_series(data, directory, count))
+                for count in ("5", "10", "25")
+            ],
+        ),
     ]
-
-    colors = ["#2ecc71", "#3498db", "#e74c3c"]  # emerald, denim, alizarin
-    labels = ["Simple (1 test)", "Moderate (20 tests)", "Large (100 tests)"]
-
-    results = data["results"]
-    commits = sorted(results.keys(), key=lambda c: results[c].get("date", 0))
-
-    for idx, benchmark_name in enumerate(benchmark_names):
-        times = []
-        commit_dates = []
-
-        for commit in commits:
-            result = results[commit]
-            if "results" in result and benchmark_name in result["results"]:
-                value = result["results"][benchmark_name]
-                if value and isinstance(value, int | float):
-                    times.append(value)
-                    # Convert timestamp to datetime if available
-                    timestamp = result.get("date", 0)
-                    if timestamp:
-                        commit_dates.append(datetime.fromtimestamp(timestamp / 1000))
-
-        if times and commit_dates:
-            # Convert datetime objects to matplotlib date format
-            mdates = matplotlib.dates
-            date_nums = mdates.date2num(commit_dates)  # type: ignore[no-untyped-call]
-            ax.plot(date_nums, times, marker="o", label=labels[idx], color=colors[idx])
-
-    ax.set_xlabel("Commit Date", fontsize=12)
-    ax.set_ylabel("Time (seconds)", fontsize=12)
-    ax.set_title(
-        "Conversion Performance Across Releases", fontsize=14, fontweight="bold"
-    )
-    ax.legend(loc="best")
-    ax.grid(True, alpha=0.3)
-
-    # Format x-axis dates
-    ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y-%m-%d"))  # type: ignore[no-untyped-call]
-    plt.xticks(rotation=45)
-
-    plt.tight_layout()
-    plt.savefig(output_path, dpi=150, bbox_inches="tight")
-    plt.close()
-    print(f"Generated: {output_path}")
+    return all(charts)
 
 
-def generate_memory_usage_chart(data: dict[str, Any], output_path: Path) -> None:
-    """Generate chart showing memory usage trends.
-
-    Args:
-        data: ASV results data
-        output_path: Path to save PNG file
-    """
-    if not MATPLOTLIB_AVAILABLE:
-        return
-
-    fig, ax = plt.subplots(figsize=(10, 5))
-
-    benchmark_name = "ZephyrConversionSuite.peakmem_convert_large_suite"
-    results = data["results"]
-    commits = sorted(results.keys(), key=lambda c: results[c].get("date", 0))
-
-    memory_values = []
-    commit_dates = []
-
-    for commit in commits:
-        result = results[commit]
-        if "results" in result and benchmark_name in result["results"]:
-            value = result["results"][benchmark_name]
-            if value and isinstance(value, int | float):
-                # Convert to MB
-                memory_values.append(value / (1024 * 1024))
-                timestamp = result.get("date", 0)
-                if timestamp:
-                    commit_dates.append(datetime.fromtimestamp(timestamp / 1000))
-
-    if memory_values and commit_dates:
-        # Convert datetime objects to matplotlib date format
-        date_nums = mdates.date2num(commit_dates)  # type: ignore[no-untyped-call]
-        ax.plot(date_nums, memory_values, marker="s", color="#9b59b6", linewidth=2)
-        ax.fill_between(date_nums, memory_values, alpha=0.3, color="#9b59b6")
-
-    ax.set_xlabel("Commit Date", fontsize=12)
-    ax.set_ylabel("Peak Memory (MB)", fontsize=12)
-    ax.set_title(
-        "Memory Usage for Large Suite Conversion", fontsize=14, fontweight="bold"
-    )
-    ax.grid(True, alpha=0.3)
-
-    # Format x-axis dates
-    ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y-%m-%d"))  # type: ignore[no-untyped-call]
-    plt.xticks(rotation=45)
-
-    plt.tight_layout()
-    plt.savefig(output_path, dpi=150, bbox_inches="tight")
-    plt.close()
-    print(f"Generated: {output_path}")
-
-
-def generate_bulk_conversion_chart(data: dict[str, Any], output_path: Path) -> None:
-    """Generate chart showing bulk conversion performance.
-
-    Args:
-        data: ASV results data
-        output_path: Path to save PNG file
-    """
-    if not MATPLOTLIB_AVAILABLE:
-        return
-
-    fig, ax = plt.subplots(figsize=(10, 6))
-
-    # DirectoryConversionSuite parameterized benchmarks
-    params = ["5", "10", "25"]
-    colors = ["#1abc9c", "#f39c12", "#e67e22"]  # turquoise, orange, carrot
-
-    results = data["results"]
-    commits = sorted(results.keys(), key=lambda c: results[c].get("date", 0))
-
-    for idx, param in enumerate(params):
-        benchmark_name = "DirectoryConversionSuite.time_convert_directory"
-        times = []
-        commit_dates = []
-
-        for commit in commits:
-            result = results[commit]
-            if "results" in result:
-                # Look for parameterized results
-                param_key = f"{benchmark_name}({param})"
-                if param_key in result["results"]:
-                    value = result["results"][param_key]
-                    if value and isinstance(value, int | float):
-                        times.append(value)
-                        timestamp = result.get("date", 0)
-                        if timestamp:
-                            commit_dates.append(
-                                datetime.fromtimestamp(timestamp / 1000)
-                            )
-
-        if times and commit_dates:
-            # Convert datetime objects to matplotlib date format
-            date_nums = mdates.date2num(commit_dates)  # type: ignore[no-untyped-call]
-            ax.plot(
-                date_nums,
-                times,
-                marker="^",
-                label=f"{param} files",
-                color=colors[idx],
-            )
-
-    ax.set_xlabel("Commit Date", fontsize=12)
-    ax.set_ylabel("Time (seconds)", fontsize=12)
-    ax.set_title(
-        "Bulk Directory Conversion Performance", fontsize=14, fontweight="bold"
-    )
-    ax.legend(loc="best")
-    ax.grid(True, alpha=0.3)
-
-    # Format x-axis dates
-    ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y-%m-%d"))  # type: ignore[no-untyped-call]
-    plt.xticks(rotation=45)
-
-    plt.tight_layout()
-    plt.savefig(output_path, dpi=150, bbox_inches="tight")
-    plt.close()
-    print(f"Generated: {output_path}")
-
-
-def main() -> None:
+def main() -> int:
     """Generate all ASV benchmark charts."""
     if not MATPLOTLIB_AVAILABLE:
         print("Error: matplotlib is required to generate charts")
-        print("Install with: uv pip install matplotlib")
-        return
+        return 1
 
-    project_root = Path(__file__).parent.parent.parent.parent.parent
+    project_root = Path(__file__).parents[4]
     results_dir = project_root / ".asv" / "results"
     output_dir = project_root / "wiki" / "images"
-
     if not results_dir.exists():
         print(f"Error: ASV results not found at {results_dir}")
         print("Run 'uv run asv run' first to generate benchmark data")
-        return
+        return 1
 
-    # Create output directory
     output_dir.mkdir(exist_ok=True)
-
-    print("Loading ASV results...")
     data = load_asv_results(results_dir)
-
     print(f"Found {len(data['results'])} commits with benchmark data")
-
-    # Generate charts
-    print("\nGenerating benchmark charts...")
-    generate_conversion_performance_chart(
-        data, output_dir / "asv-conversion-performance.png"
-    )
-    generate_memory_usage_chart(data, output_dir / "asv-memory-usage.png")
-    generate_bulk_conversion_chart(data, output_dir / "asv-bulk-conversion.png")
-
-    print(f"\n[OK] Charts saved to {output_dir}/")
-    print("  - asv-conversion-performance.png")
-    print("  - asv-memory-usage.png")
-    print("  - asv-bulk-conversion.png")
+    return 0 if generate_charts(data, output_dir) else 1
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

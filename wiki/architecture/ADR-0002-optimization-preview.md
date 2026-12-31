@@ -4,6 +4,8 @@
 
 Accepted – August 2025
 
+> **Implementation status (December 2026):** `OptimizationService` exists, but the Gold layer that calls it does not take part in conversion yet, so no preview is shown to users.
+
 ## Context
 
 - The Gold layer requires a way to test and tune different optimization strategies before the `OptimizedConverter` is released for general availability.

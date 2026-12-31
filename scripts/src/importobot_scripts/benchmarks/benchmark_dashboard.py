@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import sys
 from collections.abc import Iterable
 from datetime import datetime, timezone
 from pathlib import Path
@@ -30,63 +31,21 @@ def _render_table(headers: Iterable[str], rows: Iterable[Iterable[str]]) -> str:
     )
 
 
-def _render_single_file_section(data: dict[str, Any]) -> str:
-    if not data:
+def _render_single_file_section(stats: dict[str, Any], complexity: str) -> str:
+    if not stats:
         return ""
-    rows = []
-    for complexity, stats in data.items():
-        mean = stats.get("mean")
-        p95 = stats.get("percentile_95")
-        std_dev = stats.get("std_dev")
-        rows.append(
+    table = _render_table(
+        ["Complexity", "Average", "95th percentile", "Std Dev"],
+        [
             [
                 complexity.title(),
-                _human_ms(mean),
-                _human_ms(p95),
-                _human_ms(std_dev),
-                f"{stats.get('iterations', '-')}",
-            ]
-        )
-    table = _render_table(
-        ["Complexity", "Average", "95th percentile", "Std Dev", "Iterations"], rows
-    )
-    return f"<h2>Single File Conversion</h2>{table}"
-
-
-def _render_bulk_section(data: dict[str, Any]) -> str:
-    if not data:
-        return ""
-    rows = []
-    for label, stats in data.items():
-        rows.append(
-            [
-                label,
-                f"{stats.get('file_count', '-')}",
-                f"{stats.get('files_per_second', 0):.2f}",
-                _human_ms(stats.get("avg_time_per_file")),
-                stats.get("complexity", "-"),
-            ]
-        )
-    table = _render_table(
-        ["Scenario", "Files", "Files/sec", "Avg per file", "Complexity"], rows
-    )
-    return f"<h2>Bulk Conversion</h2>{table}"
-
-
-def _render_api_section(data: dict[str, Any]) -> str:
-    if not data:
-        return ""
-    rows = []
-    for mode, stats in data.items():
-        rows.append(
-            [
-                mode.replace("_", " ").title(),
                 _human_ms(stats.get("mean")),
                 _human_ms(stats.get("percentile_95")),
+                _human_ms(stats.get("std_dev")),
             ]
-        )
-    table = _render_table(["Mode", "Average", "95th percentile"], rows)
-    return f"<h2>API Method Comparison</h2>{table}"
+        ],
+    )
+    return f"<h2>Single File Conversion</h2>{table}"
 
 
 def _render_lazy_loading_section(data: dict[str, Any]) -> str:
@@ -136,35 +95,22 @@ def render_dashboard(
                 f"<p><strong>Timestamp:</strong> "
                 f"{html.escape(data.get('timestamp', 'unknown'))}</p>"
             )
+            conversion = data.get("conversion_performance", {})
             sections.append(
-                _render_single_file_section(data.get("single_file_conversion", {}))
-            )
-            sections.append(_render_bulk_section(data.get("bulk_conversion", {})))
-            sections.append(_render_api_section(data.get("api_methods", {})))
-            if "parallel_conversion" in data:
-                pc = data["parallel_conversion"]
-                sections.append(
-                    "<h2>Parallel Conversion</h2>"
-                    + _render_table(
-                        ["Files", "Workers", "Total time", "Files/sec"],
-                        [
-                            [
-                                pc.get("file_count", "-"),
-                                pc.get("max_workers", "-"),
-                                _human_ms(pc.get("total_time")),
-                                f"{pc.get('files_per_second', 0):.2f}",
-                            ]
-                        ],
-                    )
+                _render_single_file_section(
+                    conversion.get("single_file", {}), data.get("complexity", "-")
                 )
-            sections.append(_render_lazy_loading_section(data.get("lazy_loading", {})))
+            )
+            sections.append(
+                _render_lazy_loading_section(conversion.get("lazy_loading", {}))
+            )
             raw_json = html.escape(json.dumps(data, indent=2))
             sections.append(
                 f"<details><summary>Raw JSON</summary><pre>{raw_json}</pre>"
                 f"</details></section>"
             )
 
-    html_template = f"""<!DOCTYPE html>  # pylint: disable=line-too-long
+    html_template = f"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
@@ -194,7 +140,7 @@ details pre {{ background: #212529; color: #f8f9fa; padding: 1rem;
 
 
 def load_results(paths: list[Path]) -> list[tuple[Path, dict[str, Any]]]:
-    """Load benchmark results from JSON files.
+    """Load benchmark results from JSON files, naming the files left out.
 
     Args:
         paths: List of paths to JSON benchmark result files
@@ -204,14 +150,14 @@ def load_results(paths: list[Path]) -> list[tuple[Path, dict[str, Any]]]:
     """
     run_results: list[tuple[Path, dict[str, Any]]] = []
     for path in paths:
-        if not path.exists():
-            continue
         try:
-            with open(path, encoding="utf-8") as handle:
-                data = json.load(handle)
-            run_results.append((path, data))
-        except (OSError, json.JSONDecodeError):
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                raise ValueError("not a JSON object")
+        except (OSError, ValueError) as error:
+            print(f"ERROR: {path} left out: {error}", file=sys.stderr)
             continue
+        run_results.append((path, data))
     return run_results
 
 
@@ -222,7 +168,7 @@ def main(argv: list[str] | None = None) -> int:
         argv: Command line arguments
 
     Returns:
-        Exit code (0 for success)
+        Exit code (0 for success, 1 when a result file is missing or unreadable)
     """
     parser = argparse.ArgumentParser(description="Generate benchmark dashboard")
     parser.add_argument(
@@ -241,11 +187,14 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     run_results = load_results(args.input)
+    if not run_results:
+        print("ERROR: no benchmark results found. Run 'make bench' first.")
+        return 1
     html_output = render_dashboard(run_results)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(html_output, encoding="utf-8")
     print(f"Benchmark dashboard written to {args.output}")
-    return 0
+    return 0 if len(run_results) == len(args.input) else 1
 
 
 if __name__ == "__main__":

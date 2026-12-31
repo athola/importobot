@@ -5,7 +5,7 @@ Following TDD principles with interface contract validation.
 """
 
 from abc import ABC
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -27,8 +27,7 @@ class TestTestFileParserInterface:
     def test_test_file_parser_cannot_be_instantiated(self) -> None:
         """Test that TestFileParser cannot be instantiated directly."""
         with pytest.raises(TypeError, match="Can't instantiate abstract class"):
-            # pylint: disable=abstract-class-instantiated
-            TestFileParser()  # type: ignore[abstract]
+            cast(Any, TestFileParser)()
 
     def test_test_file_parser_has_required_abstract_methods(self) -> None:
         """Test that TestFileParser has the required abstract methods."""
@@ -55,8 +54,7 @@ class TestKeywordGeneratorInterface:
     def test_keyword_generator_cannot_be_instantiated(self) -> None:
         """Test that KeywordGenerator cannot be instantiated directly."""
         with pytest.raises(TypeError, match="Can't instantiate abstract class"):
-            # pylint: disable=abstract-class-instantiated
-            KeywordGenerator()  # type: ignore[abstract]
+            cast(Any, KeywordGenerator)()
 
     def test_keyword_generator_has_required_abstract_methods(self) -> None:
         """Test that KeywordGenerator has the required abstract methods."""
@@ -102,8 +100,7 @@ class TestSuggestionEngineInterface:
     def test_suggestion_engine_cannot_be_instantiated(self) -> None:
         """Test that SuggestionEngine cannot be instantiated directly."""
         with pytest.raises(TypeError, match="Can't instantiate abstract class"):
-            # pylint: disable=abstract-class-instantiated
-            SuggestionEngine()  # type: ignore[abstract]
+            cast(Any, SuggestionEngine)()
 
     def test_suggestion_engine_has_required_abstract_methods(self) -> None:
         """Test that SuggestionEngine has the required abstract methods."""
@@ -138,8 +135,7 @@ class TestConversionEngineInterface:
     def test_conversion_engine_cannot_be_instantiated(self) -> None:
         """Test that ConversionEngine cannot be instantiated directly."""
         with pytest.raises(TypeError, match="Can't instantiate abstract class"):
-            # pylint: disable=abstract-class-instantiated
-            ConversionEngine()  # type: ignore[abstract]
+            cast(Any, ConversionEngine)()
 
     def test_conversion_engine_has_required_abstract_methods(self) -> None:
         """Test that ConversionEngine has the required abstract methods."""
@@ -194,58 +190,6 @@ class MockConversionEngine(ConversionEngine):
 
     def convert(self, json_data: dict[str, Any]) -> str:
         return ""
-
-
-class TestInterfaceImplementation:
-    """Test that interfaces can be properly implemented."""
-
-    def test_test_file_parser_can_be_implemented(self) -> None:
-        """Test that TestFileParser can be implemented."""
-        parser = MockTestFileParser()
-        assert isinstance(parser, TestFileParser)
-
-        # Test methods can be called
-        result_tests = parser.find_tests({})
-        assert isinstance(result_tests, list)
-
-        result_steps = parser.find_steps({})
-        assert isinstance(result_steps, list)
-
-    def test_keyword_generator_can_be_implemented(self) -> None:
-        """Test that KeywordGenerator can be implemented."""
-        generator = MockKeywordGenerator()
-        assert isinstance(generator, KeywordGenerator)
-
-        # Test methods can be called
-        result_case = generator.generate_test_case({})
-        assert isinstance(result_case, list)
-
-        result_keywords = generator.generate_step_keywords({})
-        assert isinstance(result_keywords, list)
-
-        result_libraries = generator.detect_libraries([])
-        assert isinstance(result_libraries, set)
-
-    def test_suggestion_engine_can_be_implemented(self) -> None:
-        """Test that SuggestionEngine can be implemented."""
-        engine = MockSuggestionEngine()
-        assert isinstance(engine, SuggestionEngine)
-
-        # Test methods can be called
-        suggestions = engine.get_suggestions({})
-        assert isinstance(suggestions, list)
-
-        _, changes = engine.apply_suggestions({})
-        assert isinstance(changes, list)
-
-    def test_conversion_engine_can_be_implemented(self) -> None:
-        """Test that ConversionEngine can be implemented."""
-        engine = MockConversionEngine()
-        assert isinstance(engine, ConversionEngine)
-
-        # Test methods can be called
-        result = engine.convert({})
-        assert isinstance(result, str)
 
 
 class TestInterfaceInheritance:

@@ -82,7 +82,7 @@ def collect_cross_format_evidence(
 
             # Get the profile and convert to metrics
             profile = accumulator.evidence_profiles[target_format.name]
-            metrics = accumulator._profile_to_metrics(profile)
+            metrics = accumulator.profile_to_metrics(profile)
 
             # Calculate likelihood using current parameters
             likelihood = bayesian_scorer.calculate_likelihood(metrics)
@@ -177,12 +177,10 @@ def calculate_posterior_with_current_formula(
         accumulator.set_total_possible_weight(true_format.name, total_weight)
 
         profile = accumulator.evidence_profiles[true_format.name]
-        metrics = accumulator._profile_to_metrics(profile)
+        metrics = accumulator.profile_to_metrics(profile)
 
         # Calculate confidence
-        result = bayesian_scorer.calculate_confidence(
-            metrics, true_format.name, use_uncertainty=False
-        )
+        result = bayesian_scorer.calculate_confidence(metrics, true_format.name)
 
         likelihood = result["likelihood"]
         confidence = result["confidence"]

@@ -253,34 +253,6 @@ class DemoConfig:
             print(f"Warning: Could not load config from {config_file}: {e}")
             print("Using default configuration.")
 
-    def save_to_file(self, config_file: str) -> None:
-        """Save current configuration to JSON file."""
-        config_data = {
-            "business_metrics": {
-                "test_cases": self.business_metrics.test_cases,
-                "manual_time_per_test_days": (
-                    self.business_metrics.manual_time_per_test_days
-                ),
-                "daily_cost_usd": self.business_metrics.daily_cost_usd,
-                "team_size_options": self.business_metrics.team_size_options,
-                "importobot_time_days": self.business_metrics.importobot_time_days,
-                "manual_success_rate": self.business_metrics.manual_success_rate,
-                "importobot_success_rate": (
-                    self.business_metrics.importobot_success_rate
-                ),
-            },
-            "performance_benchmarks": {
-                "benchmarks": self.performance_benchmarks.benchmarks
-            },
-        }
-
-        try:
-            with open(config_file, "w", encoding="utf-8") as f:
-                json.dump(config_data, f, indent=2)
-            print(f"Configuration saved to {config_file}")
-        except OSError as e:
-            print(f"Error saving configuration to {config_file}: {e}")
-
     def _validate_business_metrics(self, errors: list[str]) -> None:
         """Validate business metrics configuration."""
         bm = self.business_metrics
@@ -330,13 +302,5 @@ class DemoConfig:
 
         return len(errors) == 0, errors
 
-    def get_scenario_by_name(self, name: str) -> EnterpriseScenario | None:
-        """Get enterprise scenario by name."""
-        for scenario in self.enterprise_scenarios:
-            if scenario.name.lower() == name.lower():
-                return scenario
-        return None
-
 
 # Create default configuration instance
-DEFAULT_CONFIG = DemoConfig()

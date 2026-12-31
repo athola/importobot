@@ -58,18 +58,10 @@ class DistributionManager:
             raise ValueError("Total distribution cannot be zero")
 
         if current_total != total_tests:
-            # Scale proportionally to match total_tests
-            scale_factor = total_tests / current_total
-            distribution_copy = {
-                k: max(1, int(v * scale_factor)) for k, v in distribution_copy.items()
-            }
-            # Handle rounding errors by adjusting the largest category
-            adjusted_total = sum(distribution_copy.values())
-            if adjusted_total != total_tests:
-                largest_category = max(
-                    distribution_copy, key=lambda k: distribution_copy[k]
-                )
-                distribution_copy[largest_category] += total_tests - adjusted_total
+            weights: dict[str, float] = dict(distribution_copy)
+            return DistributionManager.process_weighted_distribution(
+                total_tests, weights
+            )
         return distribution_copy
 
     @staticmethod

@@ -18,9 +18,8 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from importobot.core.converter import JsonToRobotConverter
 from importobot.core.parsers import GenericTestFileParser
-from importobot.exceptions import ImportobotError, ValidationError
+from importobot.exceptions import ConfigurationError, ValidationError
 from importobot.medallion.storage.config import StorageConfig
 from importobot.utils.validation import validate_safe_path
 
@@ -98,38 +97,6 @@ class TestCoreInvariants:
                 f"Unexpected exception in JSON parsing: {type(e).__name__}: {e}"
             )
 
-    @given(
-        st.dictionaries(
-            st.text(min_size=1, max_size=50), st.text(min_size=0, max_size=100)
-        )
-    )
-    @settings(max_examples=30)
-    def test_converter_initialization_invariant(
-        self, config_data: dict[str, str]
-    ) -> None:
-        """Invariant: Converter should initialize safely with various configurations."""
-        try:
-            converter = JsonToRobotConverter()
-
-            # Hypothesis provides diverse configuration data even if not used directly
-            assert isinstance(config_data, dict)
-
-            # Converter should always have required attributes after initialization
-            assert hasattr(converter, "conversion_engine")
-            assert hasattr(converter, "suggestion_engine")
-            assert converter.conversion_engine is not None
-            assert converter.suggestion_engine is not None
-
-        except ImportobotError:
-            # Expected application errors are fine
-            pass
-        except Exception as e:
-            # Unexpected system errors should not occur during initialization
-            pytest.fail(
-                f"Unexpected exception in converter initialization: "
-                f"{type(e).__name__}: {e}"
-            )
-
     @given(st.text(min_size=1, max_size=500).filter(lambda x: not x.isspace()))
     @settings(max_examples=30)
     def test_file_operation_safety_invariant(self, content: str) -> None:
@@ -172,39 +139,10 @@ class TestCoreInvariants:
     )
     @settings(max_examples=50)
     def test_error_handling_consistency_invariant(self, invalid_input: Any) -> None:
-        """Invariant: Error handling should be consistent across the system."""
-        parser = GenericTestFileParser()
-
-        try:
-            # Try to parse invalid input
-            if isinstance(invalid_input, str):
-                # String input - should handle gracefully
-                try:
-                    if invalid_input.strip():
-                        data = json.loads(invalid_input)
-                        result = parser.find_tests(data)
-                        # Parser should return a list
-                        assert isinstance(result, list)
-                except json.JSONDecodeError:
-                    # Expected for invalid JSON
-                    pass
-            else:
-                # Non-string input should be handled gracefully
-                # Most parsers expect string input
-                pass
-
-        except (
-            ImportobotError,
-            ValidationError,
-            json.JSONDecodeError,
-            TypeError,
-            ValueError,
-        ):
-            # Expected application and parsing errors
-            pass
-        except Exception as e:
-            # Unexpected system errors indicate inconsistent error handling
-            pytest.fail(f"Inconsistent error handling: {type(e).__name__}: {e}")
+        """Invariant: The parser returns test cases only, whatever a field holds."""
+        for wrapper in ("tests", "testCases", "test_case", "steps"):
+            tests = GenericTestFileParser().find_tests({wrapper: invalid_input})
+            assert all(isinstance(test, dict) for test in tests)
 
     @given(
         st.dictionaries(
@@ -236,6 +174,6 @@ class TestCoreInvariants:
             config_dict_output = config.to_dict()
             assert isinstance(config_dict_output, dict)
 
-        except (TypeError, ValueError, AttributeError):
+        except (TypeError, ValueError, AttributeError, ConfigurationError):
             # Expected for invalid configuration data
             pass

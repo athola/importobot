@@ -4,6 +4,7 @@ Tests the enterprise validation toolkit for CI/CD pipeline integration.
 Verifies validation functions work correctly for automated processing.
 """
 
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -87,11 +88,6 @@ class TestValidationFunctions:
         with pytest.raises(validation.ValidationError):
             raise validation.ValidationError("Test error")
 
-    def test_validation_functions_are_callable(self) -> None:
-        """Test that all validation functions are properly callable."""
-        assert callable(validation.validate_json_dict)
-        assert callable(validation.validate_safe_path)
-
     def test_validation_module_exports(self) -> None:
         """Test that validation module exports expected functions."""
         expected_exports = [
@@ -130,12 +126,12 @@ class TestCICDIntegrationScenarios:
     def test_enterprise_scale_validation(self) -> None:
         """Test validation performance with enterprise-scale data."""
         # Create large test case to simulate enterprise workload
+        steps: list[dict[str, str]] = []
         large_test_case = {
             "name": "Enterprise Scale Test",
             "description": "Large test case for performance testing",
-            "steps": [],
+            "steps": steps,
         }
-        steps: list[dict[str, str]] = large_test_case["steps"]  # type: ignore
 
         # Add many steps to simulate real enterprise test case
         for i in range(1000):
@@ -154,22 +150,12 @@ class TestCICDIntegrationScenarios:
 
     def test_security_validation_for_automated_systems(self) -> None:
         """Test security validation for automated processing systems."""
-        # Test path validation for output files in automated systems
-        secure_output_paths = [
+        for path in (
             "/tmp/automated_output/test_suite.robot",
             "./ci_output/converted_tests.robot",
             "/var/tmp/pipeline_output/enterprise_tests.robot",
-        ]
-
-        def _validate_path(path: str) -> None:
-            try:
-                result = validation.validate_safe_path(path)
-                assert isinstance(result, str)
-            except Exception as exc:
-                pytest.fail(f"Secure path should be valid: {path}, error: {exc}")
-
-        for path in secure_output_paths:
-            _validate_path(path)
+        ):
+            assert validation.validate_safe_path(path) == str(Path(path).resolve())
 
     def test_error_reporting_for_automation(self) -> None:
         """Test that validation errors provide useful information for automation."""
@@ -260,12 +246,12 @@ class TestEnterpriseValidationRequirements:
     def test_memory_efficiency_with_large_datasets(self) -> None:
         """Test memory efficiency with large enterprise datasets."""
         # Create test case with large amount of test data
+        steps: list[dict[str, str]] = []
         large_enterprise_test = {
             "name": "Large Enterprise Test Suite",
             "description": "Memory efficiency test for large datasets",
-            "steps": [],
+            "steps": steps,
         }
-        steps: list[dict[str, str]] = large_enterprise_test["steps"]  # type: ignore
 
         # Add substantial test data
         for i in range(5000):

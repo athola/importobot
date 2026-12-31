@@ -60,13 +60,13 @@ class TestLoggingAndVariableKeywords:
         """Test set variable keyword generation."""
         test_data = "name: test_var value: test_value"
         result = generator.generate_set_variable_keyword(test_data)
-        assert result == "Set Variable    test_var    test_value"
+        assert result == "${test_var}=    Set Variable    test_value"
 
     def test_get_variable_keyword(self, generator: BuiltInKeywordGenerator) -> None:
         """Test get variable keyword generation."""
         test_data = "name: test_var"
         result = generator.generate_get_variable_keyword(test_data)
-        assert result == "Get Variable Value    test_var"
+        assert result == "Get Variable Value    $test_var"
 
 
 class TestStringValidationKeywords:
@@ -149,33 +149,6 @@ class TestControlFlowKeywords:
         assert result == "Fail    Test failed"
 
 
-class TestVerificationKeywords:
-    """Test coverage for verification and comparison keywords."""
-
-    def test_verification_keyword(self, generator: BuiltInKeywordGenerator) -> None:
-        """Test verification keyword generation."""
-        description = "verify values are equal"
-        test_data = "actual: 5 expected: 5"
-        expected = "5"
-        result = generator.generate_verification_keyword(
-            description, test_data, expected
-        )
-        assert "Should Be Equal" in result
-
-    def test_verify_keyword(self, generator: BuiltInKeywordGenerator) -> None:
-        """Test verify keyword generation."""
-        expected = "test_value"
-        result = generator.generate_verify_keyword(expected)
-        assert result == "Should Be Equal    ${actual}    test_value"
-
-    def test_comparison_keyword(self, generator: BuiltInKeywordGenerator) -> None:
-        """Test comparison keyword generation."""
-        description = "check if values are equal"
-        test_data = "actual: 5 expected: 5"
-        result = generator.generate_comparison_keyword(description, test_data)
-        assert "Should Be Equal" in result
-
-
 class TestIntegrationAndEdgeCases:
     """Test coverage for integration scenarios and edge cases."""
 
@@ -195,7 +168,7 @@ class TestIntegrationAndEdgeCases:
     def test_empty_input_handling(self, generator: BuiltInKeywordGenerator) -> None:
         """Test handling of empty inputs."""
         result = generator.generate_log_keyword("")
-        assert result == "Log    Test message"
+        assert result == "Log    ${MESSAGE}"
 
     def test_missing_value_handling(self, generator: BuiltInKeywordGenerator) -> None:
         """Test handling when values are missing."""

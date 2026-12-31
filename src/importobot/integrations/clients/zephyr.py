@@ -3,20 +3,30 @@
 from __future__ import annotations
 
 import base64
+import logging
 from collections.abc import Iterator
 from enum import Enum
 from http import HTTPStatus
 from typing import Any, ClassVar
 from urllib.parse import urlparse
 
+import requests
+
 from importobot.integrations.clients.base import (
+    APIResponseError,
     BaseAPIClient,
     ProgressCallback,
     _KeyBatch,
+    ignore_progress,
+    readable_url,
+    reported_error,
+    row_identities,
 )
 from importobot.utils.logging import get_logger
 
 logger = get_logger()
+
+_DETAIL_FIELDS = "key,name,status,testScript,customFields"
 
 
 class ZephyrClient(BaseAPIClient):
@@ -55,14 +65,6 @@ class ZephyrClient(BaseAPIClient):
             "requires_keys_stage": False,
             "supports_field_selection": True,
         },
-        # Two-stage approach - keys first, then detailed test case information
-        {
-            "name": "two_stage_fetch",
-            "keys_search": "/rest/tests/1.0/testcase/search",
-            "details_search": "/rest/atm/1.0/testcase/search",
-            "requires_keys_stage": True,
-            "supports_field_selection": True,
-        },
         {
             "name": "two_stage_rest_tests",
             "keys_search": "/rest/tests/1.0/testcase/search",
@@ -90,9 +92,10 @@ class ZephyrClient(BaseAPIClient):
     # Multiple authentication strategies
     AUTH_STRATEGIES: ClassVar[list[dict[str, Any]]] = [
         {"type": AuthType.BEARER, "header": "Authorization", "format": "Bearer {}"},
-        {"type": AuthType.API_KEY, "header": "X-Atlassian-Token", "format": "no-check"},
         {"type": AuthType.BASIC, "use_session_auth": True},
         {"type": AuthType.DUAL_TOKEN, "headers": ["Authorization", "X-Authorization"]},
+        # Sends no credential, so it finds only what anonymous users may see
+        {"type": AuthType.API_KEY, "header": "X-Atlassian-Token", "format": "no-check"},
     ]
 
     def __init__(self, **kwargs: Any) -> None:
@@ -102,25 +105,31 @@ class ZephyrClient(BaseAPIClient):
         self._discovered_pattern: dict[str, Any] | None = None
         self._working_auth_strategy: dict[str, Any] | None = None
         self._effective_page_size: int = self.DEFAULT_PAGE_SIZES[0]
-        parsed = urlparse(self.api_url)
-        if parsed.netloc:
-            self._base_root = f"{parsed.scheme}://{parsed.netloc}"
-        else:
-            self._base_root = self.api_url
+        # Why the probes failed, one entry per kind of failure
+        self._probe_failures: dict[str, str] = {}
+        self._base_roots = self._candidate_roots(self.api_url)
+        self._base_root = self._base_roots[0]
+
+    @staticmethod
+    def _candidate_roots(api_url: str) -> list[str]:
+        """Return the addresses the REST API may live under, likeliest first.
+
+        Jira is often served under a context path (``https://host/jira``), but
+        users also paste endpoint or page addresses, so the bare host is tried
+        when nothing answers below the path.
+        """
+        parsed = urlparse(api_url)
+        if not parsed.netloc:
+            return [api_url.rstrip("/")]
+        host = f"{parsed.scheme}://{parsed.netloc}"
+        context = f"{parsed.path.rstrip('/')}/".split("/rest/")[0].rstrip("/")
+        return [f"{host}{context}", host] if context else [host]
 
     def _build_pattern_url(self, path: str) -> str:
-        """Build a URL for a given pattern path, ignoring the client's base URL."""
-        if path.startswith("http://") or path.startswith("https://"):
+        """Build a URL for a given pattern path below the API's base address."""
+        if path.startswith(("http://", "https://")):
             return path
-
-        base = self.api_url.rstrip("/")
-        if not base:
-            return f"{self._base_root}{path}"
-
-        if path.startswith("/"):
-            return f"{self._base_root}{path}"
-
-        return f"{base}/{path}"
+        return f"{self._base_root}/{path.lstrip('/')}"
 
     @staticmethod
     def _pattern_uses_project_param(pattern: dict[str, Any]) -> bool:
@@ -208,8 +217,12 @@ class ZephyrClient(BaseAPIClient):
 
     @staticmethod
     def _get_total_from_dict(payload: dict[str, Any]) -> int | None:
-        """Extract the total count from a dictionary."""
-        for key in ["total", "totalCount", "count", "size", "length"]:
+        """Extract the total count from a dictionary.
+
+        ``count`` and ``size`` are not used: servers also give them the length of
+        the current page, and stopping there would lose every later page.
+        """
+        for key in ["total", "totalCount"]:
             total = payload.get(key)
             if isinstance(total, int):
                 return total
@@ -252,10 +265,22 @@ class ZephyrClient(BaseAPIClient):
 
         return default_value
 
-    def fetch_all(self, progress_cb: ProgressCallback) -> Iterator[dict[str, Any]]:
-        """Retrieve test cases using auto-discovered API pattern and authentication."""
+    def fetch_all(
+        self, progress_cb: ProgressCallback = ignore_progress
+    ) -> Iterator[dict[str, Any]]:
+        """Retrieve test cases using auto-discovered API pattern and authentication.
+
+        Raises:
+            APIResponseError: If no endpoint answers, or if fewer test cases arrive
+                than the server reported.
+        """
+        self._error_suppressed = False
         if not self._discover_working_configuration():
-            raise RuntimeError("Unable to establish working connection to Zephyr API")
+            reasons = "; ".join(self._probe_failures.values()) or "no usable endpoint"
+            raise APIResponseError(
+                "Unable to establish working connection to Zephyr API at "
+                f"{readable_url(self.api_url)}: {reasons}"
+            )
 
         # Use the discovered pattern to fetch data
         requires_keys_stage = (
@@ -270,34 +295,53 @@ class ZephyrClient(BaseAPIClient):
     def _discover_working_configuration(self) -> bool:
         """Discover working API pattern and authentication strategy.
 
-        Try different combinations iteratively until a successful one is found.
+        Every endpoint is tried with the supplied credentials before any is tried
+        without them. An endpoint may reject a token and still show its public
+        cases, which would hide a later endpoint that accepts the token.
         """
         if self._discovered_pattern and self._working_auth_strategy:
             return True
 
+        self._probe_failures.clear()
         project_ref = self._project_value()
+        usable = [auth for auth in self.AUTH_STRATEGIES if self._has_credentials(auth)]
+        anonymous = [a for a in usable if a["type"] == self.AuthType.API_KEY]
+        authenticated = [a for a in usable if a not in anonymous]
 
-        for pattern in self._candidate_patterns(project_ref):
-            discovery = self._try_pattern(pattern, project_ref)
-            if discovery is not None:
-                auth_strategy = discovery
-                self._discovered_pattern = pattern
-                self._working_auth_strategy = auth_strategy
-                self._detect_optimal_page_size(pattern, auth_strategy, project_ref)
-
-                logger.info(
-                    (
-                        "Discovered working configuration: API pattern=%s, Auth=%s, "
-                        "Page size=%d"
-                    ),
-                    pattern["name"],
-                    str(auth_strategy["type"]),
-                    self._effective_page_size,
-                )
-                return True
+        for strategies in filter(None, (authenticated, anonymous)):
+            for root in self._base_roots:
+                self._base_root = root
+                for pattern in self._candidate_patterns(project_ref):
+                    auth_strategy = self._try_pattern(pattern, project_ref, strategies)
+                    if auth_strategy is not None:
+                        self._use_configuration(pattern, auth_strategy, project_ref)
+                        return True
 
         logger.error("Failed to discover working Zephyr API configuration")
         return False
+
+    def _use_configuration(
+        self,
+        pattern: dict[str, Any],
+        auth_strategy: dict[str, Any],
+        project_ref: str | int | None,
+    ) -> None:
+        """Remember a combination that works and settle its page size."""
+        self._discovered_pattern = pattern
+        self._working_auth_strategy = auth_strategy
+        self._detect_optimal_page_size(pattern, auth_strategy, project_ref)
+
+        if auth_strategy["type"] == self.AuthType.API_KEY and self.tokens:
+            logger.warning(
+                "Zephyr rejected the supplied credentials; continuing with "
+                "anonymous access, which may not include every test case"
+            )
+        logger.info(
+            "Discovered working configuration: API pattern=%s, Auth=%s, Page size=%d",
+            pattern["name"],
+            str(auth_strategy["type"]),
+            self._effective_page_size,
+        )
 
     def _candidate_patterns(
         self, project_ref: str | int | None
@@ -317,15 +361,18 @@ class ZephyrClient(BaseAPIClient):
             yield pattern
 
     def _try_pattern(
-        self, pattern: dict[str, Any], project_ref: str | int | None
+        self,
+        pattern: dict[str, Any],
+        project_ref: str | int | None,
+        strategies: list[dict[str, Any]],
     ) -> dict[str, Any] | None:
-        """Attempt to find a working authentication strategy for a given API pattern.
+        """Return the first of the strategies that works for an API pattern.
 
         Logs debug messages for authentication strategies being attempted.
         """
         fields = "key" if pattern["supports_field_selection"] else None
 
-        for auth_strategy in self.AUTH_STRATEGIES:
+        for auth_strategy in strategies:
             logger.debug("Trying auth strategy: %s", auth_strategy["type"])
             if self._test_api_connection(
                 pattern,
@@ -336,6 +383,18 @@ class ZephyrClient(BaseAPIClient):
                 return auth_strategy
         return None
 
+    def _has_credentials(self, auth_strategy: dict[str, Any]) -> bool:
+        """Check that a strategy would send a credential the client holds.
+
+        Otherwise it would go out as an anonymous request under another name.
+        """
+        required = {
+            self.AuthType.BEARER: bool(self.tokens),
+            self.AuthType.BASIC: bool(self.user and self.tokens),
+            self.AuthType.DUAL_TOKEN: len(self.tokens) > 1,
+        }
+        return required.get(auth_strategy["type"], True)
+
     def _test_api_connection(
         self,
         pattern: dict[str, Any],
@@ -344,76 +403,80 @@ class ZephyrClient(BaseAPIClient):
         *,
         fields: str | None,
     ) -> bool:
-        """Test if an API pattern and auth strategy combination is functional."""
-        try:
-            headers = self._build_auth_headers(auth_strategy)
-            test_url, params = self._build_probe_request(
-                pattern,
-                project_ref,
-                page_size=1,
-                fields=fields,
-            )
-            params = self._clean_params(params)
+        """Test if an API pattern and auth strategy combination is functional.
 
+        The reason for a failure is kept for the error raised if nothing works.
+        """
+        headers = self._build_auth_headers(auth_strategy)
+        test_url, params = self._build_probe_request(
+            pattern, project_ref, page_size=1, fields=fields
+        )
+        try:
             response = self._session.get(
                 test_url,
-                params=params,
+                params=self._clean_params(params),
                 headers=headers,
                 timeout=10,
                 verify=self._verify_ssl,
+                allow_redirects=False,
             )
-
-            request_url = response.request.url
-            request_headers = response.request.headers
+        except requests.RequestException as error:
+            failure: str | None = self._describe_connection_error(error)
+        else:
             logger.debug(
-                "Probe: status=%s url=%s hdr=%s resp_hdr=%s verify=%s",
+                "Probe: status=%s url=%s auth=%s verify=%s",
                 response.status_code,
-                request_url,
-                request_headers,
-                response.headers,
+                response.request.url,
+                auth_strategy["type"].value,
                 self._verify_ssl,
             )
+            failure = self._describe_unusable_answer(response, pattern)
 
-            if response.status_code in (HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN):
-                logger.warning(
-                    (
-                        "Authentication failed with status %s for pattern=%s using "
-                        "auth=%s (url=%s)"
-                    ),
-                    response.status_code,
-                    pattern["name"],
-                    auth_strategy["type"].value,
-                    request_url,
-                )
-                return False
-
-            if response.status_code == HTTPStatus.OK:
-                try:
-                    data = response.json()
-                except ValueError:
-                    return False
-                results = self._extract_results(data)
-                # Check if we got a meaningful response
-                if pattern["requires_keys_stage"] and results:
-                    return True
-                if not pattern["requires_keys_stage"] and results:
-                    return True
-                if (
-                    not pattern["requires_keys_stage"]
-                    and isinstance(data, dict)
-                    and data
-                ):
-                    return True
-
-        except Exception as e:
-            logger.debug(
-                "API pattern %s with auth %s failed: %s",
-                pattern["name"],
-                auth_strategy["type"].value,
-                e,
-            )
-
+        if failure is None:
+            return True
+        kind = failure.split(":")[0]
+        rejected = kind.startswith(("HTTP 401", "HTTP 403"))
+        logger.log(
+            logging.WARNING if rejected else logging.DEBUG,
+            "%s with API pattern %s, auth %s: %s",
+            "Authentication failed" if rejected else "Probe failed",
+            pattern["name"],
+            auth_strategy["type"].value,
+            failure,
+        )
+        self._probe_failures.setdefault(kind, failure)
         return False
+
+    @staticmethod
+    def _describe_connection_error(error: requests.RequestException) -> str:
+        """Name a transport failure without the address, which holds the query."""
+        cause = error.args[0] if error.args else error
+        return f"{type(error).__name__}: {getattr(cause, 'reason', cause)}"
+
+    def _describe_unusable_answer(
+        self, response: requests.Response, pattern: dict[str, Any]
+    ) -> str | None:
+        """Return why an endpoint cannot be used, or None if it can."""
+        status = int(response.status_code)
+        if status in (HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN):
+            return f"HTTP {status} (credentials rejected)"
+        if status != HTTPStatus.OK:
+            return f"HTTP {status}"
+        try:
+            data = response.json()
+        except ValueError:
+            content_type = response.headers.get("Content-Type", "no content type")
+            return f"HTTP {status} with no JSON ({content_type})"
+        if self._extract_results(data):
+            return None
+        error = reported_error(data)
+        if error:
+            return f"error reported by the server: {self._mask_tokens(error)}"
+        # An empty project is a valid answer, but an endpoint that lists no keys
+        # may simply not know the query
+        if data and isinstance(data, dict) and not pattern["requires_keys_stage"]:
+            return None
+        return "no test cases listed"
 
     def _detect_optimal_page_size(
         self,
@@ -423,38 +486,31 @@ class ZephyrClient(BaseAPIClient):
     ) -> None:
         """Detect the optimal page size by iteratively testing different values."""
         for page_size in self.DEFAULT_PAGE_SIZES:
+            headers = self._build_auth_headers(auth_strategy)
+            test_url, params = self._build_probe_request(
+                pattern,
+                project_ref,
+                page_size=page_size,
+                fields="key" if pattern["supports_field_selection"] else None,
+            )
             try:
-                headers = self._build_auth_headers(auth_strategy)
-
-                test_url, params = self._build_probe_request(
-                    pattern,
-                    project_ref,
-                    page_size=page_size,
-                    fields="key" if pattern["supports_field_selection"] else None,
-                )
-                params = self._clean_params(params)
-
                 response = self._session.get(
                     test_url,
-                    params=params,
+                    params=self._clean_params(params),
                     headers=headers,
                     timeout=10,
                     verify=self._verify_ssl,
+                    allow_redirects=False,
                 )
-
-                if response.status_code == HTTPStatus.OK:
-                    try:
-                        response.json()
-                    except ValueError:
-                        continue
-                    # Success! Use this page size
-                    self._effective_page_size = page_size
-                    logger.debug("Detected optimal page size: %d", page_size)
-                    return
-
-            except Exception as e:
-                logger.debug("Page size %d failed: %s", page_size, e)
-                continue
+            except requests.RequestException as error:
+                failure: str | None = self._describe_connection_error(error)
+            else:
+                failure = self._describe_unusable_answer(response, pattern)
+            if failure is None:
+                self._effective_page_size = page_size
+                logger.debug("Detected optimal page size: %d", page_size)
+                return
+            logger.warning("Page size %d cannot be used: %s", page_size, failure)
 
         # Default to smallest page size if probing fails
         self._effective_page_size = self.DEFAULT_PAGE_SIZES[0]
@@ -505,35 +561,19 @@ class ZephyrClient(BaseAPIClient):
         if not self._discovered_pattern:
             return
 
-        total_keys: int | None = None
-        processed_keys = 0
-        saw_key_batch = False
-
+        fetched = 0
         for key_batch in self._fetch_all_keys(progress_cb):
-            if not key_batch.keys:
+            details = self._fetch_details_for_keys(key_batch.keys)
+            if not details:
                 continue
-            saw_key_batch = True
-
-            if key_batch.total is not None:
-                total_keys = key_batch.total
-
-            batch_details = self._fetch_details_for_keys(key_batch.keys, progress_cb)
-
-            if batch_details:
-                processed_keys += len(batch_details)
-                progress_cb(
-                    items=len(batch_details),
-                    total=total_keys,
-                    page=key_batch.page,
-                )
-                yield {
-                    "results": batch_details,
-                    "total": total_keys if total_keys is not None else processed_keys,
-                }
-        if not saw_key_batch:
+            fetched += len(details)
+            progress_cb(items=len(details), total=key_batch.total, page=key_batch.page)
+            yield {
+                "results": details,
+                "total": fetched if key_batch.total is None else key_batch.total,
+            }
+        if fetched == 0:
             logger.warning("No test case keys found")
-        elif processed_keys == 0:
-            logger.warning("No test case details fetched for discovered keys")
 
     def _fetch_direct_search(
         self, progress_cb: ProgressCallback
@@ -542,148 +582,123 @@ class ZephyrClient(BaseAPIClient):
         if not self._discovered_pattern:
             return
 
-        offset = 0
-        page = 1
+        params: dict[str, Any] = {}
+        if self._discovered_pattern["supports_field_selection"]:
+            params["fields"] = _DETAIL_FIELDS
 
-        while True:
-            params: dict[str, Any] = {
-                "maxResults": self._effective_page_size,
-                "startAt": offset,
-            }
+        project_ref = self._project_value()
+        if project_ref:
+            params["query"] = f'testCase.projectKey IN ("{project_ref}")'
+            if self._pattern_uses_project_param(self._discovered_pattern):
+                params["projectKey"] = str(project_ref)
 
-            if (
-                self._discovered_pattern
-                and self._discovered_pattern["supports_field_selection"]
-            ):
-                params["fields"] = "key,name,status,testScript,customFields"
-
-            project_ref = self._project_value()
-            if project_ref:
-                params["query"] = f'testCase.projectKey IN ("{project_ref}")'
-                if self._pattern_uses_project_param(self._discovered_pattern):
-                    params.setdefault("projectKey", str(project_ref))
-
-            headers = self._build_auth_headers(self._working_auth_strategy)
-            search_url = self._build_pattern_url(
-                self._discovered_pattern["testcase_search"]
+        pages = self._pages(self._discovered_pattern["testcase_search"], params)
+        for page, (payload, results) in enumerate(pages, 1):
+            progress_cb(
+                items=len(results), total=self._extract_total(payload), page=page
             )
-
-            try:
-                response = self._session.get(
-                    search_url,
-                    params=self._clean_params(params),
-                    headers=headers,
-                    verify=self._verify_ssl,
-                )
-                response.raise_for_status()
-                payload = response.json()
-
-                results = self._extract_results(payload)
-                if not results:
-                    break
-
-                total = self._extract_total(payload, None)
-                progress_cb(items=len(results), total=total, page=page)
-                yield payload
-
-                offset += len(results)
-                page += 1
-
-                # Stop if we've got all items
-                if total is not None and offset >= total:
-                    break
-
-            except Exception as e:
-                logger.error("Failed to fetch page %d: %s", page, e)
-                break
+            yield payload
 
     def _fetch_all_keys(self, progress_cb: ProgressCallback) -> Iterator[_KeyBatch]:
         """Yield key batches for two-stage approach without buffering all keys."""
         if not self._discovered_pattern:
             return
 
-        offset = 0
-
-        while True:
-            params = {
-                "query": f'testCase.projectKey IN ("{self._project_value()}")',
-                "maxResults": self._effective_page_size,
-                "fields": "key",
-                "startAt": offset,
-            }
-
-            headers = self._build_auth_headers(self._working_auth_strategy)
-            keys_url = self._build_pattern_url(self._discovered_pattern["keys_search"])
-
-            try:
-                response = self._session.get(
-                    keys_url,
-                    params=self._clean_params(params),
-                    headers=headers,
-                    verify=self._verify_ssl,
+        params = {
+            "query": f'testCase.projectKey IN ("{self._project_value()}")',
+            "fields": "key",
+        }
+        pages = self._pages(self._discovered_pattern["keys_search"], params)
+        for page, (payload, results) in enumerate(pages, 1):
+            batch_keys = [result["key"] for result in results if result.get("key")]
+            if len(batch_keys) < len(results):
+                raise APIResponseError(
+                    f"Zephyr listed {len(results) - len(batch_keys)} test cases "
+                    "without a key, so their details cannot be fetched"
                 )
-                response.raise_for_status()
-                payload = response.json()
+            total = self._extract_total(payload)
+            # Items are counted when their details arrive
+            progress_cb(items=0, total=total, page=page)
+            yield _KeyBatch(batch_keys, total, page)
 
-                results = self._extract_results(payload)
-                if not results:
-                    return
-
-                batch_keys = [result["key"] for result in results if "key" in result]
-                if not batch_keys:
-                    return
-
-                total = self._extract_total(payload, None)
-                page = offset // self._effective_page_size + 1
-
-                progress_cb(items=len(batch_keys), total=total, page=page)
-                yield _KeyBatch(batch_keys, total, page)
-
-                offset += len(batch_keys)
-
-                # Check if we have more items
-                if len(results) < self._effective_page_size:
-                    return
-
-            except Exception as e:
-                logger.error("Failed to fetch keys batch: %s", e)
-                return
-
-    def _fetch_details_for_keys(
-        self, keys: list[str], _progress_cb: ProgressCallback
-    ) -> list[dict[str, Any]]:
+    def _fetch_details_for_keys(self, keys: list[str]) -> list[dict[str, Any]]:
         """Retrieve detailed information for a specific batch of keys."""
         if not self._discovered_pattern or not keys:
             return []
 
         # Format keys for query: "KEY1", "KEY2", "KEY3"
         formatted_keys = ", ".join(f'"{key}"' for key in keys)
+        params = {"query": f"key IN ({formatted_keys})", "fields": _DETAIL_FIELDS}
 
-        params = {
-            "query": f"key IN ({formatted_keys})",
-            "maxResults": len(keys),  # Request exactly the number of keys we have
-            "fields": "key,name,status,testScript,customFields",
-        }
-
-        headers = self._build_auth_headers(self._working_auth_strategy)
-        details_url = self._build_pattern_url(
-            self._discovered_pattern["details_search"]
-        )
-
-        try:
-            response = self._session.get(
-                details_url,
-                params=self._clean_params(params),
-                headers=headers,
-                verify=self._verify_ssl,
+        details: list[dict[str, Any]] = []
+        for _, results in self._pages(
+            self._discovered_pattern["details_search"], params, expected=len(keys)
+        ):
+            details.extend(results)
+        delivered = {detail.get("key") for detail in details}
+        missing = [key for key in keys if key not in delivered]
+        if missing and not self._error_suppressed:
+            shown = ", ".join(missing[:10]) + (", ..." if len(missing) > 10 else "")
+            raise APIResponseError(
+                f"Zephyr delivered details for only {len(keys) - len(missing)} of "
+                f"{len(keys)} listed test cases (missing: {shown})"
             )
-            response.raise_for_status()
-            payload = response.json()
-            return self._extract_results(payload) or []
+        return details
 
-        except Exception as e:
-            logger.error("Failed to fetch details for keys batch: %s", e)
-            return []
+    def _pages(
+        self, path: str, params: dict[str, Any], *, expected: int | None = None
+    ) -> Iterator[tuple[Any, list[dict[str, Any]]]]:
+        """Yield each page of a search with its results until none are left.
+
+        Servers may return fewer rows than requested, so a short page is not
+        taken as the last one. The search ends at the reported total, at an
+        empty page, or at a page repeating rows already seen, which is how a
+        server that ignores ``startAt`` shows itself.
+
+        Args:
+            path: Search endpoint.
+            params: Query parameters without the paging ones.
+            expected: Number of rows to stop at when it is known in advance. The
+                caller then checks that they arrived.
+
+        Raises:
+            APIResponseError: If fewer rows arrive than the server reported.
+        """
+        url = self._build_pattern_url(path)
+        seen: set[str] = set()
+        total = expected
+        offset = 0
+        while True:
+            payload = self._request_json(
+                "GET",
+                url,
+                params={
+                    **params,
+                    "maxResults": expected or self._effective_page_size,
+                    "startAt": offset,
+                },
+                headers=self._build_auth_headers(self._working_auth_strategy),
+            )
+            results = self._extract_results(payload)
+            self._require_results(
+                payload,
+                "results",
+                found=bool(results) or reported_error(payload) is None,
+            )
+            new = row_identities(results) - seen
+            total = self._extract_total(payload, total)
+            if new:
+                seen |= new
+                offset += len(results)
+                yield payload, results
+            elif results:
+                logger.warning(
+                    "Server repeated a page instead of advancing past %s rows", offset
+                )
+            if not new or (total is not None and offset >= total):
+                break
+        if expected is None:
+            self._require_complete(len(seen), total, "test cases")
 
 
 __all__ = ["ZephyrClient"]

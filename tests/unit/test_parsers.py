@@ -4,7 +4,7 @@ Tests the test file parsing components.
 Following TDD principles with comprehensive parsing validation.
 """
 
-from typing import Any
+from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
 from importobot.core.interfaces import TestFileParser
@@ -14,30 +14,10 @@ from importobot.core.parsers import GenericTestFileParser
 class TestGenericTestFileParserInitialization:
     """Test GenericTestFileParser initialization."""
 
-    def test_parser_initializes_correctly(self) -> None:
-        """Test that parser initializes with cached step field names."""
-        parser = GenericTestFileParser()
-
-        # pylint: disable=protected-access
-        assert hasattr(parser, "_step_field_names_cache")
-        assert isinstance(
-            parser._step_field_names_cache,
-            frozenset,
-        )
-
     def test_parser_implements_interface(self) -> None:
         """Test that GenericTestFileParser implements TestFileParser interface."""
         parser = GenericTestFileParser()
         assert isinstance(parser, TestFileParser)
-
-    def test_parser_has_required_methods(self) -> None:
-        """Test that parser has required methods."""
-        parser = GenericTestFileParser()
-
-        assert hasattr(parser, "find_tests")
-        assert callable(parser.find_tests)
-        assert hasattr(parser, "find_steps")
-        assert callable(parser.find_steps)
 
 
 class TestFindTests:
@@ -183,46 +163,18 @@ class TestFindSteps:
     def test_find_steps_basic_functionality(self) -> None:
         """Test find_steps basic functionality."""
         parser = GenericTestFileParser()
+        steps = [{"step": "Open the page"}, {"step": "Log in"}]
 
-        # This test is limited without seeing the full implementation
-        # but we can test that it returns a list
-        test_data: dict[str, Any] = {"steps": []}
-        result = parser.find_steps(test_data)
-        assert isinstance(result, list)
+        assert parser.find_steps({"steps": steps}) == steps
+        assert parser.find_steps({"steps": []}) == []
 
     def test_find_steps_with_none_input(self) -> None:
         """Test find_steps with None input."""
-        parser = GenericTestFileParser()
-
-        result = parser.find_steps({})
-        assert isinstance(result, list)
+        assert GenericTestFileParser().find_steps(cast(dict[str, Any], None)) == []
 
     def test_find_steps_with_empty_dict(self) -> None:
         """Test find_steps with empty dictionary."""
-        parser = GenericTestFileParser()
-
-        result = parser.find_steps({})
-        assert isinstance(result, list)
-
-
-class TestPrivateMethods:
-    """Test private helper methods."""
-
-    def test_get_step_field_names_returns_frozenset(self) -> None:
-        """Test _get_step_field_names returns frozenset."""
-        parser = GenericTestFileParser()
-
-        result = parser._get_step_field_names()  # pylint: disable=protected-access
-        assert isinstance(result, frozenset)
-
-    def test_get_step_field_names_caching(self) -> None:
-        """Test that step field names are cached."""
-        parser = GenericTestFileParser()
-
-        # Call method twice and verify same object is returned
-        result1 = parser._get_step_field_names()  # pylint: disable=protected-access
-        result2 = parser._get_step_field_names()  # pylint: disable=protected-access
-        assert result1 is result2  # Same object reference
+        assert GenericTestFileParser().find_steps({}) == []
 
 
 class TestParserIntegration:
@@ -287,8 +239,6 @@ class TestParserIntegration:
     def test_parser_error_handling(self) -> None:
         """Test parser error handling with malformed data."""
         parser = GenericTestFileParser()
-
-        # Test with various malformed inputs
         malformed_inputs: list[dict[str, Any]] = [
             {"tests": "not an array"},
             {"tests": [None, None]},
@@ -297,8 +247,7 @@ class TestParserIntegration:
         ]
 
         for malformed_data in malformed_inputs:
-            result = parser.find_tests(malformed_data)
-            assert isinstance(result, list)
+            assert parser.find_tests(malformed_data) == [], malformed_data
             # Should handle gracefully and return empty or filtered results
 
     def test_parser_with_real_world_structure(self) -> None:

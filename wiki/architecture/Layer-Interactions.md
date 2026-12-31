@@ -1,31 +1,23 @@
 # Medallion Layer Interactions
 
-This document illustrates the data flow through Importobot's Medallion architecture and its supporting services.
+Importobot has two separate paths. Conversion does not run through the medallion layers.
 
 ```mermaid
 flowchart TD
-    ext["External Sources<br/>API, CLI, Connectors"]
-    sec["SecurityGateway<br/>- XSS sanitization<br/>- DoS rate limiting"]
-    bronze["Bronze Layer<br/>- Raw ingestion<br/>- Metadata capture<br/>- Lineage seeds"]
-    silver["Silver Layer<br/>- Validation rules<br/>- Quality scoring<br/>- Normalization"]
-    gold["Gold Layer<br/>- Optimization service<br/>- Export adapters<br/>- Final lineage"]
-    targets["Target Systems<br/>Robot, Zephyr, TestRail, ..."]
+    file["Export file or fetched payload"]
+    load["load_json_file<br/>- size limit<br/>- JSON checks"]
+    engine["GenericConversionEngine<br/>- parsers<br/>- keyword generators<br/>- blueprints"]
+    robot["Robot Framework suite"]
+    file --> load --> engine --> robot
 
-    ext --> sec --> bronze --> silver --> gold --> targets
-
-    subgraph Shared Services
-        perf[PerformanceCache]
-        detect[DetectionCache]
-    end
-    perf -.-> bronze
-    detect -.-> bronze
-    detect -.-> silver
-
-    opt[OptimizationService]
-    opt -.-> gold
+    data["Data passed to<br/>DataIngestionService"]
+    sec["SecurityGateway<br/>- sanitization<br/>- optional rate limit"]
+    bronze["Bronze layer<br/>- format detection<br/>- metadata and lineage<br/>- storage"]
+    silver["Silver layer<br/>(planned)"]
+    gold["Gold layer<br/>(planned)"]
+    data --> sec --> bronze -.-> silver -.-> gold
 ```
 
-Supporting Notes:
-
--   `PerformanceCache` and `DetectionCache` accelerate detection and ingestion paths for both Bronze and Silver layers.
--   The optimization service utilizes outputs from the Bronze and Silver layers when simulating alternative exports in the Gold layer.
+- `load_json_file` and `GenericConversionEngine` serve the CLI and `JsonToRobotConverter`.
+- `DataIngestionService` serves programs that want detection, lineage and storage of raw exports.
+- `SilverLayer` and `GoldLayer` have the interfaces but report `PENDING`. See [ADR-0001](ADR-0001-medallion-architecture.md).

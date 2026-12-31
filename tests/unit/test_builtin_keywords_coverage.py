@@ -103,7 +103,7 @@ class TestBuiltInKeywordsCoverage:
                     "Get Variable Value",
                     "Create List",
                     "Create Dictionary",
-                    "No Operation",
+                    "Fail    Step not converted: ",
                 ]
             )
 
@@ -139,7 +139,7 @@ class TestBuiltInKeywordsCoverage:
                     "Get Length",
                     "Length Should Be",
                     "Page Should Contain",
-                    "No Operation",
+                    "Fail    Step not converted: ",
                 ]
             )
 
@@ -183,7 +183,7 @@ class TestBuiltInKeywordsCoverage:
                     "Run Keyword If",
                     "Run Keyword Unless",
                     "Repeat Keyword",
-                    "No Operation",
+                    "Fail    Step not converted: ",
                 ]
             )
 
@@ -253,7 +253,7 @@ class TestBuiltInKeywordsCoverage:
                 for keyword in [
                     "Should Contain",
                     "Should Be Empty",
-                    "No Operation",
+                    "Fail    Step not converted: ",
                     "Get Count",
                     "Get Length",
                 ]

@@ -25,8 +25,12 @@ from typing import Any, ClassVar
 from importobot.utils.logging import get_logger
 
 from ..interfaces.enums import EvidenceSource
-from .evidence_accumulator import EvidenceAccumulator, EvidenceItem
-from .evidence_collector import EvidenceCollector
+from .evidence_accumulator import (
+    EvidenceAccumulator,
+    EvidenceItem,
+    FormatEvidenceProfile,
+)
+from .evidence_collector import EvidenceCollector, extract_all_keys
 from .format_models import EvidenceWeight
 from .format_registry import FormatRegistry
 
@@ -46,20 +50,6 @@ class HierarchicalClassificationResult:
     format_posteriors: dict[str, float]  # P(format|E, is_test_data)
     format_likelihoods: dict[str, float]  # P(E|format) for analysis
 
-    @property
-    def best_format(self) -> str | None:
-        """Return format with highest posterior, or None if no test data."""
-        if not self.is_test_data or not self.format_posteriors:
-            return None
-        return max(self.format_posteriors.items(), key=lambda x: x[1])[0]
-
-    @property
-    def best_format_confidence(self) -> float:
-        """Return confidence of best format, or 0.0 if no test data."""
-        if not self.is_test_data or not self.format_posteriors:
-            return 0.0
-        return max(self.format_posteriors.values())
-
 
 class HierarchicalClassifier:
     """Two-stage hierarchical Bayesian classifier for format detection.
@@ -71,9 +61,10 @@ class HierarchicalClassifier:
     This prevents the system from confidently classifying random data as a
     specific format while maintaining discrimination between actual formats.
 
-    Fast paths are integrated at both stages while maintaining mathematical rigor:
-    - Stage 1 fast path: Check for strong test data indicators
-    - Stage 2 fast path: Check for unique format-specific field combinations
+    Both stages look for clear signs first:
+    - Stage 1: strong test data indicators replace the full validation
+    - Stage 2: a unique field combination raises that format to at least 0.9; the
+      posteriors of all formats are computed either way
     """
 
     # Stage 1 thresholds
@@ -81,8 +72,6 @@ class HierarchicalClassifier:
     FAST_PATH_TEST_DATA_INDICATORS = 3  # Number of indicators for Stage 1 fast pass
 
     # Stage 2 requirements
-    MIN_DISCRIMINATIVE_RATIO = 2.0  # P(correct|E) / P(wrong|E) >= 2.0 for confidence
-    FAST_PATH_UNIQUE_INDICATORS = 2  # Number of UNIQUE indicators for Stage 2 fast pass
 
     # Format-specific unique field combinations (for Stage 2 fast path)
     FORMAT_UNIQUE_COMBINATIONS: ClassVar[dict[str, list[set[str]]]] = {
@@ -141,9 +130,6 @@ class HierarchicalClassifier:
         Stage 1: Validate input represents test management data
         Stage 2: Discriminate between specific test formats (if Stage 1 passes)
 
-        Fast paths maintain mathematical rigor by only short-circuiting when
-        evidence is strong.
-
         Args:
             data: Input data to classify
 
@@ -151,10 +137,8 @@ class HierarchicalClassifier:
             HierarchicalClassificationResult with both stage results
         """
         # Stage 1 Fast Path: Check for strong test data indicators
-        all_keys = self._extract_all_keys(data)
+        all_keys = extract_all_keys(data)
         all_key_tokens = self._collect_key_tokens(all_keys)
-        # Only process string keys - non-string keys indicate invalid test data
-        all_keys_lower = {k.lower() for k in all_keys if isinstance(k, str)}
 
         fast_pass_stage1 = self._check_stage1_fast_path(all_key_tokens)
         if fast_pass_stage1:
@@ -197,14 +181,14 @@ class HierarchicalClassifier:
         )
 
         # Stage 2 Fast Path: Check for unique format-specific combinations
-        fast_format = self._check_stage2_fast_path(all_keys_lower)
+        fast_format = self._check_stage2_fast_path(all_keys)
         if fast_format:
             logger.debug(
                 "Stage 2 FAST PATH: Unique %s indicators detected", fast_format
             )
             # Calculate likelihoods for all formats for transparency
             format_likelihoods, format_posteriors = self._stage2_discriminate_formats(
-                data
+                data, all_keys
             )
             # Boost confidence for fast-path detected format to reflect high certainty
             format_posteriors = self._boost_fast_path_confidence(
@@ -213,7 +197,7 @@ class HierarchicalClassifier:
         else:
             # Stage 2: Full format-specific discrimination
             format_likelihoods, format_posteriors = self._stage2_discriminate_formats(
-                data
+                data, all_keys
             )
 
         return HierarchicalClassificationResult(
@@ -277,7 +261,7 @@ class HierarchicalClassifier:
             return False, 0.0, {"reason": "Not a dictionary or empty"}
 
         # Extract all keys from nested structure
-        all_keys = self._extract_all_keys(data)
+        all_keys = extract_all_keys(data)
         key_tokens = self._collect_key_tokens(all_keys)
 
         # Check for generic test data indicators
@@ -343,7 +327,7 @@ class HierarchicalClassifier:
         return is_test_data, test_data_confidence, evidence_dict
 
     def _stage2_discriminate_formats(
-        self, data: dict[str, Any]
+        self, data: dict[str, Any], all_keys: set[str]
     ) -> tuple[dict[str, float], dict[str, float]]:
         """Stage 2: Discriminate between specific test management formats.
 
@@ -355,36 +339,20 @@ class HierarchicalClassifier:
         """
         format_likelihoods: dict[str, float] = {}
 
-        # Collect evidence and calculate likelihoods for all formats
+        # The profiles stay local, because threads may share a classifier
         for format_type in self.format_registry.get_all_formats():
             evidence_items, total_weight = self.evidence_collector.collect_evidence(
-                data, format_type
+                data, format_type, all_keys
             )
-
-            format_name = format_type.name
-
-            # Clear previous evidence for this format
-            if format_name in self.evidence_accumulator.evidence_profiles:
-                del self.evidence_accumulator.evidence_profiles[format_name]
-
-            # Add evidence to accumulator
-            for item in evidence_items:
-                self.evidence_accumulator.add_evidence(format_name, item)
-            self.evidence_accumulator.set_total_possible_weight(
-                format_name, total_weight
+            profile = FormatEvidenceProfile(
+                format_name=format_type.name,
+                evidence_items=evidence_items,
+                total_possible_weight=total_weight,
             )
-
-            # Calculate likelihood P(E|H_i)
-            if format_name in self.evidence_accumulator.evidence_profiles:
-                profile = self.evidence_accumulator.evidence_profiles[format_name]
-                metrics = self.evidence_accumulator._profile_to_metrics(profile)
-                bayesian_scorer = self.evidence_accumulator.bayesian_scorer
-
-                # Use calculate_likelihood for Independent Bayesian Scorer
-                likelihood = bayesian_scorer.calculate_likelihood(metrics)
-                format_likelihoods[format_name] = likelihood
-            else:
-                format_likelihoods[format_name] = 0.0
+            metrics = self.evidence_accumulator.profile_to_metrics(profile)
+            format_likelihoods[format_type.name] = (
+                self.evidence_accumulator.bayesian_scorer.calculate_likelihood(metrics)
+            )
 
         # Apply proper multi-class Bayesian normalization
         format_posteriors = self.evidence_accumulator.calculate_multi_class_confidence(
@@ -392,21 +360,6 @@ class HierarchicalClassifier:
         )
 
         return format_likelihoods, format_posteriors
-
-    def _extract_all_keys(self, data: Any, keys: set[str] | None = None) -> set[str]:
-        """Recursively extract all keys from nested dict structure."""
-        if keys is None:
-            keys = set()
-
-        if isinstance(data, dict):
-            for key, value in data.items():
-                keys.add(key)
-                self._extract_all_keys(value, keys)
-        elif isinstance(data, list):
-            for item in data:
-                self._extract_all_keys(item, keys)
-
-        return keys
 
     def _collect_key_tokens(self, keys: set[str]) -> set[str]:
         """Collect normalized token representations for a set of keys."""
@@ -416,7 +369,7 @@ class HierarchicalClassifier:
         return tokens
 
     def _build_stage1_indicator_tokens(self) -> set[str]:
-        """Build comprehensive indicator tokens for Stage 1 validation."""
+        """Build the indicator tokens for Stage 1 validation."""
         indicator_tokens = {
             indicator.lower() for indicator in self.TEST_DATA_INDICATORS
         }
@@ -528,22 +481,23 @@ class HierarchicalClassifier:
         # Fast pass if we have at least N strong indicators
         return indicator_count >= self.FAST_PATH_TEST_DATA_INDICATORS
 
-    def _check_stage2_fast_path(self, all_keys_lower: set[str]) -> str | None:
+    def _check_stage2_fast_path(self, all_keys: set[str]) -> str | None:
         """Check if Stage 2 can fast-pass based on unique format combinations.
 
         Fast path activates when a format's unique field combination is present.
 
         Args:
-            all_keys_lower: Set of all lowercased keys in the data
+            all_keys: Set of all keys in the data
 
         Returns:
             Format name if fast path detected, None otherwise
         """
+        names = {key.lower() for key in all_keys if isinstance(key, str)}
         for format_name, combinations in self.FORMAT_UNIQUE_COMBINATIONS.items():
             for combo in combinations:
-                # Check if all fields in this combination are present (case-insensitive)
-                combo_lower = {field.lower() for field in combo}
-                if combo_lower.issubset(all_keys_lower):
+                # Exports differ in letter case, and a whole combination is
+                # distinctive enough without it
+                if {field.lower() for field in combo} <= names:
                     logger.debug(
                         "Fast path detected for %s: found unique combination %s",
                         format_name,

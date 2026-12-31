@@ -85,16 +85,14 @@ class TestBasicMultiStepParsing:
         )
 
         assert (
-            commands[0]
-            == "Run Process    blake2bsum    source.txt    stdout=${hash_source}"
+            commands[0] == "${hash_source}=    Run Process    blake2bsum    source.txt"
         )
         assert (
-            commands[1]
-            == "Run Process    blake2bsum    target.txt    stdout=${hash_target}"
+            commands[1] == "${hash_target}=    Run Process    blake2bsum    target.txt"
         )
         assert (
-            commands[-1]
-            == "Should Be Equal As Strings    ${hash_source}    ${hash_target}"
+            commands[-1] == "Should Be Equal As Strings    "
+            "${hash_source.stdout}    ${hash_target.stdout}"
         )
 
 
@@ -222,22 +220,10 @@ class TestEdgeCasesAndErrorHandling:
         result = parser.parse_test_data("")
         assert not result
 
-        field_types = parser.detect_field_types({})
-        assert not field_types
-
-        commands = parser.generate_robot_commands({}, {})
-        assert not commands
-
     def test_parser_handles_empty_dict_gracefully(self) -> None:
         """Test parser handles empty dictionaries gracefully."""
 
         parser = MultiCommandParser()
-
-        field_types = parser.detect_field_types({})
-        assert not field_types
-
-        commands = parser.generate_robot_commands({}, {})
-        assert not commands
 
         # Should not trigger multi-command generation
         assert not parser.should_generate_multiple_commands("test description", {})
@@ -246,35 +232,32 @@ class TestEdgeCasesAndErrorHandling:
         """Test keyword generator handles steps with missing fields."""
         generator = GenericKeywordGenerator()
 
-        # Step with missing description
-        step = {"testData": "username: test", "expectedResult": "Test result"}
+        without_description = generator.generate_step_keywords(
+            {"testData": "username: test", "expectedResult": "Test result"}
+        )
+        assert (
+            without_description[-1] == "    Fail    Step not converted: username: test"
+        )
 
-        result = generator.generate_step_keywords(step)
-        assert isinstance(result, list)
-
-        # Step with missing testData
-        step = {"description": "Test step", "expectedResult": "Test result"}
-
-        result = generator.generate_step_keywords(step)
-        assert isinstance(result, list)
+        without_data = generator.generate_step_keywords(
+            {"description": "Test step", "expectedResult": "Test result"}
+        )
+        assert without_data[-1] == "    Fail    Step not converted: Test step"
 
     def test_malformed_test_data_handling(self) -> None:
         """Test handling of malformed test data."""
-
         parser = MultiCommandParser()
+        parsed = {
+            "": {},
+            "no_colons_or_commas": {},
+            "key_without_value:": {"key_without_value": ""},
+            ":value_without_key": {"": "value_without_key"},
+            "multiple:::colons: value": {"multiple": "::colons: value"},
+            "trailing_comma: value,": {"trailing_comma": "value,"},
+        }
 
-        malformed_cases = [
-            "",  # Empty string
-            "no_colons_or_commas",  # No separators
-            "key_without_value:",  # Missing value
-            ":value_without_key",  # Missing key
-            "multiple:::colons: value",  # Extra colons
-            "trailing_comma: value,",  # Trailing comma
-        ]
-
-        for test_data in malformed_cases:
-            result = parser.parse_test_data(test_data)
-            assert isinstance(result, dict)  # Should always return dict
+        for test_data, expected in parsed.items():
+            assert parser.parse_test_data(test_data) == expected, test_data
 
     def test_unicode_and_special_encoding_handling(self) -> None:
         """Test handling of unicode and special character encoding."""
@@ -288,64 +271,6 @@ class TestEdgeCasesAndErrorHandling:
         assert result["city"] == "São Paulo"
         assert result["emoji"] == ""
         assert result["chinese"] == "测试"
-
-
-class TestContextAnalysisAndSuggestions:
-    """Test context analysis across multiple steps for intelligent suggestions."""
-
-    def test_hash_calculation_suggestion(self) -> None:
-        """Test that hash calculation steps suggest comparison step."""
-        generator = GenericKeywordGenerator()
-
-        # First step: hash a file
-        step1 = {
-            "description": "Calculate hash of source file",
-            "testData": "file: source.txt, algorithm: blake2b",
-            "expectedResult": "Hash calculated",
-        }
-
-        # Second step: calculate hash of another file
-        step2 = {
-            "description": "Calculate hash of target file",
-            "testData": "file: target.txt, algorithm: blake2b",
-            "expectedResult": "Hash calculated",
-        }
-
-        # Context analyzer should suggest comparison step
-        context = [step1, step2]
-        suggestions = generator.analyze_step_context(context)
-
-        # Check that hash comparison suggestion is present
-        hash_suggestions = [
-            s for s in suggestions if s.get("type") == "hash_comparison"
-        ]
-        assert len(hash_suggestions) > 0
-        assert hash_suggestions[0]["description"] == "Hash values should be compared"
-        assert hash_suggestions[0]["position"] == "after_step_2"
-
-    def test_database_transaction_suggestions(self) -> None:
-        """Test database transaction lifecycle suggestions."""
-        generator = GenericKeywordGenerator()
-
-        steps = [
-            {
-                "description": "Insert user record",
-                "testData": "INSERT INTO users (name, email) VALUES "
-                "('Test', 'test@example.com')",
-                "expectedResult": "Record inserted",
-            },
-            {
-                "description": "Update user status",
-                "testData": "UPDATE users SET active = 1 WHERE email = "
-                "'test@example.com'",
-                "expectedResult": "Status updated",
-            },
-        ]
-
-        suggestions = generator.analyze_step_context(steps)
-
-        # Should suggest transaction handling
-        assert any(s["type"] == "missing_transaction" for s in suggestions)
 
 
 class TestEnhancedStepParser:
@@ -362,46 +287,6 @@ class TestEnhancedStepParser:
         expected = {"username": "admin", "password": "secret", "remember": "true"}
 
         assert parsed_data == expected
-
-    def test_detect_input_field_types(self) -> None:
-        """Test detection of input field types from parsed data."""
-
-        parser = MultiCommandParser()
-
-        parsed_data = {
-            "email": "test@example.com",
-            "password": "secret123",
-            "age": "25",
-            "active": "true",
-        }
-
-        field_types = parser.detect_field_types(parsed_data)
-
-        expected = {
-            "email": "text",
-            "password": "password",
-            "age": "text",
-            "active": "checkbox",
-        }
-
-        assert field_types == expected
-
-    def test_generate_robot_commands_from_parsed_data(self) -> None:
-        """Test generation of Robot Framework commands from parsed data."""
-
-        parser = MultiCommandParser()
-
-        parsed_data = {"username": "admin", "password": "secret"}
-        field_types = {"username": "text", "password": "password"}
-
-        commands = parser.generate_robot_commands(parsed_data, field_types)
-
-        expected = [
-            "SeleniumLibrary.Input Text    id=username    admin",
-            "SeleniumLibrary.Input Password    id=password    secret",
-        ]
-
-        assert commands == expected
 
 
 class TestPerformanceAndScalability:

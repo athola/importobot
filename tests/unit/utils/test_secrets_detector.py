@@ -1,8 +1,11 @@
 """Tests for secrets detector."""
 
+import re
 from pathlib import Path
 
-from importobot.utils.secrets_detector import SecretsDetector
+import pytest
+
+from importobot.utils.secrets_detector import SecretFinding, SecretsDetector
 
 
 def test_detector_identifies_password_exposure() -> None:
@@ -18,35 +21,32 @@ def test_detector_handles_safe_data() -> None:
     assert findings == []
 
 
-def test_examples_directory_is_free_of_secrets() -> None:
-    detector = SecretsDetector()
-    repo_root = Path(__file__).resolve().parents[2]
-    candidates = [
-        repo_root / "examples" / "json",
-        repo_root / "examples" / "resources",
-        repo_root / "examples" / "robot",
-    ]
-    text_suffixes = {
-        ".json",
-        ".txt",
-        ".robot",
-        ".resource",
-        ".yaml",
-        ".yml",
-        ".md",
-        ".sh",
-    }
+EXAMPLES = Path(__file__).resolve().parents[3] / "examples"
+EXAMPLE_FILES = sorted(
+    path
+    for folder in ("json", "resources")
+    for path in (EXAMPLES / folder).rglob("*")
+    if path.suffix in {".json", ".resource", ".robot", ".txt", ".yaml", ".yml", ".md"}
+)
+# Made-up logins that the examples show, Robot variables and locators
+DEMO_VALUES = re.compile(
+    r"(?:Test|Mobile)123!|password123|\$\{[^}]*\}|Password authentication"
+)
 
-    for directory in candidates:
-        if not directory.exists():
-            continue
-        for file_path in directory.rglob("*"):
-            if not file_path.is_file():
-                continue
-            if file_path.suffix.lower() not in text_suffixes:
-                continue
-            content = file_path.read_text(encoding="utf-8", errors="ignore")
-            findings = detector.scan({"content": content})
-            assert findings == [], (
-                f"Potential secrets detected in example file {file_path}: {findings}"
-            )
+
+def _secrets_in(text: str) -> list[SecretFinding]:
+    return SecretsDetector().scan({"content": DEMO_VALUES.sub("demo", text)})
+
+
+def test_the_examples_are_found() -> None:
+    assert len(EXAMPLE_FILES) > 20
+
+
+@pytest.mark.parametrize("path", EXAMPLE_FILES, ids=lambda path: path.name)
+def test_examples_are_free_of_secrets(path: Path) -> None:
+    assert _secrets_in(path.read_text(encoding="utf-8")) == []
+
+
+def test_a_real_looking_secret_in_an_example_is_found() -> None:
+    assert _secrets_in("password: Test123!") == []
+    assert _secrets_in("password: Tr0ub4dor&3") != []

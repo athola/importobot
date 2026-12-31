@@ -5,8 +5,25 @@ import re
 from typing import Any, ClassVar
 
 from importobot.core.keywords.base_generator import BaseKeywordGenerator
+from importobot.core.keywords.generators.step_meaning import refused_step
+from importobot.core.keywords.step_values import find_path
 from importobot.utils.pattern_extraction import extract_pattern
 from importobot.utils.step_processing import extract_step_information
+from importobot.utils.validation.robot_validation import split_shell_words
+
+# Characters a shell gives a meaning to
+_SHELL_SYNTAX = re.compile(r"[|&;<>*?`'\"\\]|\$\(")
+# The same outside of a URL, where & and ? are ordinary
+_NEEDS_SHELL = re.compile(r"[|;<>`]|&&|\s&|\$\(")
+
+_COMMAND_LABEL = re.compile(r"\s*(?:command|cmd)\s*:\s*", re.IGNORECASE)
+# Command names that are also ordinary words, or appear in sentences about them
+_ORDINARY_WORDS = frozenset(
+    {"cat", "curl", "date", "hash", "head", "ping", "sort", "stat", "tail", "top"}
+    | {"touch", "wget"}
+)
+# An option, a path, an address or a host: what follows those as commands
+_COMMAND_ARGUMENT = re.compile(r"\s(?:-|\S*[/\\.$*]\S|localhost\b)")
 
 _SAFE_DEFAULT_ROOT = os.path.join(os.path.expanduser("~"), "importobot")
 
@@ -15,6 +32,11 @@ def _safe_home_path(name: str) -> str:
     """Return a predictable, non-world-writable default path."""
     cleaned = name.lstrip("/\\")
     return os.path.join(_SAFE_DEFAULT_ROOT, cleaned) if cleaned else _SAFE_DEFAULT_ROOT
+
+
+def _find_file(text: str) -> str:
+    """Return the file the text names, or the default path."""
+    return find_path(text) or _safe_home_path("test_file.txt")
 
 
 class OperatingSystemKeywordGenerator(BaseKeywordGenerator):
@@ -59,16 +81,86 @@ class OperatingSystemKeywordGenerator(BaseKeywordGenerator):
         ".dat",
     }
 
+    # What each command does with one path. With options, several paths or shell
+    # syntax the command itself is run instead.
     COMMAND_TO_KEYWORD: ClassVar[dict[str, str]] = {
         "cat": "Get File",
         "ls": "List Directory",
         "mkdir": "Create Directory",
         "rmdir": "Remove Directory",
-        "touch": "Create File",
-        "cp": "Copy File",
-        "mv": "Move File",
+        "touch": "Touch",
         "rm": "Remove File",
     }
+    # Commands that take sources and a destination
+    COPY_COMMANDS: ClassVar[dict[str, tuple[str, str]]] = {
+        "cp": ("Copy File", "Copy Files"),
+        "mv": ("Move File", "Move Files"),
+    }
+    KNOWN_KEYWORDS: ClassVar[frozenset[str]] = frozenset(
+        {
+            "should be equal",
+            "should contain",
+            "create file",
+            "get file",
+            "log",
+            "input text",
+            "input password",
+            "click button",
+            "page should contain",
+        }
+    )
+    NETWORK_COMMANDS: ClassVar[frozenset[str]] = frozenset({"curl", "wget"})
+    SIMPLE_COMMANDS: ClassVar[frozenset[str]] = frozenset(
+        {
+            "awk",
+            "blake2bsum",
+            "chmod",
+            "chown",
+            "date",
+            "df",
+            "du",
+            "echo",
+            "grep",
+            "hash",
+            "head",
+            "md5sum",
+            "netstat",
+            "ping",
+            "ps",
+            "pwd",
+            "sed",
+            "sha1sum",
+            "sha256sum",
+            "sha512sum",
+            "shasum",
+            "sort",
+            "tail",
+            "top",
+            "uname",
+            "uniq",
+            "wc",
+            "whoami",
+        }
+    )
+
+    @classmethod
+    def is_command(cls, text: str) -> bool:
+        """Tell whether the text is a command, and not a sentence with its name."""
+        label = _COMMAND_LABEL.match(text)
+        command = text[label.end() :] if label else text.strip()
+        name = command.split(maxsplit=1)[0] if command else ""
+        known = (
+            cls.SIMPLE_COMMANDS
+            | cls.NETWORK_COMMANDS
+            | cls.COMMAND_TO_KEYWORD.keys()
+            | cls.COPY_COMMANDS.keys()
+            | {"stat", "truncate"}
+        )
+        if name not in known:
+            return False
+        if label or name not in _ORDINARY_WORDS:
+            return True
+        return bool(_COMMAND_ARGUMENT.search(command))
 
     def generate_command_keyword(self, test_data: str) -> str:
         """Generate appropriate command execution keyword."""
@@ -80,7 +172,7 @@ class OperatingSystemKeywordGenerator(BaseKeywordGenerator):
             # Clean up the test data and use it as the command
             command = test_data.strip()
             # Remove common prefixes that aren't part of the actual command
-            command = re.sub(r"^(?:command|cmd):\s*", "", command, flags=re.IGNORECASE)
+            command = _COMMAND_LABEL.sub("", command)
 
         # If still no command, use a placeholder
         if not command:
@@ -89,135 +181,46 @@ class OperatingSystemKeywordGenerator(BaseKeywordGenerator):
         # Determine which library to use based on command characteristics
         return self._choose_command_library(command)
 
-    def _check_known_keywords(self, command_lower: str) -> str | None:
-        """Check if the command is a known Robot Framework keyword."""
-        known_keywords = [
-            "should be equal",
-            "should contain",
-            "create file",
-            "get file",
-            "log",
-            "input text",
-            "input password",
-            "click button",
-            "page should contain",
-        ]
-        if any(command_lower.startswith(kw) for kw in known_keywords):
-            return command_lower
+    def _check_known_keywords(self, command: str) -> str | None:
+        """Return a command that is already a Robot Framework keyword call."""
+        cells = re.split(r"\s{2,}", command.strip())
+        if len(cells) > 1 and cells[0].lower() in self.KNOWN_KEYWORDS:
+            return "    ".join(cells)
         return None
 
-    def _handle_simple_command_mapping(
-        self, command: str, parts: list[str], first_word: str
-    ) -> str | None:
-        """Handle mapping of simple commands to specific keywords."""
-        if first_word not in self.COMMAND_TO_KEYWORD:
+    def _map_file_command(self, command: str) -> str | None:
+        """Return the library keyword for a simple file command."""
+        if _SHELL_SYNTAX.search(command):
+            return None
+        name, *args = command.split()
+        if any(arg.startswith("-") for arg in args):
             return None
 
-        keyword = self.COMMAND_TO_KEYWORD[first_word]
-        args = parts[1:]
+        if name in self.COPY_COMMANDS and len(args) > 1:
+            single, several = self.COPY_COMMANDS[name]
+            return "    ".join([single if len(args) == 2 else several, *args])
 
-        # Handle different keywords with dedicated methods
-        if keyword == "Get File":
-            return self._handle_get_file_command(command, args)
-        if keyword == "Copy File":
-            return self._handle_copy_file_command(command, args)
-        if keyword == "Move File":
-            return self._handle_move_file_command(command, args)
-        if keyword == "Create File":
-            if not args:
-                return f"{keyword}    {_safe_home_path('new_file')}"
-            return f"{keyword}    {'    '.join(args)}"
-        if args:
-            return f"{keyword}    {'    '.join(args)}"
-        # For commands that need a path, default to current dir
-        if keyword in (
-            "Get File",
-            "List Directory",
-            "Remove File",
-            "Create Directory",
-            "Remove Directory",
-        ):
-            return f"{keyword}    ."
-        return f"Run    {command}"
+        keyword = self.COMMAND_TO_KEYWORD.get(name)
+        if keyword == "List Directory" and not args:
+            return "List Directory    ."
+        if keyword is None or len(args) != 1:
+            return None
+        extension = os.path.splitext(args[0])[1].lower()
+        if keyword == "Get File" and extension in self.BINARY_EXTENSIONS:
+            keyword = "Get Binary File"
+        return f"{keyword}    {args[0]}"
 
-    def _handle_get_file_command(self, command: str, args: list[str]) -> str:
-        """Handle Get File command."""
-        if len(args) == 1:
-            filepath = args[0]
-            ext = os.path.splitext(filepath)[1].lower()
-            if ext in self.BINARY_EXTENSIONS:
-                return f"Get Binary File    {filepath}"
-            return f"Get File    {filepath}"
-        return f"Run    {command}"
-
-    def _handle_copy_file_command(self, command: str, args: list[str]) -> str:
-        """Handle Copy File command."""
-        if len(args) > 1:
-            sources = args[:-1]
-            destination = args[-1]
-            if len(sources) == 1:
-                return f"Copy File    {sources[0]}    {destination}"
-            return f"Copy Files    {'    '.join(sources)}    {destination}"
-        return f"Run    {command}"
-
-    def _handle_move_file_command(self, command: str, args: list[str]) -> str:
-        """Handle Move File command."""
-        if len(args) > 1:
-            sources = args[:-1]
-            destination = args[-1]
-            if len(sources) == 1:
-                return f"Move File    {sources[0]}    {destination}"
-            return f"Move Files    {'    '.join(sources)}    {destination}"
-        return f"Run    {command}"
-
-    def _handle_network_commands(
-        self, command: str, parts: list[str], first_word: str
-    ) -> str | None:
-        """Handle special network commands that should use Run Process."""
-        network_commands = ["curl", "wget"]
-        if any(first_word.startswith(net_cmd) for net_cmd in network_commands):
-            # Split the command into arguments properly
-            if len(parts) > 1:
-                # Format as "Run Process    cmd    arg1    arg2    ..."
-                formatted_args = "    ".join(parts)
-                return f"Run Process    {formatted_args}"
-            return f"Run Process    {command}"
-        return None
-
-    def _handle_simple_commands(self, command: str, first_word: str) -> str | None:
-        """Check if it's a known simple command."""
-        simple_commands = [
-            "echo",
-            "pwd",
-            "whoami",
-            "date",
-            "uname",
-            "hash",
-            "md5sum",
-            "sha1sum",
-            "blake2bsum",
-            "sha512sum",
-            "grep",
-            "awk",
-            "sed",
-            "sort",
-            "uniq",
-            "wc",
-            "head",
-            "tail",
-            "chmod",
-            "chown",
-            "ping",
-            "netstat",
-            "ps",
-            "top",
-            "df",
-            "du",
-        ]
-
-        if any(first_word.startswith(simple_cmd) for simple_cmd in simple_commands):
-            return f"Run    {command}"
-        return None
+    def _handle_network_commands(self, command: str) -> str | None:
+        """Pass the arguments of network commands on without a shell."""
+        if _NEEDS_SHELL.search(command):
+            return None
+        try:
+            parts = split_shell_words(command)
+        except ValueError:
+            return None
+        # An equals sign would make it a setting of Run Process
+        arguments = [part.replace("=", "\\=") for part in parts]
+        return "    ".join(["Run Process", *arguments])
 
     def _handle_complex_commands(self, command: str, command_lower: str) -> str | None:
         """Use Run Process for complex scenarios requiring process management."""
@@ -245,42 +248,31 @@ class OperatingSystemKeywordGenerator(BaseKeywordGenerator):
         ]
 
         if any(process_scenarios):
-            return f"Run Process    {command}    shell=True"
+            escaped = command.replace("=", "\\=")
+            return f"Run Process    {escaped}    shell=True"
         return None
 
     def _choose_command_library(self, command: str) -> str:
         """Choose between OperatingSystem.Run and Run Process based on command needs."""
-        command_lower = command.lower()
-        parts = command.split()
-        first_word = parts[0].lower() if parts else ""
+        # Line continuations only format the command
+        command = re.sub(r"\\{1,2}\s*\n\s*", " ", command)
+        name = command.split()[0]
 
-        # Check if the command is a known Robot Framework keyword
-        known_result = self._check_known_keywords(command_lower)
-        if known_result is not None:
-            return known_result
-
-        # Handle simple command mappings
-        mapped_result = self._handle_simple_command_mapping(command, parts, first_word)
-        if mapped_result is not None:
-            return mapped_result
-
-        # Handle network commands
-        network_result = self._handle_network_commands(command, parts, first_word)
-        if network_result is not None:
-            return network_result
-
-        # Handle simple commands
-        simple_result = self._handle_simple_commands(command, first_word)
-        if simple_result is not None:
-            return simple_result
-
-        # Handle complex commands
-        complex_result = self._handle_complex_commands(command, command_lower)
-        if complex_result is not None:
-            return complex_result
-
-        # Default to OperatingSystem.Run for unknown simple commands
-        return f"Run    {command}"
+        known_keyword = self._check_known_keywords(command)
+        if known_keyword:
+            return known_keyword
+        mapped = self._map_file_command(command)
+        if mapped:
+            return mapped
+        if name in self.NETWORK_COMMANDS:
+            network = self._handle_network_commands(command)
+            if network:
+                return network
+        if name in self.SIMPLE_COMMANDS:
+            return f"Run    {command}"
+        return self._handle_complex_commands(command, command.lower()) or (
+            f"Run    {command}"
+        )
 
     def generate_file_operation_keyword(self, description: str, test_data: str) -> str:
         """Generate file operation keywords."""
@@ -326,19 +318,7 @@ class OperatingSystemKeywordGenerator(BaseKeywordGenerator):
 
     def generate_get_file_keyword(self, test_data: str) -> str:
         """Generate Get File keyword."""
-        path = extract_pattern(test_data, r"(?:file|path):\s*([^\s,]+)")
-
-        if not path:
-            # Try to extract file path from the data
-            path_match = re.search(
-                r"([^\s]+\.txt|[^\s]+\.log|[^\s]+\.json|/[^\s]+)", test_data
-            )
-            if path_match:
-                path = path_match.group(1)
-            else:
-                path = _safe_home_path("test_file.txt")
-
-        return f"Get File    {path}"
+        return f"Get File    {_find_file(test_data)}"
 
     def generate_copy_file_keyword(self, test_data: str) -> str:
         """Generate Copy File keyword."""
@@ -354,19 +334,7 @@ class OperatingSystemKeywordGenerator(BaseKeywordGenerator):
 
     def generate_remove_file_keyword(self, test_data: str) -> str:
         """Generate Remove File keyword."""
-        path = extract_pattern(test_data, r"(?:file|path):\s*([^\s,]+)")
-
-        if not path:
-            # Try to extract file path from the data
-            path_match = re.search(
-                r"([^\s]+\.txt|[^\s]+\.log|[^\s]+\.json|/[^\s]+)", test_data
-            )
-            if path_match:
-                path = path_match.group(1)
-            else:
-                path = _safe_home_path("test_file.txt")
-
-        return f"Remove File    {path}"
+        return f"Remove File    {_find_file(test_data)}"
 
     def generate_directory_operation_keyword(
         self, description: str, test_data: str
@@ -446,7 +414,10 @@ class OperatingSystemKeywordGenerator(BaseKeywordGenerator):
         combined = f"{description} {test_data}".lower()
 
         # Determine the type of operation
-        if any(
+        refusal = refused_step(description, test_data, negatable=False)
+        if refusal:
+            keyword = refusal
+        elif any(
             file_op in combined
             for file_op in [
                 "file",

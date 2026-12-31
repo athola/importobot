@@ -3,17 +3,6 @@
 from importobot.core.templates.blueprints import utils
 
 
-def test_extract_test_cases_from_dict() -> None:
-    data = {
-        "tests": [
-            {"name": "first"},
-            {"name": "second"},
-        ]
-    }
-    cases = utils.extract_test_cases(data)
-    assert [case["name"] for case in cases] == ["first", "second"]
-
-
 def test_iter_step_text_collects_fields() -> None:
     step = {
         "description": "desc",
@@ -24,10 +13,11 @@ def test_iter_step_text_collects_fields() -> None:
     assert collected == ["desc", "act", "result"]
 
 
-def test_format_test_name_prefers_key() -> None:
-    test_case = {"key": "TC-1", "name": "unused"}
-    formatted = utils.format_test_name(test_case)
-    assert "tc 1" in formatted.lower()
+def test_format_test_name_prefers_name() -> None:
+    test_case = {"key": "TC-1", "name": "Log in"}
+    assert utils.format_test_name(test_case) == "Log in"
+    del test_case["name"]
+    assert utils.format_test_name(test_case) == "TC-1"
 
 
 def test_resolve_cli_command_prefers_name_if_available() -> None:

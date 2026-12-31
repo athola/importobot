@@ -24,25 +24,22 @@ class RateLimiter:
 
     def acquire(self) -> None:
         """Block until a permit is available inside the time window."""
-        sleep_time = 0.0
-        with self._lock:
-            now = time.time()
-            window_start = now - self.time_window
+        while True:
+            with self._lock:
+                now = time.time()
+                window_start = now - self.time_window
 
-            while self._timestamps and self._timestamps[0] < window_start:
-                self._timestamps.popleft()
+                while self._timestamps and self._timestamps[0] <= window_start:
+                    self._timestamps.popleft()
 
-            if len(self._timestamps) < self.max_calls:
-                self._timestamps.append(now)
-                return
+                if len(self._timestamps) < self.max_calls:
+                    self._timestamps.append(now)
+                    return
 
-            sleep_time = max(self.time_window - (now - self._timestamps[0]), 0.0)
+                sleep_time = max(self.time_window - (now - self._timestamps[0]), 0.0)
 
-        if sleep_time > 0:
+            # Another thread may take the permit first, so check again after waking
             time.sleep(sleep_time)
-
-        with self._lock:
-            self._timestamps.append(time.time())
 
     def reset(self) -> None:
         """Reset rate limiter state (useful for tests)."""

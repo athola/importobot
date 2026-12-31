@@ -16,7 +16,6 @@ from importobot.context import (
     ApplicationContext,
     clear_context,
     get_context,
-    set_context,
 )
 from importobot.services.performance_cache import (
     PerformanceCache,
@@ -97,7 +96,8 @@ class TestConcurrentConversionWorkflows:
 
             # Each API request gets its own context
             context = get_context()
-            request_contexts.append((client_id, id(context)))
+            # Keep the context alive: the id of a freed object can be reused
+            request_contexts.append((client_id, context))
 
             # Simulate API processing
             time.sleep(0.01)
@@ -111,7 +111,7 @@ class TestConcurrentConversionWorkflows:
                 future.result()
 
         # Verify each request got a different context
-        context_ids = [ctx_id for _, ctx_id in request_contexts]
+        context_ids = [id(context) for _, context in request_contexts]
         assert len(set(context_ids)) == 5  # All unique
 
 
@@ -212,26 +212,6 @@ class TestContextInTestingScenarios:
         yield
         clear_context()
 
-    def test_test_can_inject_mock_dependencies(self) -> None:
-        """GIVEN a test that needs to mock telemetry
-        WHEN using context for dependency injection
-        THEN mock dependencies can be easily injected
-
-        Business requirement: Testable code without globals
-        """
-        # Create test context with mock telemetry
-        test_context = ApplicationContext()
-
-        # Set as current context
-        set_context(test_context)
-
-        # Code under test uses context
-
-        cache = get_performance_cache()
-
-        # Verify we got the test context's cache
-        assert cache is not None
-
     def test_integration_test_can_verify_cache_usage(self) -> None:
         """GIVEN an integration test for conversion workflow
         WHEN running a complete conversion
@@ -239,20 +219,14 @@ class TestContextInTestingScenarios:
 
         Business requirement: Integration tests should verify caching behavior
         """
-        context = get_context()
+        clear_context()
+        cache = get_context().performance_cache
 
-        # Run conversion workflow (simulated)
-
-        # Simulate multiple conversions
         cached_string_lower("TEST_DATA")
-        cached_string_lower("TEST_DATA")  # Should hit cache
+        cached_string_lower("TEST_DATA")
 
-        # Verify caching happened via context
-        cache = context.performance_cache
-        if hasattr(cache, "get_stats"):
-            stats = cache.get_stats()
-            # Stats should show cache activity
-            assert stats is not None
+        stats = cache.get_stats()
+        assert (stats["cache_misses"], stats["cache_hits"]) == (1, 1)
 
     def test_performance_test_can_measure_cache_effectiveness(self) -> None:
         """GIVEN a performance test
@@ -386,17 +360,15 @@ class TestContextMemoryManagement:
 
         Business requirement: No memory leaks in long-running applications
         """
-
-        # Create context and weak reference
         context = ApplicationContext()
+        _ = context.performance_cache
         weak_ref = weakref.ref(context)
+        assert weak_ref() is context
 
-        # Verify context exists
-        assert weak_ref() is not None
-
-        # Release strong reference
         del context
         gc.collect()
+
+        assert weak_ref() is None
 
         # Weak reference should now be dead (context was collected)
         # Note: This may not always work due to Python's GC behavior,

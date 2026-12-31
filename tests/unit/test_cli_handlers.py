@@ -1,6 +1,7 @@
 """Tests for CLI handlers module."""
 
 import json
+from argparse import Namespace
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -17,6 +18,7 @@ from importobot.cli.handlers import (
     detect_input_type,
     display_suggestions,
     filter_suggestions,
+    handle_api_ingest,
     handle_bulk_conversion_with_suggestions,
     handle_directory_conversion,
     handle_files_conversion,
@@ -25,8 +27,8 @@ from importobot.cli.handlers import (
     requires_output_directory,
     validate_input_and_output,
 )
-from importobot.core.converter import convert_file
-from importobot.utils.file_operations import display_suggestion_changes
+from importobot.cli.parser import create_parser
+from importobot.medallion.interfaces.enums import SupportedFormat
 
 
 class TestInputTypeDetection:
@@ -445,6 +447,7 @@ class TestApplySuggestionsSingleFile:
         """Test applying suggestions to single file."""
         args = MagicMock()
         args.input = "input.json"
+        args.output_file = "output.robot"
         args.no_suggestions = False
 
         with (
@@ -455,12 +458,7 @@ class TestApplySuggestionsSingleFile:
         ):
             apply_suggestions_single_file(args)
 
-            mock_process.assert_called_once()
-            kwargs = mock_process.call_args.kwargs
-            assert kwargs["args"] is args
-            assert kwargs["convert_file_func"] is convert_file
-            assert kwargs["display_changes_func"] is display_suggestion_changes
-            assert kwargs["use_stem_for_basename"] is False
+            mock_process.assert_called_once_with(args)
             mock_display.assert_called_once_with("input.json", False)
 
 
@@ -508,57 +506,65 @@ class TestHandlePositionalArgs:
 
     def test_handle_positional_args_single_file(self) -> None:
         """Test positional args handling for single file."""
-        args = MagicMock()
-        args.input = "test.json"
-        args.output_file = "output.robot"
-        args.apply_suggestions = False
+        args = Namespace(
+            input="test.json",
+            output_file="output.robot",
+            output=None,
+            apply_suggestions=False,
+        )
         parser = MagicMock()
 
         with (
             patch(
                 "importobot.cli.handlers.detect_input_type",
                 return_value=(InputType.FILE, ["test.json"]),
-            ),
+            ) as mock_detect,
             patch("importobot.cli.handlers.validate_input_and_output"),
             patch("importobot.cli.handlers.convert_single_file") as mock_convert,
         ):
             handle_positional_args(args, parser)
 
             mock_convert.assert_called_once_with(args)
+            mock_detect.assert_called_once_with(args.input)
 
     def test_handle_positional_args_directory(self) -> None:
         """Test positional args handling for directory."""
-        args = MagicMock()
-        args.input = "/input/dir"
-        args.output_file = "/output/dir"
-        args.apply_suggestions = False
+        args = Namespace(
+            input="/input/dir",
+            output_file="/output/dir",
+            output=None,
+            apply_suggestions=False,
+        )
         parser = MagicMock()
 
         with (
             patch(
                 "importobot.cli.handlers.detect_input_type",
                 return_value=(InputType.DIRECTORY, ["/input/dir"]),
-            ),
+            ) as mock_detect,
             patch("importobot.cli.handlers.validate_input_and_output"),
             patch("importobot.cli.handlers.convert_directory_handler") as mock_convert,
         ):
             handle_positional_args(args, parser)
 
             mock_convert.assert_called_once_with(args)
+            mock_detect.assert_called_once_with(args.input)
 
     def test_handle_positional_args_with_suggestions(self) -> None:
         """Test positional args handling with suggestions."""
-        args = MagicMock()
-        args.input = "test.json"
-        args.output_file = "output.robot"
-        args.apply_suggestions = True
+        args = Namespace(
+            input="test.json",
+            output_file="output.robot",
+            output=None,
+            apply_suggestions=True,
+        )
         parser = MagicMock()
 
         with (
             patch(
                 "importobot.cli.handlers.detect_input_type",
                 return_value=(InputType.FILE, ["test.json"]),
-            ),
+            ) as mock_detect,
             patch("importobot.cli.handlers.validate_input_and_output"),
             patch(
                 "importobot.cli.handlers.apply_suggestions_single_file"
@@ -567,6 +573,7 @@ class TestHandlePositionalArgs:
             handle_positional_args(args, parser)
 
             mock_apply.assert_called_once_with(args)
+            mock_detect.assert_called_once_with(args.input)
 
 
 class TestHandleFilesConversion:
@@ -601,12 +608,7 @@ class TestHandleFilesConversion:
         ):
             handle_files_conversion(args, parser)
 
-            mock_process.assert_called_once()
-            kwargs = mock_process.call_args.kwargs
-            assert kwargs["args"] is args
-            assert kwargs["convert_file_func"] is convert_file
-            assert kwargs["display_changes_func"] is display_suggestion_changes
-            assert kwargs["use_stem_for_basename"] is False
+            mock_process.assert_called_once_with(args)
             mock_display.assert_called_once_with("test.json", False)
 
     def test_handle_files_conversion_multiple_files(self, capsys: Any) -> None:
@@ -625,6 +627,69 @@ class TestHandleFilesConversion:
             )
             captured = capsys.readouterr()
             assert "Successfully converted 2 files to /output/dir" in captured.out
+
+
+class TestApiClient:
+    """What the command line says reaches the client that fetches the data."""
+
+    @pytest.mark.parametrize(
+        ("options", "expected"),
+        [
+            (
+                ["--project", "Web", "--max-concurrency", "3"],
+                {
+                    "project_name": "Web",
+                    "project_id": None,
+                    "max_concurrency": 3,
+                    "verify_ssl": True,
+                },
+            ),
+            (
+                ["--project", "17", "--insecure"],
+                {
+                    "project_name": None,
+                    "project_id": 17,
+                    "max_concurrency": None,
+                    "verify_ssl": False,
+                },
+            ),
+        ],
+    )
+    def test_every_option_is_passed_on(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        options: list[str],
+        expected: dict[str, Any],
+    ) -> None:
+        """A lost option would fetch the wrong data, or skip the TLS check."""
+        for name in ("MAX_CONCURRENCY", "INPUT_DIR"):
+            monkeypatch.delenv(f"IMPORTOBOT_API_{name}", raising=False)
+        client = MagicMock()
+        client.fetch_all.return_value = [{"cases": []}]
+        args = create_parser().parse_args(
+            [
+                "--fetch-format=testrail",
+                "--api-url=https://rail.example.com",
+                "--tokens=first-access-hash-1234,second-access-hash-567",
+                "--api-user=bob@example.com",
+                f"--input-dir={tmp_path}",
+                *options,
+            ]
+        )
+
+        with patch(
+            "importobot.cli.handlers.get_api_client", return_value=client
+        ) as create:
+            handle_api_ingest(args)
+
+        create.assert_called_once_with(
+            SupportedFormat.TESTRAIL,
+            api_url="https://rail.example.com",
+            tokens=["first-access-hash-1234", "second-access-hash-567"],
+            user="bob@example.com",
+            **expected,
+        )
 
 
 class TestHandleDirectoryConversion:

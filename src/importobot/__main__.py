@@ -6,6 +6,7 @@ to appropriate conversion functions.
 
 import json
 import sys
+from pathlib import Path
 from typing import Any
 
 from importobot import exceptions
@@ -36,22 +37,41 @@ def _check_conversion_flags(args: Any) -> bool:
     )
 
 
+def _reject_conflicting_inputs(args: Any, parser: Any) -> None:
+    """Stop when several inputs are named, since only one would be converted."""
+    sources = {
+        "INPUT": args.input and not args.fetch_format,
+        "--files": args.files,
+        "--directory": args.directory,
+        "--fetch-format": args.fetch_format,
+    }
+    given = [name for name, value in sources.items() if value]
+    if len(given) > 1:
+        parser.error(f"Use only one of {' and '.join(given)}")
+
+
+def _reject_missing_sources(args: Any, parser: Any) -> None:
+    """Stop when a template or schema path is mistyped, instead of ignoring it."""
+    templates = [
+        entry.partition("=")[2] if "=" in entry[1:] else entry
+        for entry in getattr(args, "robot_templates", None) or []
+    ]
+    schemas = getattr(args, "input_schemas", None) or []
+    for flag, paths in (("--robot-template", templates), ("--input-schema", schemas)):
+        for path in paths:
+            if not Path(path).expanduser().exists():
+                parser.error(f"{flag}: no such file or directory: {path}")
+
+
 def _handle_api_ingest_logic(
     args: Any, _parser: Any, had_conversion_flags: bool
 ) -> bool:
     """Handle API ingest logic if needed."""
+    # The input is what gets fetched, so a lone path names the output
+    if args.input and not args.output_file:
+        args.output_file = args.input
+
     saved_payload_path = handle_api_ingest(args)
-
-    if not getattr(args, "input", None):
-        args.input = saved_payload_path
-
-    if (
-        getattr(args, "output", None)
-        and not getattr(args, "output_file", None)
-        and not getattr(args, "files", None)
-        and not getattr(args, "directory", None)
-    ):
-        args.output_file = args.output
 
     conversion_intended = any(
         [
@@ -92,7 +112,7 @@ def _handle_error(e: Exception) -> None:
         logger.error(str(e))
         sys.exit(1)
     elif isinstance(e, json.JSONDecodeError):
-        # User-friendly error for corrupted JSON files
+        # The file is not valid JSON
         logger.error(str(e))  # This now contains our enhanced message
         sys.exit(1)
     elif isinstance(e, (FileNotFoundError, ValueError, IOError)):
@@ -113,14 +133,20 @@ def main() -> None:
 
     try:
         had_conversion_flags = _check_conversion_flags(args)
+        _reject_conflicting_inputs(args, parser)
+        _reject_missing_sources(args, parser)
 
-        template_sources = getattr(args, "robot_templates", None)
-        if template_sources:
-            configure_template_sources(template_sources)
+        # Always configure, so templates from an earlier call are dropped.
+        configure_template_sources(getattr(args, "robot_templates", None) or [])
 
         # Load input schema documentation if provided
         schema_sources = getattr(args, "input_schemas", None)
         if schema_sources:
+            print(
+                "Warning: --input-schema does not change the conversion. "
+                "The files are read, but nothing uses them yet.",
+                file=sys.stderr,
+            )
             for schema_path in schema_sources:
                 register_schema_file(schema_path)
 

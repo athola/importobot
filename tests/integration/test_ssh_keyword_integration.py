@@ -10,7 +10,7 @@ from importobot.core.converter import convert_file
 from importobot.core.engine import GenericConversionEngine
 from importobot.core.parsers import GenericTestFileParser
 from importobot.core.pattern_matcher import LibraryDetector
-from importobot.utils.file_operations import load_json_file as load_json
+from importobot.utils.json_utils import load_json_file as load_json
 
 
 class TestSSHKeywordIntegration:
@@ -121,10 +121,11 @@ class TestSSHKeywordIntegration:
 
         # Verify SSH-specific content
         assert "SSHLibrary" in robot_content
+        assert "SeleniumLibrary" not in robot_content
         assert (
-            "Open Connection    production-server.example.com    deploy    deploy123"
-            in robot_content
-        )
+            "    Open Connection    production-server.example.com\n"
+            "    Login    deploy    deploy123\n"
+        ) in robot_content
         assert (
             "Put File    /local/config/nginx.conf    /etc/nginx/nginx.conf"
             in robot_content
@@ -132,7 +133,7 @@ class TestSSHKeywordIntegration:
         assert "Execute Command    sudo systemctl reload nginx" in robot_content
         assert "File Should Exist    /etc/nginx/nginx.conf" in robot_content
         assert "Read Until    active (running)" in robot_content
-        assert "Create Directory    /backup/nginx" in robot_content
+        assert "Execute Command    mkdir -p /backup/nginx" in robot_content
         assert "Enable Ssh Logging    /var/log/ssh-audit.log" in robot_content
         assert "Close Connection" in robot_content
 
@@ -187,7 +188,7 @@ class TestSSHKeywordIntegration:
 
         for i, line in enumerate(lines):
             # Check if password is used in Robot Framework command
-            if "deploy123" in line and "Open Connection" in line:
+            if "deploy123" in line and "Login" in line:
                 password_line_found = True
                 # Look for security warning in nearby lines
                 for j in range(max(0, i - 3), min(len(lines), i + 3)):
@@ -240,7 +241,7 @@ class TestSSHKeywordIntegration:
         assert "Put File" in robot_content
         assert "Execute Command" in robot_content
         assert "File Should Exist" in robot_content
-        assert "Create Directory" in robot_content
+        assert "SSHLibrary.Directory Should Exist" in robot_content
         assert "Enable Ssh Logging" in robot_content
         assert "Close Connection" in robot_content
 
@@ -317,6 +318,27 @@ class TestSSHKeywordIntegration:
         assert "Page Should Contain" in robot_content  # Selenium
         assert "Put File" in robot_content  # SSH
 
+    def test_remote_file_steps_do_not_use_local_keywords(self) -> None:
+        """Remote steps must not resolve to OperatingSystem and run locally."""
+        steps = [
+            ("Create directory on remote server", "directory: /srv/app"),
+            ("Create file on remote server", "file: /srv/app/f content: hi"),
+            ("Remove file on remote server", "file: /srv/app/f"),
+        ]
+        content = GenericConversionEngine().convert(
+            {
+                "test_case": {
+                    "name": "Remote files",
+                    "steps": [{"step": s, "test_data": d} for s, d in steps],
+                }
+            }
+        )
+
+        keywords = [line.strip() for line in content.splitlines()]
+        assert "Library    SSHLibrary" in keywords
+        for local in ("Create Directory", "Create File", "Remove File"):
+            assert not any(line.startswith(f"{local}  ") for line in keywords)
+
     def test_ssh_complex_scenario_integration(self, tmp_path: Path) -> None:
         """Test complex SSH scenario with multiple operations."""
         complex_data = {
@@ -387,9 +409,9 @@ class TestSSHKeywordIntegration:
 
         # Verify all SSH operations are properly converted
         expected_keywords = [
-            "Open Connection    staging.example.com    deploy",
+            "Open Connection    staging.example.com",
             "Login With Public Key    deploy    /home/deploy/.ssh/id_rsa",
-            "Create Directory    /opt/myapp/releases/v1.2.3",
+            "Execute Command    mkdir -p /opt/myapp/releases/v1.2.3",
             "Put File    dist/myapp-1.2.3.tar.gz    /tmp/myapp-1.2.3.tar.gz",
             (
                 "Start Command    tar -xzf /tmp/myapp-1.2.3.tar.gz "
@@ -442,7 +464,7 @@ class TestSSHKeywordIntegration:
             "Put File    ${SOURCE_FILE}    ${DESTINATION_PATH}" in robot_content
         )  # Default file transfer
         assert (
-            "No Operation  # SSH operation not recognized" in robot_content
+            "Fail    Step not converted: Unknown SSH operation" in robot_content
         )  # Unrecognized operation
 
     def test_ssh_keyword_generation_performance(self, tmp_path: Path) -> None:
@@ -479,12 +501,12 @@ class TestSSHKeywordIntegration:
             json.dump(large_data, f, indent=2)
 
         # Measure conversion time
-        start_time = time.time()
+        start_time = time.perf_counter()
 
         output_file = tmp_path / "large_ssh_test.robot"
         convert_file(str(test_file), str(output_file))
 
-        end_time = time.time()
+        end_time = time.perf_counter()
         conversion_time = end_time - start_time
 
         assert output_file.exists()

@@ -67,7 +67,8 @@ class DummySession:
         params: dict[str, Any],
         headers: dict[str, str],
         verify: bool | None = None,
-        timeout: int | float | None = None,
+        timeout: int | float | tuple[int, int] | None = None,
+        allow_redirects: bool = True,
     ) -> DummyResponse:
         """Make a GET request and return the next configured response."""
         payload: dict[str, Any] = {"params": params, "headers": headers}
@@ -88,6 +89,7 @@ class DummySession:
         *,
         json: dict[str, Any],
         headers: dict[str, str] | None = None,
+        **_options: Any,
     ) -> DummyResponse:
         """Make a POST request and return the next configured response."""
         payload = {"json": json}
@@ -112,70 +114,31 @@ def gather(
     return list(client.fetch_all(progress))
 
 
-def test_factory_returns_expected_client() -> None:
+@pytest.mark.parametrize(
+    ("format_type", "client_class"),
+    [
+        (SupportedFormat.JIRA_XRAY, JiraXrayClient),
+        (SupportedFormat.ZEPHYR, ZephyrClient),
+        (SupportedFormat.TESTRAIL, TestRailClient),
+        (SupportedFormat.TESTLINK, TestLinkClient),
+    ],
+)
+def test_factory_returns_expected_client(
+    format_type: SupportedFormat, client_class: type
+) -> None:
     """Factory should map supported formats to concrete clients."""
-    config: dict[str, Any] = {
-        "api_url": "https://example/api",
-        "tokens": ["token"],
-        "user": "user",
-        "project_name": "PRJ",
-        "project_id": None,
-        "max_concurrency": None,
-        "verify_ssl": True,
-    }
+    client = get_api_client(
+        format_type,
+        api_url="https://example/api",
+        tokens=["token"],
+        user="user",
+        project_name="PRJ",
+        project_id=None,
+        max_concurrency=None,
+        verify_ssl=True,
+    )
 
-    assert isinstance(
-        get_api_client(
-            SupportedFormat.JIRA_XRAY,
-            api_url=config["api_url"],
-            tokens=config["tokens"],
-            user=config["user"],
-            project_name=config["project_name"],
-            project_id=config["project_id"],
-            max_concurrency=config["max_concurrency"],
-            verify_ssl=config["verify_ssl"],
-        ),
-        JiraXrayClient,
-    )
-    assert isinstance(
-        get_api_client(
-            SupportedFormat.ZEPHYR,
-            api_url=config["api_url"],
-            tokens=config["tokens"],
-            user=config["user"],
-            project_name=config["project_name"],
-            project_id=config["project_id"],
-            max_concurrency=config["max_concurrency"],
-            verify_ssl=config["verify_ssl"],
-        ),
-        ZephyrClient,
-    )
-    assert isinstance(
-        get_api_client(
-            SupportedFormat.TESTRAIL,
-            api_url=config["api_url"],
-            tokens=config["tokens"],
-            user=config["user"],
-            project_name=config["project_name"],
-            project_id=config["project_id"],
-            max_concurrency=config["max_concurrency"],
-            verify_ssl=config["verify_ssl"],
-        ),
-        TestRailClient,
-    )
-    assert isinstance(
-        get_api_client(
-            SupportedFormat.TESTLINK,
-            api_url=config["api_url"],
-            tokens=config["tokens"],
-            user=config["user"],
-            project_name=config["project_name"],
-            project_id=config["project_id"],
-            max_concurrency=config["max_concurrency"],
-            verify_ssl=config["verify_ssl"],
-        ),
-        TestLinkClient,
-    )
+    assert type(client) is client_class
 
 
 def test_auth_failure_logs_warning(caplog: pytest.LogCaptureFixture) -> None:
@@ -506,8 +469,13 @@ def test_zephyr_client_supports_multiple_auth_strategies() -> None:
     assert client_basic is not None
     assert client_dual is not None
 
-    # Verify API patterns are configured (includes new working_two_stage pattern)
-    assert len(client_bearer.API_PATTERNS) == 6
+    # Each way of asking the server is tried once
+    requests = [
+        {key: value for key, value in pattern.items() if key != "name"}
+        for pattern in client_bearer.API_PATTERNS
+    ]
+    assert len(requests) == 5
+    assert all(requests.count(request) == 1 for request in requests)
     assert len(client_bearer.AUTH_STRATEGIES) == 4
 
 
@@ -576,7 +544,8 @@ def test_zephyr_client_extract_total_variants() -> None:
 
     # Alternative field names
     count_payload = {"data": [], "count": 100}
-    assert ZephyrClient._extract_total(count_payload) == 100
+    # ``count`` is the page length on some servers, so it is not a total
+    assert ZephyrClient._extract_total(count_payload) is None
 
     # Nested pagination
     nested_payload = {"results": [], "pagination": {"total": 200}}
@@ -628,12 +597,14 @@ class RecordingSession:
         *,
         params: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
-        timeout: int | float | None = None,
+        timeout: int | float | tuple[int, int] | None = None,
         verify: bool | None = None,
+        allow_redirects: bool = True,
     ) -> DummyResponse:
         """Make a GET request and return response based on matching rules."""
         _ = timeout  # unused in stub
         _ = verify  # unused in stub
+        _ = allow_redirects  # unused in stub
         payload = {"params": params or {}, "headers": headers or {}}
         self.calls.append((url, payload))
         return self._consume(url, payload["params"])
@@ -641,28 +612,6 @@ class RecordingSession:
     def post(self, *_args: Any, **_kwargs: Any) -> None:
         """Raise an error since POST should not be invoked in Zephyr fetch tests."""
         raise AssertionError("POST should not be invoked in Zephyr fetch tests")
-
-
-def _match(
-    suffix: str,
-    *,
-    max_results: int | None = None,
-    require_query: bool = False,
-    start_at: int | None = None,
-) -> Callable[[str, dict[str, Any]], bool]:
-    """Create matcher for queued responses."""
-
-    def _matcher(url: str, params: dict[str, Any]) -> bool:
-        if not url.endswith(suffix):
-            return False
-        if max_results is not None and params.get("maxResults") != max_results:
-            return False
-        has_query = "query" in params
-        if require_query != has_query:
-            return False
-        return not (start_at is not None and params.get("startAt") != start_at)
-
-    return _matcher
 
 
 def test_zephyr_client_discovers_two_stage_strategy(
@@ -936,11 +885,15 @@ class TestCircuitBreaker:
             verify_ssl=True,
         )
 
-        # Circuit breaker should trip after threshold failures
-        with pytest.raises(RuntimeError) as exc_info:
-            gather(client)
+        monkeypatch.setattr(client, "_max_retries", 0)
 
-        assert "circuit breaker" in str(exc_info.value).lower()
+        for _ in range(client._circuit_breaker_threshold):
+            with pytest.raises(RuntimeError, match="HTTP 500"):
+                gather(client)
+
+        with pytest.raises(RuntimeError, match="Circuit breaker is open"):
+            gather(client)
+        assert len(session.calls) == client._circuit_breaker_threshold
 
     def test_circuit_breaker_half_open_allows_probe(
         self, monkeypatch: pytest.MonkeyPatch
@@ -964,12 +917,6 @@ class TestCircuitBreaker:
             "importobot.integrations.clients.base.requests.Session", lambda: session
         )
 
-        # Track time.sleep calls to simulate circuit breaker timeout
-        sleep_times: list[float] = []
-        monkeypatch.setattr(
-            "importobot.integrations.clients.base.time.sleep", sleep_times.append
-        )
-
         client = JiraXrayClient(
             api_url="https://jira.example/rest/api/2/search",
             tokens=["token"],
@@ -980,10 +927,17 @@ class TestCircuitBreaker:
             verify_ssl=True,
         )
 
-        # After circuit breaker timeout, probe should succeed
-        # This will fail initially - implementation needed
-        with pytest.raises(RuntimeError):
-            gather(client)
+        monkeypatch.setattr(client, "_max_retries", 0)
+        for _ in range(client._circuit_breaker_threshold):
+            with pytest.raises(RuntimeError):
+                gather(client)
+        assert client._circuit_open
+
+        monkeypatch.setattr(client, "_circuit_breaker_timeout", 0.0)
+
+        assert len(gather(client)) == 1
+        assert not client._circuit_open
+        assert client._circuit_failure_count == 0
 
     def test_circuit_breaker_resets_on_success(
         self, monkeypatch: pytest.MonkeyPatch
@@ -1026,6 +980,12 @@ class TestCircuitBreaker:
 
 class TestCustomErrorHandlers:
     """Test custom error handler hooks for enterprise scenarios."""
+
+    @pytest.fixture(autouse=True)
+    def _no_backoff(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(
+            "importobot.integrations.clients.base.time.sleep", lambda seconds: None
+        )
 
     def test_custom_error_handler_invoked_on_failure(
         self, monkeypatch: pytest.MonkeyPatch

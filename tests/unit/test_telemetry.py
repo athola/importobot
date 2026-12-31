@@ -18,14 +18,12 @@ import pytest
 from importobot.telemetry import (
     TelemetryClient,
     TelemetryPayload,
-    _flag_from_env,
-    _float_from_env,
-    _int_from_env,
     clear_telemetry_exporters,
     get_telemetry_client,
     register_telemetry_exporter,
     reset_telemetry_client,
 )
+from importobot.utils.env import flag_from_env, float_from_env, int_from_env
 
 
 class TestEnvironmentParsing:
@@ -34,12 +32,12 @@ class TestEnvironmentParsing:
     def test_flag_from_env_default_false(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """By default, undefined flags return False."""
         monkeypatch.delenv("TEST_FLAG", raising=False)
-        assert _flag_from_env("TEST_FLAG") is False
+        assert flag_from_env("TEST_FLAG") is False
 
     def test_flag_from_env_default_true(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Flags can specify a custom default."""
         monkeypatch.delenv("TEST_FLAG", raising=False)
-        assert _flag_from_env("TEST_FLAG", default=True) is True
+        assert flag_from_env("TEST_FLAG", default=True) is True
 
     @pytest.mark.parametrize(
         "value",
@@ -50,7 +48,7 @@ class TestEnvironmentParsing:
     ) -> None:
         """Various truthy strings should parse as True."""
         monkeypatch.setenv("TEST_FLAG", value)
-        assert _flag_from_env("TEST_FLAG") is True
+        assert flag_from_env("TEST_FLAG") is True
 
     @pytest.mark.parametrize("value", ["0", "false", "no", "off", "random", "", "  "])
     def test_flag_from_env_falsy(
@@ -58,12 +56,12 @@ class TestEnvironmentParsing:
     ) -> None:
         """Non-truthy strings should parse as False."""
         monkeypatch.setenv("TEST_FLAG", value)
-        assert _flag_from_env("TEST_FLAG") is False
+        assert flag_from_env("TEST_FLAG") is False
 
     def test_float_from_env_default(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Undefined floats return the default."""
         monkeypatch.delenv("TEST_FLOAT", raising=False)
-        assert _float_from_env("TEST_FLOAT", default=3.14) == 3.14
+        assert float_from_env("TEST_FLOAT", default=3.14) == 3.14
 
     @pytest.mark.parametrize(
         ("value", "expected"),
@@ -74,7 +72,7 @@ class TestEnvironmentParsing:
     ) -> None:
         """Valid numeric strings should parse correctly."""
         monkeypatch.setenv("TEST_FLOAT", value)
-        assert _float_from_env("TEST_FLOAT", default=0.0) == expected
+        assert float_from_env("TEST_FLOAT", default=0.0) == expected
 
     @pytest.mark.parametrize("value", ["invalid", "", "3.14.15"])
     def test_float_from_env_invalid_returns_default(
@@ -82,12 +80,12 @@ class TestEnvironmentParsing:
     ) -> None:
         """Invalid numeric strings should fall back to default."""
         monkeypatch.setenv("TEST_FLOAT", value)
-        assert _float_from_env("TEST_FLOAT", default=42.0) == 42.0
+        assert float_from_env("TEST_FLOAT", default=42.0) == 42.0
 
     def test_int_from_env_default(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Undefined ints return the default."""
         monkeypatch.delenv("TEST_INT", raising=False)
-        assert _int_from_env("TEST_INT", default=10) == 10
+        assert int_from_env("TEST_INT", default=10) == 10
 
     @pytest.mark.parametrize(
         ("value", "expected"), [("42", 42), ("0", 0), ("-10", -10), ("1000", 1000)]
@@ -97,7 +95,7 @@ class TestEnvironmentParsing:
     ) -> None:
         """Valid integer strings should parse correctly."""
         monkeypatch.setenv("TEST_INT", value)
-        assert _int_from_env("TEST_INT", default=0) == expected
+        assert int_from_env("TEST_INT", default=0) == expected
 
     @pytest.mark.parametrize("value", ["invalid", "", "3.14", "10.5"])
     def test_int_from_env_invalid_returns_default(
@@ -105,17 +103,11 @@ class TestEnvironmentParsing:
     ) -> None:
         """Invalid integer strings should fall back to default."""
         monkeypatch.setenv("TEST_INT", value)
-        assert _int_from_env("TEST_INT", default=99) == 99
+        assert int_from_env("TEST_INT", default=99) == 99
 
 
 class TestTelemetryClientInitialization:
     """Test TelemetryClient initialization and configuration."""
-
-    def test_disabled_client_has_no_exporters(self) -> None:
-        """Test that None is returned when telemetry is disabled."""
-        # This test redundant since we tested this in test_singleton_disabled_by_default
-        # and disabled clients are no longer created - we get None instead
-        pass
 
     def test_enabled_client_registers_default_exporter(self) -> None:
         """Enabled clients should automatically register the logger exporter."""
@@ -133,15 +125,6 @@ class TestTelemetryClientInitialization:
         )
         assert client._min_emit_interval == 30.0
         assert client._min_sample_delta == 50
-
-    def test_thread_safe_initialization(self) -> None:
-        """Client initialization should be thread-safe."""
-        client = TelemetryClient(
-            min_emit_interval=60.0,
-            min_sample_delta=100,
-        )
-        assert isinstance(client._lock, type(threading.Lock()))
-        assert isinstance(client._last_emit, dict)
 
 
 class TestExporterManagement:
@@ -161,12 +144,6 @@ class TestExporterManagement:
         assert len(client._exporters) == initial_count + 1
         assert custom_exporter in client._exporters
 
-    def test_register_exporter_when_disabled_does_nothing(self) -> None:
-        """Exporters should not be registered when client is disabled."""
-        # In the new architecture, all instantiated clients are enabled
-        # This test concept is no longer applicable
-        pass
-
     def test_clear_exporters_enabled(self) -> None:
         """Clearing exporters should reset to default when enabled."""
         client = TelemetryClient(
@@ -180,12 +157,6 @@ class TestExporterManagement:
 
         # Should keep only the default logger exporter
         assert len(client._exporters) == 1
-
-    def test_clear_exporters_disabled(self) -> None:
-        """Clearing exporters on disabled client should result in empty list."""
-        # In the new architecture, all instantiated clients are enabled
-        # This test concept is no longer applicable
-        pass
 
     def test_multiple_exporters_receive_events(self) -> None:
         """All registered exporters should receive emitted events."""
@@ -212,12 +183,6 @@ class TestExporterManagement:
 
 class TestCacheMetricsRecording:
     """Test cache metrics recording with rate limiting."""
-
-    def test_disabled_client_does_not_record(self) -> None:
-        """Test that no metrics are recorded when telemetry is disabled."""
-        # In the new architecture, we don't have disabled clients
-        # We either have a client or None
-        pass
 
     def test_basic_metric_recording(self) -> None:
         """Client should record metrics with correct structure."""

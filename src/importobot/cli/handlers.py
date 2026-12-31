@@ -11,7 +11,7 @@ import os
 import re
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from importobot import exceptions
 from importobot.config import resolve_api_ingest_config
@@ -20,12 +20,11 @@ from importobot.core.converter import (
     convert_file,
     convert_multiple_files,
     get_conversion_suggestions,
+    is_fetch_record,
+    output_filename,
 )
 from importobot.integrations.clients import get_api_client
-from importobot.utils.file_operations import (
-    display_suggestion_changes,
-    process_single_file_with_suggestions,
-)
+from importobot.utils.file_operations import process_single_file_with_suggestions
 from importobot.utils.json_utils import load_json_file
 from importobot.utils.logging import get_logger
 
@@ -65,6 +64,10 @@ WARNING_NORMAL_DIRECTORY_CONVERSION = (
 
 def detect_input_type(input_path: str) -> tuple[InputType, list[str]]:
     """Detect input type and return a tuple of (type, files_list)."""
+    # A real file wins over a pattern: brackets are legal in filenames
+    if os.path.isfile(input_path):
+        return InputType.FILE, [input_path]
+
     # Check if it contains wildcard characters
     if any(char in input_path for char in ["*", "?", "[", "]"]):
         # Handle wildcard pattern
@@ -72,7 +75,11 @@ def detect_input_type(input_path: str) -> tuple[InputType, list[str]]:
         if not matched_files:
             return InputType.ERROR, []
         # Filter for JSON files only
-        json_files = [f for f in matched_files if f.lower().endswith(".json")]
+        json_files = [
+            f
+            for f in matched_files
+            if f.lower().endswith(".json") and not is_fetch_record(f)
+        ]
         if not json_files:
             return InputType.ERROR, []
         return InputType.WILDCARD, json_files
@@ -80,10 +87,6 @@ def detect_input_type(input_path: str) -> tuple[InputType, list[str]]:
     # Check if it's a directory
     if os.path.isdir(input_path):
         return InputType.DIRECTORY, [input_path]
-
-    # Check if it's a file
-    if os.path.isfile(input_path):
-        return InputType.FILE, [input_path]
 
     # Path doesn't exist
     return InputType.ERROR, []
@@ -120,9 +123,11 @@ def collect_suggestions(json_data: object) -> list[tuple[int, int, str]]:
     all_suggestions: list[tuple[int, int, str]] = []
 
     if isinstance(json_data, list):
-        test_cases = [case for case in json_data if isinstance(case, dict)]
+        test_cases: list[dict[str, Any]] = [
+            cast(dict[str, Any], case) for case in json_data if isinstance(case, dict)
+        ]
     elif isinstance(json_data, dict):
-        test_cases = [json_data]
+        test_cases = [cast(dict[str, Any], json_data)]
     else:
         logger.debug(
             "Skipping suggestion generation for unsupported JSON payload type: %s",
@@ -197,11 +202,23 @@ def display_suggestions(json_file_path: str, no_suggestions: bool = False) -> No
         logger.warning("Could not generate suggestions: %s", str(e))
 
 
+def _suite_path(source: str, output: str) -> str:
+    """Return where to write a suite, given a file or an existing folder."""
+    if os.path.isdir(output):
+        return os.path.join(output, output_filename(source))
+    return output
+
+
+def _convert_one(source: str, output: str, no_suggestions: bool) -> None:
+    dest = _suite_path(source, output)
+    convert_file(source, dest)
+    print(SUCCESS_FILE_MSG.format(src=source, dest=dest))
+    display_suggestions(source, no_suggestions)
+
+
 def convert_single_file(args: argparse.Namespace) -> None:
     """Convert a single file."""
-    convert_file(args.input, args.output_file)
-    print(SUCCESS_FILE_MSG.format(src=args.input, dest=args.output_file))
-    display_suggestions(args.input, args.no_suggestions)
+    _convert_one(args.input, args.output_file, args.no_suggestions)
 
 
 def convert_directory_handler(args: argparse.Namespace) -> None:
@@ -213,9 +230,7 @@ def convert_directory_handler(args: argparse.Namespace) -> None:
 def convert_wildcard_files(args: argparse.Namespace, detected_files: list[str]) -> None:
     """Convert files matching wildcard pattern."""
     if len(detected_files) == 1:
-        convert_file(detected_files[0], args.output_file)
-        print(SUCCESS_FILE_MSG.format(src=detected_files[0], dest=args.output_file))
-        display_suggestions(detected_files[0], args.no_suggestions)
+        _convert_one(detected_files[0], args.output_file, args.no_suggestions)
     else:
         convert_multiple_files(detected_files, args.output_file)
         print(
@@ -225,12 +240,8 @@ def convert_wildcard_files(args: argparse.Namespace, detected_files: list[str]) 
 
 def apply_suggestions_single_file(args: argparse.Namespace) -> None:
     """Apply suggestions and convert for a single file."""
-    process_single_file_with_suggestions(
-        args=args,
-        convert_file_func=convert_file,
-        display_changes_func=display_suggestion_changes,
-        use_stem_for_basename=False,
-    )
+    args.output_file = _suite_path(args.input, args.output_file)
+    process_single_file_with_suggestions(args)
     display_suggestions(args.input, args.no_suggestions)
 
 
@@ -245,9 +256,7 @@ def handle_bulk_conversion_with_suggestions(
         convert_directory(args.input, args.output_file)
         print(SUCCESS_DIRECTORY_MSG.format(src=args.input, dest=args.output_file))
     elif len(detected_files) == 1:
-        convert_file(detected_files[0], args.output_file)
-        print(SUCCESS_FILE_MSG.format(src=detected_files[0], dest=args.output_file))
-        display_suggestions(detected_files[0], args.no_suggestions)
+        _convert_one(detected_files[0], args.output_file, args.no_suggestions)
     else:
         convert_multiple_files(detected_files, args.output_file)
         print(
@@ -344,7 +353,7 @@ def _create_api_client(config: Any) -> Any:
     return get_api_client(
         config.fetch_format,
         api_url=config.api_url,
-        tokens=config.tokens,
+        tokens=config.get_all_tokens(),
         user=config.user,
         project_name=config.project_name,
         project_id=config.project_id,
@@ -380,7 +389,6 @@ def handle_api_ingest(args: argparse.Namespace) -> str:
 
     args.input = str(payload_path)
     args.input_dir = str(config.output_dir)
-    args.fetched_payload_path = str(payload_path)
 
     logger.info(
         "Saved API payload to %s (pages=%s, items=%s, progress_events=%s)",
@@ -397,6 +405,9 @@ def handle_positional_args(
     args: argparse.Namespace, parser: argparse.ArgumentParser
 ) -> None:
     """Handle positional input arguments."""
+    if args.output and args.output_file:
+        parser.error("Give the output once: as OUTPUT_FILE or with --output")
+    args.output_file = args.output_file or args.output
     input_type, detected_files = detect_input_type(args.input)
 
     validate_input_and_output(input_type, detected_files, args, parser)
@@ -424,23 +435,15 @@ def handle_files_conversion(
 
     if args.apply_suggestions and len(args.files) == 1:
         # Set up args for single file processing
-        input_file = args.files[0]
-        args.input = input_file
+        args.input = args.files[0]
         args.output_file = args.output
-
-        process_single_file_with_suggestions(
-            args=args,
-            convert_file_func=convert_file,
-            display_changes_func=display_suggestion_changes,
-            use_stem_for_basename=False,
-        )
-        display_suggestions(input_file, args.no_suggestions)
+        apply_suggestions_single_file(args)
     elif len(args.files) == 1:
-        # Single file conversion - output should be a file
-        convert_file(args.files[0], args.output)
-        print(SUCCESS_FILE_MSG.format(src=args.files[0], dest=args.output))
-        display_suggestions(args.files[0], args.no_suggestions)
+        _convert_one(args.files[0], args.output, args.no_suggestions)
     else:
+        if args.apply_suggestions:
+            print(WARNING_APPLY_SUGGESTIONS_SINGLE)
+            print(WARNING_NORMAL_CONVERSION)
         # Multiple files conversion - output should be a directory
         convert_multiple_files(args.files, args.output)
         print(SUCCESS_COUNT_MSG.format(count=len(args.files), dest=args.output))

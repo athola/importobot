@@ -5,10 +5,15 @@ Optimizes performance for repeated string operations.
 
 from __future__ import annotations
 
-import os
 from functools import lru_cache
 from threading import Lock
 from typing import Any, ClassVar
+
+from importobot.utils.env import int_from_env
+
+# The cache is limited by the number of entries, so whole documents, which are
+# rarely the same twice, would only fill the memory
+MAX_CACHED_LENGTH = 1000
 
 
 @lru_cache(maxsize=1000)
@@ -37,9 +42,12 @@ def data_to_lower_cached(data: Any) -> str:
         data: Data to convert to lowercase string
 
     Returns:
-        Cached lowercase string representation
+        Lowercase string representation, cached unless it is long
     """
-    result = cached_string_lower(str(data))
+    text = str(data)
+    if len(text) > MAX_CACHED_LENGTH:
+        return text.lower()
+    result = cached_string_lower(text)
     _increment_operation_counter()
     return result
 
@@ -71,8 +79,8 @@ class _CacheState:
 
     lock: ClassVar[Lock] = Lock()
     operation_count: ClassVar[int] = 0
-    clear_threshold: ClassVar[int] = int(
-        os.getenv("IMPORTOBOT_STRING_CACHE_CLEAR_THRESHOLD", "0")
+    clear_threshold: ClassVar[int] = int_from_env(
+        "IMPORTOBOT_STRING_CACHE_CLEAR_THRESHOLD", 0
     )
 
     @classmethod

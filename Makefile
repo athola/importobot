@@ -1,5 +1,8 @@
 # Development tasks
 
+# Use a repo-local cache to avoid permission issues in shared environments,
+# unless the environment names one, as CI does.
+export UV_CACHE_DIR ?= $(abspath ./.uv-cache)
 # Define newline variable for use in info messages
 define NEWLINE
 
@@ -12,13 +15,13 @@ help:
 	@echo "  help         - Show this help menu"
 	@echo "  init         - Install dependencies"
 	@echo "  sync         - Sync environment and install dev dependencies"
-	@echo "  test         - Run tests (~2 minutes)"
-	@echo "  coverage     - Run tests with coverage"
-	@echo "  lint         - Run all linting checks (~2 minutes)"
-
+	@echo "  test         - Run tests without the slow ones"
+	@echo "  test-all     - Run all tests and measure coverage"
+	@echo "  coverage     - Run all tests and show the coverage report"
+	@echo "  lint         - Run all linting checks"
 	@echo "  format       - Format code"
-	@echo "  typecheck    - Run type checking (~5 seconds)"
-	@echo "  validate     - Validate PR readiness (~5 minutes total)"
+	@echo "  typecheck    - Run type checking"
+	@echo "  validate     - Validate PR readiness"
 	@echo "  clean        - Clean temp files"
 	@echo "  examples     - Run all example conversions and usage examples"
 	@echo "  example-basic           - Basic login example"
@@ -26,7 +29,7 @@ help:
 	@echo "  example-suggestions     - Hash file example with suggestions"
 	@echo "  example-hash-compare    - Hash compare example showing auto-added comparison step"
 	@echo "  hash-compare            - Alias for example-hash-compare"
-	@echo "  example-parameters      - Parameter mapping example with cat_file.json"
+	@echo "  example-parameters      - Parameter mapping example with cat_small_file.json"
 	@echo "  example-user-registration   - Web form automation example"
 	@echo "  example-file-transfer       - SSH file transfer example"
 	@echo "  example-database-api        - Database and API testing example"
@@ -63,19 +66,11 @@ help:
 .PHONY: init
 init:
 	$(info $(NEWLINE)==================== Installing dependencies ====================$(NEWLINE))
-	uv sync --dev
-	uv pip install -e ./scripts
+	uv sync --dev --all-packages
 
-# Sync and install all development dependencies
+# The same as init, for an environment that exists
 .PHONY: sync
-sync:
-	$(info $(NEWLINE)==================== Syncing environment and installing development dependencies ====================$(NEWLINE))
-	# Sync the base environment
-	uv sync
-	# Install the scripts package in development mode
-	uv pip install -e ./scripts
-	# Install development dependencies required for scripts
-	uv pip install PyQt5 seaborn
+sync: init
 
 # Run tests
 .PHONY: test
@@ -86,11 +81,11 @@ test:
 .PHONY: test-all
 test-all:
 	$(info $(NEWLINE)==================== Running full test suite ====================$(NEWLINE))
-	uv run coverage run -m pytest -n auto --junitxml=test-results.xml tests/
+	uv run pytest -n auto --cov=src --cov-report= --junitxml=test-results.xml tests/
 
 # Coverage
 .PHONY: coverage
-coverage:
+coverage: test-all
 	$(info $(NEWLINE)==================== Generating coverage report ====================$(NEWLINE))
 	uv run coverage report
 
@@ -98,8 +93,10 @@ coverage:
 .PHONY: lint
 lint:
 	$(info $(NEWLINE)==================== Running linting ====================$(NEWLINE))
-	@echo "→ Running ruff (fast)..."
+	@echo "→ Running ruff check..."
 	@uv run ruff check .
+	@echo "→ Running ruff format check..."
+	@uv run ruff format --check .
 	@echo "→ Running pydocstyle..."
 	@uv run pydocstyle .
 
@@ -114,57 +111,52 @@ format:
 typecheck:
 	$(info $(NEWLINE)==================== Running type checking ====================$(NEWLINE))
 	uv run ty check .
-	uv run pyright
 	uv run mypy -p importobot
 	uv run mypy tests
 	cd scripts && uv run mypy -p importobot_scripts
 	cd scripts && uv run mypy tests
 
 # Validate PR readiness
-# Expected timing breakdown (~5 minutes total):
-#   - lint: ~115s (ruff + pydocstyle)
-#   - typecheck: ~5s
-#   - test: ~100s (1941 tests)
-#   - detect-secrets: ~10s
-#   - bandit: ~5s
-#   - Total: ~235s (4 minutes)
 .PHONY: validate
-validate: lint typecheck test
+validate: lint typecheck test scripts-test
 	$(info $(NEWLINE)==================== Validating PR readiness ====================$(NEWLINE))
-	@echo "→ [4/6] Checking for exposed secrets..."
+	@echo "→ [4/7] Checking for exposed secrets..."
 	@./scripts/check-secrets.sh
-	@echo "→ [5/6] Checking dependency updates..."
+	@echo "→ [5/7] Checking dependency updates..."
 	@uv pip list --outdated || true
 	@echo "→ Checking for uncommitted changes..."
 	@git status --porcelain | head -5 || true
-	@echo "→ [6/6] Checking for security vulnerabilities..."
+	@echo "→ [6/7] Checking for security vulnerabilities..."
 	@uv run bandit --version >/dev/null 2>&1 || { echo "WARNING: bandit unavailable. Run 'uv sync' to install dev dependencies"; exit 1; }
 	@uv run bandit -r src/ -ll -f json -o bandit-report.json || { echo "WARNING: Security issues found! Check bandit-report.json"; exit 1; }
 	@rm -f bandit-report.json
-	$(info $(NEWLINE)All validation checks passed! Ready for PR review.$(NEWLINE))
+	@echo "→ [7/7] Running pre-commit hooks..."
+	@uv run pre-commit run --all-files --show-diff-on-failure || { echo "WARNING: Pre-commit checks failed"; exit 1; }
+	@echo "All validation checks passed! Ready for PR review."
 
 # Cleanup
 .PHONY: clean
 clean:
 	$(info $(NEWLINE)==================== Cleaning temp files ====================$(NEWLINE))
-	find . -type f -name "*.pyc" -delete
-	find . -type d -name "__pycache__" -delete
+	find . -path ./.venv -prune -o -type d -name "__pycache__" -prune -exec rm -rf {} +
 	rm -rf .pytest_cache/
 	rm -rf .coverage
 	rm -rf htmlcov/
-	rm -rf *.egg-info/
+	rm -rf build/ dist/ src/*.egg-info/
+	rm -f bandit-report.json
 	rm -f examples/robot/*.robot
 	rm -f output.xml log.html report.html selenium-screenshot-*.png
 	rm -f compile.log coverage.xml test-results.xml texput.log
 	rm -f *.xml *.html *.log
 	rm -rf robot-tests/ zephyr-tests/
 	rm -rf .ruff_cache/
-	rm -rf visualizations/
+	rm -rf visualizations/ mutants/ examples/output/
+	rm -f .coverage.*
 	rm -rf examples/json/*improved.json
 
 # Examples
 .PHONY: examples
-examples: example-basic example-login example-suggestions example-hash-compare example-user-registration example-file-transfer example-database-api example-usage-basic example-usage-advanced example-usage-cli
+examples: example-basic example-login example-suggestions example-hash-compare example-user-registration example-file-transfer example-database-api example-usage-basic example-usage-advanced example-usage-cli example-parameters example-library-detection
 
 .PHONY: example-basic
 example-basic:
@@ -220,6 +212,13 @@ example-suggestions:
 	uv run importobot --apply-suggestions --robot-template examples/resources/ examples/json/mkdir.json examples/robot/mkdir_applied.robot
 	@cat examples/robot/mkdir_applied.robot
 	uv run robot --pythonpath examples/resources --dryrun examples/robot/mkdir_applied.robot
+	@printf '\n---- rm_file suggestions ----\n'
+	@cat examples/json/rm_file.json
+	uv run importobot examples/json/rm_file.json examples/robot/rm_file_example.robot
+	@cat examples/robot/rm_file_example.robot
+	uv run importobot --apply-suggestions --robot-template examples/resources/ examples/json/rm_file.json examples/robot/rm_file_applied.robot
+	@cat examples/robot/rm_file_applied.robot
+	uv run robot --pythonpath examples/resources --dryrun examples/robot/rm_file_applied.robot
 
 .PHONY: example-hash-compare
 example-hash-compare:
@@ -237,13 +236,6 @@ example-hash-compare:
 
 .PHONY: hash-compare
 hash-compare: example-hash-compare
-	@printf '\n---- rm_file suggestions ----\n'
-	@cat examples/json/rm_file.json
-	uv run importobot examples/json/rm_file.json examples/robot/rm_file_example.robot
-	@cat examples/robot/rm_file_example.robot
-	uv run importobot --apply-suggestions --robot-template examples/resources/ examples/json/rm_file.json examples/robot/rm_file_applied.robot
-	@cat examples/robot/rm_file_applied.robot
-	uv run robot --pythonpath examples/resources --dryrun examples/robot/rm_file_applied.robot
 
 .PHONY: example-user-registration
 example-user-registration:
@@ -272,10 +264,10 @@ example-database-api:
 .PHONY: example-parameters
 example-parameters:
 	$(info $(NEWLINE)==================== Running parameter mapping example ====================$(NEWLINE))
-	@cat examples/json/cat_file.json
-	uv run importobot --robot-template examples/resources/ examples/json/cat_file.json examples/robot/cat_file.robot
-	@cat examples/robot/cat_file.robot
-	uv run robot --dryrun examples/robot/cat_file.robot
+	@cat examples/json/cat_small_file.json
+	uv run importobot --robot-template examples/resources/ examples/json/cat_small_file.json examples/robot/cat_small_file.robot
+	@cat examples/robot/cat_small_file.robot
+	uv run robot --dryrun examples/robot/cat_small_file.robot
 
 .PHONY: example-usage-basic
 example-usage-basic:
@@ -338,48 +330,47 @@ example-library-detection: example-selenium example-appium
 .PHONY: interactive-demo
 interactive-demo:
 	$(info $(NEWLINE)==================== Running interactive business benefits demo ====================$(NEWLINE))
-	uv run interactive-demo
+	uv run --all-packages interactive-demo
 
 .PHONY: interactive-demo-test
 interactive-demo-test:
 	$(info $(NEWLINE)==================== Running interactive demo in non-interactive mode ====================$(NEWLINE))
-	uv run interactive-demo --non-interactive
+	uv run --all-packages interactive-demo --non-interactive
 
 # Performance benchmark
 .PHONY: bench
 bench:
 	$(info $(NEWLINE)==================== Running performance benchmarks ====================$(NEWLINE))
-	uv run python -m importobot_scripts.benchmarks.performance_benchmark
+	uv run --all-packages python -m importobot_scripts.benchmarks.performance
 
 # Mutation testing
 .PHONY: mutation
 mutation:
 	$(info $(NEWLINE)==================== Running mutation tests ====================$(NEWLINE))
 	uv run mutmut run
-	uv run mutmut results --all 1 || true
+	uv run mutmut results
 
 # Performance regression tests
 .PHONY: perf-test
 perf-test:
 	$(info $(NEWLINE)==================== Running performance regression tests ====================$(NEWLINE))
 	uv run pytest tests/performance --maxfail=1 --durations=10
-	uv run python -m importobot_scripts.benchmarks.performance_benchmark --ci-mode --ci-thresholds ci/performance_thresholds.json
 
 # Benchmark dashboard
 .PHONY: benchmark-dashboard
 benchmark-dashboard:
 	$(info $(NEWLINE)==================== Building benchmark dashboard ====================$(NEWLINE))
-	uv run python -m importobot_scripts.benchmarks.benchmark_dashboard
+	uv run --all-packages python -m importobot_scripts.benchmarks.benchmark_dashboard
 
 # Enterprise demo - bulk conversion test
 .PHONY: enterprise-demo
 enterprise-demo:
 	$(info $(NEWLINE)==================== Running enterprise demo - bulk conversion test ====================$(NEWLINE))
 	@echo "Generating test files..."
-	uv run generate-enterprise-tests --output-dir zephyr-tests --count 800
+	uv run --all-packages generate-enterprise-tests --output-dir zephyr-tests --count 800
 	@echo "Converting to Robot Framework..."
 	uv run importobot --robot-template examples/resources/ --directory zephyr-tests --output robot-tests
-	@echo "Conversion complete: $(find robot-tests -name '*.robot' | wc -l | tr -d ' ') files generated"
+	@echo "Conversion complete: $$(find robot-tests -name '*.robot' | wc -l | tr -d ' ') files generated"
 
 # Scripts subproject commands
 .PHONY: scripts-test

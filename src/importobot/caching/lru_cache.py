@@ -51,8 +51,6 @@ class CacheEntry(Generic[V]):
 
     value: V
     timestamp: float
-    access_count: int = 0
-    heap_index: int = -1  # Track position in heap for efficient removal
 
 
 class LRUCache(CacheStrategy[K, V]):
@@ -121,7 +119,6 @@ class LRUCache(CacheStrategy[K, V]):
             self._record_metric_event()
             return None
 
-        entry.access_count += 1
         entry.timestamp = time.monotonic()
         self._cache.move_to_end(key)
         # Update expiration heap since timestamp changed
@@ -272,7 +269,6 @@ class LRUCache(CacheStrategy[K, V]):
         heap_entry = _HeapEntry(expire_time=expire_time, key_hash=key_hash)
         heapq.heappush(self._expiration_heap, heap_entry)
         self._heap_key_mapping[key_hash] = key
-        entry.heap_index = len(self._expiration_heap) - 1
 
     def _remove_from_expiration_heap(self, key: K) -> None:
         """Remove an entry from the expiration heap mapping."""

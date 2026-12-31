@@ -38,7 +38,14 @@ git clone https://github.com/athola/importobot.git
 cd importobot
 
 # Create the virtual environment and install dependencies
+# For basic usage:
 uv sync --dev
+
+# For enhanced security with encrypted credential storage:
+uv sync --dev --extra security
+
+# Set up encryption (optional but recommended for production)
+export IMPORTOBOT_ENCRYPTION_KEY="$(openssl rand -base64 32)"
 
 # Run the test suite to confirm the setup
 uv run pytest
@@ -51,9 +58,9 @@ To convert a single file, provide the input and output paths:
 uv run importobot zephyr_export.json converted_tests.robot
 ```
 
-To convert all files in a directory, use the `--batch` flag:
+To convert all files in a directory, use `--directory` and name the output folder:
 ```bash
-uv run importobot --batch input_dir/ output_dir/
+uv run importobot --directory input_dir/ --output output_dir/
 ```
 
 ## Example Workflow
@@ -71,15 +78,37 @@ robot automated_suite.robot
 
 ## Configuration
 
-Importobot can be configured with environment variables. For example:
+### Security Configuration (Recommended)
+
+For enhanced security, you can enable encrypted credential storage. This requires installing the security extra and setting up encryption:
 
 ```bash
-# Override server settings for API-based formats
-export IMPORTOBOT_TEST_SERVER_URL="https://test.example.com"
-export IMPORTOBOT_TEST_SERVER_PORT="8080"
+# Install security dependencies
+uv sync --dev --extra security
 
-# Run browser tests in headless mode
-export IMPORTOBOT_HEADLESS_BROWSER="True"
+# Generate and set a 32-byte encryption key
+export IMPORTOBOT_ENCRYPTION_KEY="$(openssl rand -base64 32)"
+
+# Optional: Use system keyring instead of environment variables
+export IMPORTOBOT_KEYRING_SERVICE="importobot"
+export IMPORTOBOT_KEYRING_USERNAME="importobot"
+```
+
+**Why use encryption?**
+- Encrypts sensitive data (API keys, passwords) in memory
+- Protects credentials from memory dumps or heap inspection
+- Provides additional security for CI/CD environments
+
+### General Configuration
+
+Importobot can also be configured with environment variables for other settings:
+
+```bash
+# Completes addresses such as "/login" in generated browser steps
+export IMPORTOBOT_TEST_SERVER_URL="https://test.example.com"
+
+# Accept JSON input up to 50 MB (default 10)
+export IMPORTOBOT_MAX_JSON_SIZE_MB="50"
 ```
 
 Run `uv run importobot --help` to see all available options.

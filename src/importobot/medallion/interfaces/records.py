@@ -14,7 +14,7 @@ from .enums import DataQuality, ProcessingStatus
 
 @dataclass(frozen=True)
 class RecordMetadata:
-    """Enhanced metadata for medallion layer records with comprehensive tracking."""
+    """Metadata of a record in a medallion layer."""
 
     record_id: str = field(default_factory=lambda: str(uuid.uuid4()))
     version: str = "1.0"
@@ -58,7 +58,7 @@ class RecordMetadata:
 
 @dataclass(frozen=True)
 class BronzeRecord:
-    """Immutable Bronze layer record for raw data with comprehensive tracking.
+    """Immutable Bronze layer record for raw data.
 
     Bronze layer stores raw, unprocessed data with full metadata and lineage
     tracking as defined in Databricks Medallion Architecture patterns.
@@ -92,42 +92,3 @@ class BronzeRecord:
     def size_bytes(self) -> int:
         """Estimate record size in bytes."""
         return len(json.dumps(self.data, default=str).encode("utf-8"))
-
-    @property
-    def is_processed(self) -> bool:
-        """Check if record has been successfully processed."""
-        return self.metadata.processing_status == ProcessingStatus.COMPLETED
-
-    def update_processing_status(
-        self,
-        status: ProcessingStatus,
-        errors: list[str] | None = None,
-        duration_ms: int | None = None,
-    ) -> BronzeRecord:
-        """Create new record with updated processing status."""
-        new_metadata = RecordMetadata(
-            record_id=self.metadata.record_id,
-            version=self.metadata.version,
-            schema_version=self.metadata.schema_version,
-            ingestion_timestamp=self.metadata.ingestion_timestamp,
-            data_quality=self.metadata.data_quality,
-            quality_score=self.metadata.quality_score,
-            quality_checks=self.metadata.quality_checks,
-            processing_status=status,
-            processing_errors=errors or [],
-            processing_duration_ms=duration_ms,
-            source_system=self.metadata.source_system,
-            source_file_size=self.metadata.source_file_size,
-            source_checksum=self.metadata.source_checksum,
-            custom_attributes=self.metadata.custom_attributes,
-        )
-
-        return BronzeRecord(
-            data=self.data,
-            metadata=new_metadata,
-            format_detection=self.format_detection,
-            lineage=self.lineage,
-            storage_location=self.storage_location,
-            storage_backend=self.storage_backend,
-            compression_type=self.compression_type,
-        )

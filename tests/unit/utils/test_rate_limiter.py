@@ -2,7 +2,9 @@
 
 import pytest
 
-from importobot.utils import rate_limiter
+import importobot.utils.rate_limiter
+
+rate_limiter = importobot.utils.rate_limiter
 
 
 class FakeTime:

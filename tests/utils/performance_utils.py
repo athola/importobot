@@ -8,6 +8,16 @@ import os
 import time
 from functools import lru_cache
 
+import coverage
+
+# Tracing makes call-heavy code about three times slower; the rest is headroom.
+COVERAGE_SLOWDOWN = 5.0
+
+
+def timing_slack() -> float:
+    """Return how far to stretch time limits: above 1 only while measuring coverage."""
+    return 1.0 if coverage.Coverage.current() is None else COVERAGE_SLOWDOWN
+
 
 class SystemResources:
     """Detect current system resource availability."""
@@ -77,11 +87,6 @@ class SystemResources:
         return self._memory_info["usage_ratio"]
 
     @property
-    def is_under_load(self) -> bool:
-        """System appears to be under significant load."""
-        return self.load_ratio > 1.0 or self.memory_usage_ratio > 0.8
-
-    @property
     def performance_factor(self) -> float:
         """Performance multiplier based on system state."""
         load_factor = max(0.3, 1.0 / (1.0 + self.load_ratio))
@@ -130,7 +135,7 @@ class AdaptiveThresholds:
         # Clamp to reasonable bounds
         total_multiplier = max(min_multiplier, min(max_multiplier, total_multiplier))
 
-        return adjusted * total_multiplier
+        return adjusted * total_multiplier * timing_slack()
 
     def get_telemetry_threshold(self, enabled: bool = False) -> float:
         """Get appropriate threshold for telemetry overhead tests."""
@@ -156,27 +161,10 @@ class AdaptiveThresholds:
         """Get minimum throughput threshold (operations per second)."""
         # Reduce expectations based on system load and logging overhead
         reduction_factor = self.system.performance_factor * 0.05  # Be very conservative
-        return base_ops_per_sec * max(0.05, reduction_factor)
+        return base_ops_per_sec * max(0.05, reduction_factor) / timing_slack()
 
 
 @lru_cache(maxsize=1)
 def get_adaptive_thresholds() -> AdaptiveThresholds:
     """Get the global adaptive thresholds instance."""
     return AdaptiveThresholds()
-
-
-def adaptive_threshold(base_threshold: float, complexity_factor: float = 1.0) -> float:
-    """Get an adjusted threshold based on system performance."""
-    return get_adaptive_thresholds().adjust_threshold(base_threshold, complexity_factor)
-
-
-def system_info() -> dict[str, object]:
-    """Get system resource information for debugging."""
-    system = SystemResources()
-    return {
-        "cpu_count": system.cpu_count,
-        "load_ratio": system.load_ratio,
-        "memory_usage_ratio": system.memory_usage_ratio,
-        "performance_factor": system.performance_factor,
-        "is_under_load": system.is_under_load,
-    }

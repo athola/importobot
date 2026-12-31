@@ -12,6 +12,7 @@ import os
 import random
 import threading
 import time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 from unittest.mock import patch
@@ -22,15 +23,13 @@ from hypothesis import strategies as st
 
 from importobot.telemetry import (
     TelemetryClient,
-    _flag_from_env,
-    _float_from_env,
-    _int_from_env,
     clear_telemetry_exporters,
     get_telemetry_client,
     register_telemetry_exporter,
     reset_telemetry_client,
     restore_default_telemetry_exporter,
 )
+from importobot.utils.env import flag_from_env, float_from_env, int_from_env
 
 
 class TestEnvironmentParsingInvariants:
@@ -42,8 +41,8 @@ class TestEnvironmentParsingInvariants:
         old_value = os.environ.get("TEST_VAR_HYPOTHESIS")
         try:
             os.environ["TEST_VAR_HYPOTHESIS"] = value
-            result = _flag_from_env("TEST_VAR_HYPOTHESIS")
-            assert isinstance(result, bool)
+            result = flag_from_env("TEST_VAR_HYPOTHESIS")
+            assert result is (value.strip().lower() in {"1", "true", "yes", "on"})
         finally:
             if old_value is None:
                 os.environ.pop("TEST_VAR_HYPOTHESIS", None)
@@ -56,7 +55,7 @@ class TestEnvironmentParsingInvariants:
         old_value = os.environ.get("TEST_VAR_HYPOTHESIS")
         try:
             os.environ["TEST_VAR_HYPOTHESIS"] = value
-            result = _float_from_env("TEST_VAR_HYPOTHESIS", default=1.0)
+            result = float_from_env("TEST_VAR_HYPOTHESIS", default=1.0)
             assert isinstance(result, float)
         finally:
             if old_value is None:
@@ -70,7 +69,7 @@ class TestEnvironmentParsingInvariants:
         old_value = os.environ.get("TEST_VAR_HYPOTHESIS")
         try:
             os.environ["TEST_VAR_HYPOTHESIS"] = value
-            result = _int_from_env("TEST_VAR_HYPOTHESIS", default=1)
+            result = int_from_env("TEST_VAR_HYPOTHESIS", default=1)
             assert isinstance(result, int)
         finally:
             if old_value is None:
@@ -84,7 +83,7 @@ class TestEnvironmentParsingInvariants:
         old_value = os.environ.get("TEST_VAR_HYPOTHESIS")
         try:
             os.environ["TEST_VAR_HYPOTHESIS"] = str(value)
-            result = _float_from_env("TEST_VAR_HYPOTHESIS", default=0.0)
+            result = float_from_env("TEST_VAR_HYPOTHESIS", default=0.0)
             assert result == pytest.approx(value, rel=1e-9)
         finally:
             if old_value is None:
@@ -98,7 +97,7 @@ class TestEnvironmentParsingInvariants:
         old_value = os.environ.get("TEST_VAR_HYPOTHESIS")
         try:
             os.environ["TEST_VAR_HYPOTHESIS"] = str(value)
-            result = _int_from_env("TEST_VAR_HYPOTHESIS", default=0)
+            result = int_from_env("TEST_VAR_HYPOTHESIS", default=0)
             assert result == value
         finally:
             if old_value is None:
@@ -235,51 +234,34 @@ class TestThreadSafetyInvariants:
         """Concurrent metric recording must maintain consistent state."""
         client = TelemetryClient(min_emit_interval=0.0, min_sample_delta=0)
         client.clear_exporters()
-
-        emitted = []
-        lock = threading.Lock()
-
-        def thread_safe_exporter(name: str, payload: dict[str, object]) -> None:
-            with lock:
-                emitted.append((name, payload))
-
-        client.register_exporter(thread_safe_exporter)
-
-        num_threads = 20
-        ops_per_thread = 100
+        emitted: list[tuple[str, dict[str, object]]] = []
+        client.register_exporter(lambda name, payload: emitted.append((name, payload)))
+        threads, operations = 20, 100
 
         def record_metrics(thread_id: int) -> None:
-            for i in range(ops_per_thread):
+            for i in range(operations):
                 client.record_cache_metrics(f"cache_{thread_id}", hits=i * 2, misses=i)
 
-        threads = [
-            threading.Thread(target=record_metrics, args=(tid,))
-            for tid in range(num_threads)
-        ]
-        for thread in threads:
-            thread.start()
-        for thread in threads:
-            thread.join()
+        with ThreadPoolExecutor(max_workers=threads) as pool:
+            list(pool.map(record_metrics, range(threads)))
 
-        # All emitted events should have valid structure
-        for event_name, payload in emitted:
-            assert event_name == "cache_metrics"
-            payload_typed = payload  # Known telemetry payload structure
-            # Type assertion for known keys in telemetry payload
-            hits = payload_typed["hits"]
-            misses = payload_typed["misses"]
-            total_requests = payload_typed["total_requests"]
-            hit_rate = payload_typed["hit_rate"]
-
-            assert isinstance(hits, (int, float))
-            assert isinstance(misses, (int, float))
-            assert isinstance(total_requests, (int, float))
-            assert isinstance(hit_rate, (int, float))
-
-            assert hits >= 0
-            assert misses >= 0
-            assert total_requests == hits + misses
-            assert 0.0 <= float(hit_rate) <= 1.0
+        assert {name for name, _ in emitted} == {"cache_metrics"}
+        recorded = Counter(
+            (payload["cache_name"], payload["hits"], payload["misses"])
+            for _, payload in emitted
+        )
+        assert recorded == Counter(
+            (f"cache_{thread_id}", i * 2, i)
+            for thread_id in range(threads)
+            for i in range(operations)
+        )
+        for _, payload in emitted:
+            hits, misses = payload["hits"], payload["misses"]
+            assert isinstance(hits, int)
+            assert isinstance(misses, int)
+            total = hits + misses
+            assert payload["total_requests"] == total
+            assert payload["hit_rate"] == (hits / total if total else 0.0)
 
     def test_singleton_initialization_race_condition_safe(self) -> None:
         """Global singleton must be thread-safe during initialization."""
@@ -316,14 +298,15 @@ class TestThreadSafetyInvariants:
                 else:
                     client.record_cache_metrics("cache", hits=10, misses=5)
 
-        threads = [threading.Thread(target=random_operations) for _ in range(10)]
-        for thread in threads:
-            thread.start()
-        for thread in threads:
-            thread.join()
+        with ThreadPoolExecutor(max_workers=10) as pool:
+            for future in [pool.submit(random_operations) for _ in range(10)]:
+                future.result()
 
-        # Should complete without deadlock or corruption
-        assert isinstance(client._exporters, list)
+        emitted: list[str] = []
+        client.clear_exporters()
+        client.register_exporter(lambda name, _payload: emitted.append(name))
+        client.record_cache_metrics("cache", hits=10, misses=5)
+        assert emitted == ["cache_metrics"]
 
 
 class TestRateLimitingInvariants:
@@ -411,27 +394,17 @@ class TestMetricConsistencyInvariants:
         """Sequential metric recording must maintain consistency."""
         client = TelemetryClient(min_emit_interval=0.0, min_sample_delta=0)
         client.clear_exporters()
-
-        emitted = []
-        client.register_exporter(lambda n, p: emitted.append((n, p)))
+        emitted: list[dict[str, object]] = []
+        client.register_exporter(lambda _name, payload: emitted.append(payload))
 
         for hits, misses in metric_sequence:
             client.record_cache_metrics("cache", hits=hits, misses=misses)
 
-        # All emitted metrics should be valid
-        for _event_name, payload in emitted:
-            hits_val: int = payload["hits"]  # type: ignore[assignment]
-            misses_val: int = payload["misses"]  # type: ignore[assignment]
-            total_val: int = payload["total_requests"]  # type: ignore[assignment]
-            hit_rate_val: float = payload["hit_rate"]  # type: ignore[assignment]
-            assert isinstance(hits_val, int)
-            assert hits_val >= 0
-            assert isinstance(misses_val, int)
-            assert misses_val >= 0
-            assert isinstance(total_val, int)
-            assert total_val == hits_val + misses_val
-            assert isinstance(hit_rate_val, float)
-            assert 0.0 <= hit_rate_val <= 1.0
+        assert [(p["hits"], p["misses"]) for p in emitted] == metric_sequence
+        for payload, (hits, misses) in zip(emitted, metric_sequence, strict=True):
+            total = hits + misses
+            assert payload["total_requests"] == total
+            assert payload["hit_rate"] == (hits / total if total else 0.0)
 
     def test_extras_never_override_core_fields(self) -> None:
         """Extra payload fields must not override core metric fields."""
@@ -442,7 +415,7 @@ class TestMetricConsistencyInvariants:
         client.register_exporter(lambda n, p: emitted.append((n, p)))
 
         # Try to override core fields via extras
-        extras = {
+        extras: dict[str, object] = {
             "cache_name": "malicious_override",
             "hits": 999,
             "misses": 888,
@@ -478,8 +451,8 @@ class TestMetricConsistencyInvariants:
 class TestExporterInvariants:
     """Invariants for exporter behavior."""
 
-    def test_exporter_called_with_immutable_semantics(self) -> None:
-        """Exporters should not be able to mutate shared state."""
+    def test_exporters_cannot_change_what_others_receive(self) -> None:
+        """Each exporter gets its own copy of the event."""
         client = TelemetryClient(min_emit_interval=0.0, min_sample_delta=0)
         client.clear_exporters()
 
@@ -498,9 +471,7 @@ class TestExporterInvariants:
 
         client.record_cache_metrics("cache", hits=10, misses=5)
 
-        # Both exporters should see the mutated value
-        # (current implementation shares mutable dict)
-        # If isolation is desired, implementation should copy payload
+        assert [payload["hits"] for _, payload in payloads_received] == [999, 10]
 
     def test_exporter_exceptions_isolated(self) -> None:
         """Exceptions in one exporter must not affect others."""

@@ -1,7 +1,6 @@
 """TestRail format definition.
 
-Based on research findings:
-- Independent test management platform with comprehensive API
+Facts the detection relies on:
 - Hierarchical structure: Projects → Suites → Sections → Cases → Runs → Tests → Results
 - Unique identifiers: runs, cases, suite_id, case_id, project_id
 - JSON API with UTF-8 encoding
@@ -26,7 +25,6 @@ def create_testrail_format() -> FormatDefinition:
     - cases: TestRail test cases (UNIQUE)
     - Hierarchical entity relationships
     - Independent platform (not JIRA-based)
-    - Comprehensive API with pagination
     """
     return FormatDefinition(
         name="TestRail",

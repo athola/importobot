@@ -4,6 +4,8 @@
 
 Accepted – May 2025
 
+> **Implementation status (December 2026):** Only the Bronze layer is built. `SilverLayer` and `GoldLayer` accept data and report `PENDING`. The CLI and `JsonToRobotConverter` do not use the layers: they call `load_json_file` and then `GenericConversionEngine`.
+
 ## Context
 
 - The original conversion process was a single, monolithic function with validation logic scattered throughout.

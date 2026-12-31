@@ -15,9 +15,17 @@ uv run pytest
 
 ## Containerized Deployment
 
-For production and CI/CD environments, we recommend deploying Importobot as a Docker container.
+Importobot also runs in a container, which suits CI/CD.
 
 ### Building the Docker Image
+
+The repository has no Dockerfile. This one is enough:
+
+```dockerfile
+FROM python:3.12-slim
+RUN pip install --no-cache-dir importobot
+ENTRYPOINT ["importobot"]
+```
 
 ```bash
 docker build -t importobot:latest .
@@ -29,7 +37,7 @@ docker build -t importobot:latest .
 # --rm: Automatically remove the container when it exits
 # -v: Mount the local ./data directory into the container at /data
 docker run --rm -v $PWD/data:/data importobot:latest \
-    uv run importobot /data/input.json /data/output.robot
+    /data/input.json /data/output.robot
 ```
 
 ### Deployment with API Integration
@@ -44,7 +52,7 @@ docker run --rm \
   -e IMPORTOBOT_ZEPHYR_API_URL="https://zephyr.example.com" \
   -e IMPORTOBOT_ZEPHYR_TOKENS="secure-token" \
   importobot:latest \
-  uv run importobot --fetch-format zephyr --project PROJ --output /data/converted.robot
+  --fetch-format zephyr --project PROJ --output /data/converted.robot
 ```
 
 #### Using an Environment File
@@ -64,7 +72,7 @@ docker run --rm \
   --env-file .env \
   -v $PWD/data:/data \
   importobot:latest \
-  uv run importobot --fetch-format zephyr --output /data/converted.robot
+  --fetch-format zephyr --output /data/converted.robot
 ```
 
 ### Kubernetes Deployment
@@ -84,7 +92,6 @@ spec:
       containers:
       - name: importobot
         image: importobot:latest
-        command: ["uv", "run", "importobot"]
         args:
           - "--fetch-format"
           - "zephyr"
@@ -110,4 +117,4 @@ spec:
 
 Importobot can be integrated into any CI/CD pipeline. The general approach is to use a containerized deployment (as shown above) within a pipeline step to automatically convert test suites as part of your build or test process.
 
-For a complete, working example using GitHub Actions, see the project's own [test workflow file](https://github.com/athola/importobot/blob/main/.github/workflows/test.yml).
+Importobot exits with a non-zero status when a file cannot be converted, which fails the step.

@@ -50,12 +50,12 @@ class TestGenericKeywordGeneratorCore:
     def test_determine_robot_keyword_unknown_intent(
         self, generator: GenericKeywordGenerator
     ) -> None:
-        """Test that unknown intents are handled gracefully with No Operation."""
+        """Test that unknown intents give a step that fails."""
         description = "unknown action"
         test_data = "some data"
         expected = ""
         result = generator._determine_robot_keyword(description, test_data, expected)
-        assert result == "No Operation"
+        assert result == "Fail    Step not converted: unknown action"
 
 
 class TestGenericKeywordGeneratorWeb:
@@ -79,13 +79,13 @@ class TestGenericKeywordGeneratorWeb:
         """Test the input keyword generation."""
         test_data = "username: testuser"
         result = generator.web_generator.generate_input_keyword("username", test_data)
-        assert result == "Input Text    id=username    test_value"
+        assert result == "Input Text    id=username    testuser"
 
     def test_password_keyword(self, generator: GenericKeywordGenerator) -> None:
         """Test the password keyword generation."""
         test_data = "password: testpass"
         result = generator.web_generator.generate_password_keyword(test_data)
-        assert result == "Input Password    id=password    test_password"
+        assert result == "Input Password    id=password    testpass"
 
 
 class TestGenericKeywordGeneratorDatabase:
@@ -96,7 +96,7 @@ class TestGenericKeywordGeneratorDatabase:
         """Test the database connect keyword generation."""
         test_data = "module: sqlite3, database: test.db"
         result = generator.database_generator.generate_connect_keyword(test_data)
-        assert result == "Connect To Database    sqlite3    test.db"
+        assert result == "Connect To Database    db_module=sqlite3    db_name=test.db"
 
     def test_database_query_keyword(self, generator: GenericKeywordGenerator) -> None:
         """Test the database query keyword generation."""
@@ -114,28 +114,28 @@ class TestGenericKeywordGeneratorCommands:
         self, generator: GenericKeywordGenerator
     ) -> None:
         """Test Robot Framework keywords preserved instead of wrapped in Run Process."""
-        # Test BuiltIn library keywords (normalized to lowercase)
+        # Test BuiltIn library keywords
         result = generator.operating_system_generator.generate_command_keyword(
             "Should Be Equal    ${var1}    ${var2}"
         )
-        assert result == "should be equal    ${var1}    ${var2}"
+        assert result == "Should Be Equal    ${var1}    ${var2}"
 
         result = generator.operating_system_generator.generate_command_keyword(
             "Should Contain    ${text}    ${substring}"
         )
-        assert result == "should contain    ${text}    ${substring}"
+        assert result == "Should Contain    ${text}    ${substring}"
 
-        # Test OperatingSystem library keywords (normalized to lowercase)
+        # Test OperatingSystem library keywords
         result = generator.operating_system_generator.generate_command_keyword(
             "Create File    ${filename}    ${content}"
         )
-        assert result == "create file    ${filename}    ${content}"
+        assert result == "Create File    ${filename}    ${content}"
 
         test_data = "Get File    ${filename}"
         result = generator.operating_system_generator.generate_command_keyword(
             test_data
         )
-        assert result == "get file    ${filename}"
+        assert result == "Get File    ${filename}"
 
     def test_command_keyword_maps_hash_commands_to_run_keyword(
         self, generator: GenericKeywordGenerator
@@ -181,9 +181,9 @@ class TestGenericKeywordGeneratorCommands:
         )
         assert result == "Run    echo hello world"
 
-        # ls commands are mapped to List Directory (correct behavior)
+        # List Directory has no options, so the command itself runs
         result = generator.operating_system_generator.generate_command_keyword("ls -la")
-        assert result == "List Directory    -la"
+        assert result == "Run    ls -la"
 
         # Complex commands like wget use Process.Run Process
         result = generator.operating_system_generator.generate_command_keyword(
@@ -351,36 +351,36 @@ class TestGenericKeywordGeneratorVerification:
     def test_verification_element_should_contain_with_id_locator(
         self, generator: GenericKeywordGenerator
     ) -> None:
-        """Test verification uses Page Should Contain for ID locators."""
+        """Test verification checks the element an ID locator names."""
         description = "Verify username field contains correct value"
         test_data = "verify: element=id=username_field, text=JohnDoe"
         expected = ""
         result = generator._determine_robot_keyword(description, test_data, expected)
-        assert "Page Should Contain" in result
+        assert "Element Should Contain" in result
         assert "id=username_field" in result
         assert "JohnDoe" in result
 
     def test_verification_element_should_contain_with_xpath(
         self, generator: GenericKeywordGenerator
     ) -> None:
-        """Test verification uses Page Should Contain for XPath locators."""
+        """Test verification checks the element an XPath names."""
         description = "Verify element contains text"
         test_data = "verify: element=xpath=//div[@class='message'], text=Success"
         expected = ""
         result = generator._determine_robot_keyword(description, test_data, expected)
-        assert "Page Should Contain" in result
+        assert "Element Should Contain" in result
         assert "xpath=//div[@class='message']" in result
         assert "Success" in result
 
     def test_verification_element_should_contain_with_css(
         self, generator: GenericKeywordGenerator
     ) -> None:
-        """Test verification uses Page Should Contain for CSS locators."""
+        """Test verification checks the element a CSS selector names."""
         description = "Check element content"
         test_data = "verify: element=css=.status-message, text=Operation complete"
         expected = ""
         result = generator._determine_robot_keyword(description, test_data, expected)
-        assert "Page Should Contain" in result
+        assert "Element Should Contain" in result
         assert "css=.status-message" in result
         assert "Operation complete" in result
 
@@ -427,6 +427,6 @@ class TestGenericKeywordGeneratorVerification:
         test_data = "element: id=submit_btn, expected: Submit Registration"
         expected = ""
         result = generator._determine_robot_keyword(description, test_data, expected)
-        assert "Page Should Contain" in result
+        assert "Element Should Contain" in result
         assert "id=submit_btn" in result
         assert "Submit Registration" in result

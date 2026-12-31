@@ -17,31 +17,11 @@ from importobot.core.suggestions.suggestion_engine import GenericSuggestionEngin
 class TestGenericSuggestionEngineInitialization:
     """Test GenericSuggestionEngine initialization."""
 
-    def test_suggestion_engine_initializes_correctly(self) -> None:
-        """Test that suggestion engine initializes with all required components."""
-        engine = GenericSuggestionEngine()
-
-        # Check that all analyzers are initialized
-        assert hasattr(engine, "field_validator")
-        assert hasattr(engine, "step_analyzer")
-        assert hasattr(engine, "parameter_analyzer")
-        assert hasattr(engine, "comparison_analyzer")
-        assert hasattr(engine, "builtin_analyzer")
-
     def test_suggestion_engine_implements_interface(self) -> None:
         """Test that GenericSuggestionEngine implements SuggestionEngine interface."""
 
         engine = GenericSuggestionEngine()
         assert isinstance(engine, SuggestionEngine)
-
-    def test_suggestion_engine_has_required_methods(self) -> None:
-        """Test that suggestion engine has required methods."""
-        engine = GenericSuggestionEngine()
-
-        assert hasattr(engine, "get_suggestions")
-        assert callable(engine.get_suggestions)
-        assert hasattr(engine, "apply_suggestions")
-        assert callable(engine.apply_suggestions)
 
 
 class TestGetSuggestions:
@@ -68,24 +48,45 @@ class TestGetSuggestions:
             {"name": "Test Case 2", "steps": []},
         ]
 
-        suggestions = engine.get_suggestions(test_data)
-        assert isinstance(suggestions, list)
+        assert engine.get_suggestions(test_data) == [
+            f"Test case {number}: {advice}"
+            for number in (1, 2)
+            for advice in (
+                "Add test case description",
+                "Add test steps",
+                "Add test steps to define actions",
+            )
+        ]
 
     def test_get_suggestions_with_nested_tests(self) -> None:
         """Test get_suggestions with nested test structure."""
         engine = GenericSuggestionEngine()
         test_data = {"tests": [{"name": "Test Case", "steps": []}]}
 
-        suggestions = engine.get_suggestions(test_data)
-        assert isinstance(suggestions, list)
+        assert engine.get_suggestions(test_data) == [
+            f"Test case {number}: {advice}"
+            for number in (1,)
+            for advice in (
+                "Add test case description",
+                "Add test steps",
+                "Add test steps to define actions",
+            )
+        ]
 
     def test_get_suggestions_with_test_cases_key(self) -> None:
         """Test get_suggestions with testCases key."""
         engine = GenericSuggestionEngine()
         test_data = {"testCases": [{"name": "Test Case", "steps": []}]}
 
-        suggestions = engine.get_suggestions(test_data)
-        assert isinstance(suggestions, list)
+        assert engine.get_suggestions(test_data) == [
+            f"Test case {number}: {advice}"
+            for number in (1,)
+            for advice in (
+                "Add test case description",
+                "Add test steps",
+                "Add test steps to define actions",
+            )
+        ]
 
     def test_get_suggestions_with_invalid_input(self) -> None:
         """Test get_suggestions with invalid input."""
@@ -301,27 +302,6 @@ class TestPrivateMethods:
         result = engine._extract_test_cases("invalid")
         assert isinstance(result, str)
         assert "Invalid JSON structure" in result
-
-    def test_extract_test_cases_for_improvement_matches_extract_test_cases(
-        self,
-    ) -> None:
-        """Test that both extraction methods behave consistently."""
-        engine = GenericSuggestionEngine()
-
-        test_inputs = [
-            [{"name": "Test1"}],
-            {"tests": [{"name": "Test1"}]},
-            {"testCases": [{"name": "Test1"}]},
-            {"name": "Single Test"},
-            "invalid",
-        ]
-
-        for test_input in test_inputs:
-            # pylint: disable=protected-access
-            result1 = engine._extract_test_cases(test_input)
-            # pylint: disable=protected-access
-            result2 = engine._extract_test_cases_for_improvement(test_input)
-            assert result1 == result2
 
 
 class TestSuggestionEngineIntegration:

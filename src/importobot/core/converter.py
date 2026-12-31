@@ -11,9 +11,9 @@ from typing import Any
 
 from importobot import exceptions
 from importobot.core.engine import GenericConversionEngine
+from importobot.core.source_formats import normalize_export
 from importobot.core.suggestions import GenericSuggestionEngine
-from importobot.services.performance_cache import cached_string_lower
-from importobot.utils.json_utils import load_json_file
+from importobot.utils.json_utils import load_json_file, process_json_structure
 from importobot.utils.logging import get_logger
 from importobot.utils.validation import (
     validate_json_dict,
@@ -50,12 +50,13 @@ class JsonToRobotConverter:
         validate_not_empty(json_string, "JSON string")
 
         try:
-            json_data = json.loads(json_string)
+            json_data = json.loads(json_string.removeprefix("\ufeff"))
         except json.JSONDecodeError as e:
             raise exceptions.ParseError(
                 f"Invalid JSON at line {e.lineno}: {e.msg}"
             ) from e
 
+        json_data = process_json_structure(json_data)
         validate_json_dict(json_data)
 
         try:
@@ -69,7 +70,6 @@ class JsonToRobotConverter:
     def convert_json_data(self, json_data: dict[str, Any]) -> str:
         """Convert a JSON dictionary to Robot Framework format."""
         validate_json_dict(json_data)
-        _prime_string_cache(json_data)
 
         try:
             return self.conversion_engine.convert(json_data)
@@ -109,37 +109,38 @@ class JsonToRobotConverter:
 def get_conversion_suggestions(json_data: dict[str, Any]) -> list[str]:
     """Generate suggestions to improve JSON test data for Robot conversion."""
     suggestion_engine = GenericSuggestionEngine()
-    return suggestion_engine.get_suggestions(json_data)
+    return suggestion_engine.get_suggestions(normalize_export(json_data))
 
 
 def apply_conversion_suggestions(
     json_data: dict[str, Any] | list[Any],
 ) -> tuple[dict[str, Any] | list[Any], list[dict[str, Any]]]:
     """Apply automatic improvements to JSON test data for Robot Framework."""
-    suggestion_engine = GenericSuggestionEngine()
-    try:
-        return suggestion_engine.apply_suggestions(json_data)
-    except exceptions.ImportobotError:
-        # For invalid JSON structures, return the original data with no changes
-        return json_data, []
-
-
-def apply_conversion_suggestions_simple(
-    json_data: dict[str, Any] | list[Any],
-) -> dict[str, Any] | list[Any]:
-    """Apply improvements to JSON test data, returning only the modified data."""
-    improved_data, _ = apply_conversion_suggestions(json_data)
-    return improved_data
+    if isinstance(json_data, dict):
+        json_data = normalize_export(json_data)
+    return GenericSuggestionEngine().apply_suggestions(json_data)
 
 
 def save_robot_file(content: str, file_path: str) -> None:
     """Save Robot Framework content to a specified file."""
     validate_string_content(content)
 
-    validated_path = validate_safe_path(file_path)
+    # People name their own files here, so "../x.robot" is resolved, not refused
+    validated_path = validate_safe_path(
+        str(Path(file_path).resolve()) if file_path else file_path
+    )
 
     with open(validated_path, "w", encoding="utf-8") as f:
         f.write(content)
+
+
+def reject_same_file(input_file: str, output_file: str) -> None:
+    """Refuse an output path that would overwrite the source."""
+    if os.path.realpath(input_file) == os.path.realpath(output_file):
+        raise exceptions.ValidationError(
+            f"Input and output are the same file: {input_file}. "
+            "Choose a different output path so the source is not overwritten."
+        )
 
 
 def convert_file(input_file: str, output_file: str) -> None:
@@ -148,12 +149,13 @@ def convert_file(input_file: str, output_file: str) -> None:
     Raises:
         `ValidationError`: If input parameters are invalid.
         `ConversionError`: If the conversion process fails.
-        `FileNotFoundError`: If the input file does not exist.
+        `FileNotFound`: If the input file does not exist.
     """
     validate_type(input_file, str, "Input file path")
     validate_type(output_file, str, "Output file path")
     validate_not_empty(input_file, "Input file path")
     validate_not_empty(output_file, "Output file path")
+    reject_same_file(input_file, output_file)
 
     json_data = load_json_file(input_file)
     converter = JsonToRobotConverter()
@@ -162,10 +164,17 @@ def convert_file(input_file: str, output_file: str) -> None:
 
 
 def convert_multiple_files(input_files: list[str], output_dir: str) -> None:
-    """Convert multiple JSON files to Robot Framework files."""
+    """Convert multiple JSON files to Robot Framework files.
+
+    A file that cannot be converted does not stop the others.
+
+    Raises:
+        `ConversionError`: After the last file, naming every file that failed.
+    """
     validate_type(input_files, list, "Input files")
     validate_type(output_dir, str, "Output directory")
     validate_not_empty(input_files, "Input files list")
+    input_files = _reject_output_name_clashes(input_files)
 
     try:
         os.makedirs(output_dir, exist_ok=True)
@@ -175,21 +184,45 @@ def convert_multiple_files(input_files: list[str], output_dir: str) -> None:
             f"Could not create output directory: {e!s}"
         ) from e
 
+    outcomes = [(path, _conversion_error(path, output_dir)) for path in input_files]
+    failures = [(path, error) for path, error in outcomes if error is not None]
+    if failures and len(input_files) == 1:
+        raise failures[0][1]
+    if failures:
+        details = "\n".join(f"  {path}: {error}" for path, error in failures)
+        raise exceptions.ConversionError(
+            f"Could not convert {len(failures)} of {len(input_files)} files:\n{details}"
+        ) from failures[0][1]
+
+
+def output_filename(input_file: str) -> str:
+    """Return the suite filename generated for an input file."""
+    return Path(input_file).stem + ".robot"
+
+
+def _reject_output_name_clashes(input_files: list[str]) -> list[str]:
+    """Return the distinct inputs, refusing any that would share an output file.
+
+    Outputs are written flat into one directory, so ``a/login.json`` and
+    ``b/login.json`` would overwrite each other. This runs before anything is
+    written so a rejected batch leaves no partial results.
+    """
+    sources: dict[str, dict[str, str]] = {}
     for input_file in input_files:
-        _convert_file_with_error_handling(input_file, output_dir)
+        by_path = sources.setdefault(output_filename(input_file), {})
+        by_path.setdefault(os.path.realpath(input_file), input_file)
 
-
-def _prime_string_cache(payload: Any) -> None:
-    """Recursively primes the string cache with all string values in the payload."""
-    if isinstance(payload, dict):
-        for value in payload.values():
-            if isinstance(value, str):
-                cached_string_lower(value)
-            else:
-                _prime_string_cache(value)
-    elif isinstance(payload, list):
-        for item in payload:
-            _prime_string_cache(item)
+    clashes = [
+        f"{name}: {', '.join(sorted(by_path.values()))}"
+        for name, by_path in sorted(sources.items())
+        if len(by_path) > 1
+    ]
+    if clashes:
+        raise exceptions.ValidationError(
+            "Several inputs would be written to the same output file. Rename "
+            "them or convert them into separate directories. " + "; ".join(clashes)
+        )
+    return [path for by_path in sources.values() for path in by_path.values()]
 
 
 def convert_directory(input_dir: str, output_dir: str) -> None:
@@ -219,19 +252,23 @@ def convert_directory(input_dir: str, output_dir: str) -> None:
         raise exceptions.ConversionError(f"Failed to convert directory: {e!s}") from e
 
 
-def _convert_file_with_error_handling(input_file: str, output_dir: str) -> None:
-    """Convert a single file, incorporating consistent error handling."""
+def _conversion_error(
+    input_file: str, output_dir: str
+) -> exceptions.ImportobotError | None:
+    """Convert one file of a batch and return what went wrong, if anything."""
     try:
-        output_filename = Path(input_file).stem + ".robot"
-        output_path = Path(output_dir) / output_filename
+        output_path = Path(output_dir) / output_filename(input_file)
         convert_file(input_file, str(output_path))
-    except exceptions.ImportobotError:
-        raise
+    except exceptions.ImportobotError as e:
+        return e
     except Exception as e:
-        logger.exception("Error converting file %s", input_file)
-        raise exceptions.ConversionError(
+        logger.debug("Error converting file %s", input_file, exc_info=True)
+        error = exceptions.ConversionError(
             f"Failed to convert file {input_file}: {e!s}"
-        ) from e
+        )
+        error.__cause__ = e
+        return error
+    return None
 
 
 def _validate_directory_args(input_dir: str, output_dir: str) -> None:
@@ -242,11 +279,18 @@ def _validate_directory_args(input_dir: str, output_dir: str) -> None:
 
 def _find_json_files_in_directory(input_dir: str) -> list[str]:
     """Recursively finds all JSON files within a specified directory."""
-    all_files = Path(input_dir).rglob("*")
-    json_files = [
-        str(f) for f in all_files if f.is_file() and f.suffix.lower() == ".json"
+    return [
+        str(f)
+        for f in Path(input_dir).rglob("*")
+        if f.is_file() and f.suffix.lower() == ".json" and not is_fetch_record(f)
     ]
-    return json_files
+
+
+def is_fetch_record(path: str | Path) -> bool:
+    """Tell whether a file only describes the fetched data saved beside it."""
+    path = Path(path)
+    name = path.name.removesuffix(".meta.json")
+    return name != path.name and path.with_name(f"{name}.json").is_file()
 
 
 __all__ = [

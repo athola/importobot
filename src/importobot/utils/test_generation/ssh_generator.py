@@ -1,4 +1,4 @@
-"""SSH keyword test case generator for comprehensive testing coverage."""
+"""Generate a test case for each SSH keyword."""
 
 import os
 import random
@@ -24,7 +24,7 @@ def _remote_path(name: str) -> str:
 
 
 class SSHKeywordTestGenerator:
-    """Generate comprehensive test cases for SSH keyword coverage."""
+    """Generate test cases that cover the SSH keywords."""
 
     def __init__(self) -> None:
         """Initialize SSH keyword test generator."""
@@ -128,7 +128,6 @@ class SSHKeywordTestGenerator:
                 tests.append(test_case)
         return tests
 
-    # Simplified placeholder methods for remaining categories
     def _generate_set_default_configuration_test(self) -> dict[str, Any]:
         """Generate test for Set Default Configuration keyword."""
         return self._create_simple_test(
@@ -179,9 +178,6 @@ class SSHKeywordTestGenerator:
             test_data="",
             expected="Command output read successfully",
         )
-
-    # Additional placeholder methods for other categories would go here...
-    # For brevity, I'll implement a few key ones and use generic test for the rest
 
     def _generate_put_file_test(self) -> dict[str, Any]:
         """Generate test for Put File keyword."""
@@ -274,16 +270,6 @@ class SSHKeywordTestGenerator:
             step="Verify file does not exist on SSH server",
             test_data=f"path: {_remote_path('nonexistent.txt')}",
             expected="File non-existence verification passed",
-        )
-
-    def _generate_change_file_permissions_test(self) -> dict[str, Any]:
-        """Generate test for Change File Permissions keyword."""
-        return self._create_simple_test(
-            name="SSH Change File Permissions Test",
-            description="Test changing file permissions on SSH server",
-            step="Change file permissions on SSH server",
-            test_data=f"path: {_remote_path('test.txt')} permissions: 755",
-            expected="File permissions changed successfully",
         )
 
     def _generate_get_file_size_test(self) -> dict[str, Any]:
@@ -446,16 +432,6 @@ class SSHKeywordTestGenerator:
             step="Read until shell prompt appears",
             test_data="",
             expected="Shell prompt detected successfully",
-        )
-
-    def _generate_set_prompt_test(self) -> dict[str, Any]:
-        """Generate test for Set Prompt keyword."""
-        return self._create_simple_test(
-            name="SSH Set Prompt Test",
-            description="Test setting shell prompt pattern",
-            step="Set shell prompt pattern",
-            test_data="prompt: $",
-            expected="Shell prompt pattern set successfully",
         )
 
     def _generate_write_bare_test(self) -> dict[str, Any]:

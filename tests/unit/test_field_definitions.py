@@ -1,7 +1,6 @@
 """Tests for field definitions and library detection."""
 
 from importobot.core.field_definitions import (
-    LIBRARY_KEYWORDS,
     STEP_ACTION_FIELDS,
     STEP_DATA_FIELDS,
     STEP_EXPECTED_FIELDS,
@@ -11,12 +10,10 @@ from importobot.core.field_definitions import (
     TEST_STEP_FIELDS,
     TEST_TAG_FIELDS,
     FieldGroup,
-    detect_libraries_from_text,
     get_field_value,
     has_field,
     is_test_case,
 )
-from tests.shared_test_data import LIBRARY_DETECTION_TEST_CASES
 
 
 class TestFieldGroup:
@@ -183,61 +180,6 @@ class TestTestIndicators:
         assert "Name" not in TEST_INDICATORS
         assert "NAME" not in TEST_INDICATORS
 
-    def test_test_indicators_is_frozenset(self) -> None:
-        """Test TEST_INDICATORS is a frozenset."""
-        assert isinstance(TEST_INDICATORS, frozenset)
-
-
-class TestLibraryDetectionKeywords:
-    """Test LIBRARY_KEYWORDS constant."""
-
-    def test_library_keywords_structure(self) -> None:
-        """Test LIBRARY_KEYWORDS has expected structure."""
-        assert isinstance(LIBRARY_KEYWORDS, dict)
-
-        # Check that each library has a frozenset of keywords
-        for library, keywords in LIBRARY_KEYWORDS.items():
-            assert isinstance(library, str)
-            assert isinstance(keywords, frozenset)
-            assert len(keywords) > 0
-
-    def test_common_libraries_present(self) -> None:
-        """Test that common libraries are defined."""
-        expected_libraries = [
-            "SeleniumLibrary",
-            "SSHLibrary",
-            "Process",
-            "OperatingSystem",
-            "DatabaseLibrary",
-            "RequestsLibrary",
-            "Collections",
-            "String",
-        ]
-
-        for library in expected_libraries:
-            assert library in LIBRARY_KEYWORDS
-
-    def test_selenium_library_keywords(self) -> None:
-        """Test SeleniumLibrary keywords."""
-        selenium_keywords = LIBRARY_KEYWORDS["SeleniumLibrary"]
-        expected_keywords = {"browser", "navigate", "click", "input", "selenium"}
-
-        assert expected_keywords.issubset(selenium_keywords)
-
-    def test_ssh_library_keywords(self) -> None:
-        """Test SSHLibrary keywords."""
-        ssh_keywords = LIBRARY_KEYWORDS["SSHLibrary"]
-        expected_keywords = {"ssh", "remote", "connection", "host"}
-
-        assert expected_keywords.issubset(ssh_keywords)
-
-    def test_database_library_keywords(self) -> None:
-        """Test DatabaseLibrary keywords."""
-        db_keywords = LIBRARY_KEYWORDS["DatabaseLibrary"]
-        expected_keywords = {"database", "sql", "query", "select", "insert"}
-
-        assert expected_keywords.issubset(db_keywords)
-
 
 class TestGetFieldValue:
     """Test get_field_value function."""
@@ -308,70 +250,6 @@ class TestHasField:
         result = has_field(data, TEST_NAME_FIELDS)
 
         assert result is False
-
-
-class TestDetectLibrariesFromText:
-    """Test detect_libraries_from_text function."""
-
-    def test_detect_libraries_empty_text(self) -> None:
-        """Test library detection with empty text."""
-        result = detect_libraries_from_text("")
-
-        assert result == set()
-
-    def test_detect_libraries_no_keywords(self) -> None:
-        """Test library detection with no matching keywords."""
-        result = detect_libraries_from_text(
-            "This is a simple test without any library keywords"
-        )
-
-        assert result == set()
-
-    def test_detect_libraries_single_library(self) -> None:
-        """Test library detection with single library match."""
-        result = detect_libraries_from_text(
-            "Click the browser button and navigate to the page"
-        )
-
-        assert "SeleniumLibrary" in result
-
-    def test_detect_libraries_multiple_libraries(self) -> None:
-        """Test library detection with multiple library matches."""
-        text = "Connect to SSH server, run SQL query, and check file existence"
-        result = detect_libraries_from_text(text)
-
-        assert "SSHLibrary" in result
-        assert "DatabaseLibrary" in result
-        assert "OperatingSystem" in result
-
-    def test_detect_libraries_case_insensitive(self) -> None:
-        """Test library detection is case insensitive."""
-        result = detect_libraries_from_text("BROWSER click and SQL query")
-
-        assert "SeleniumLibrary" in result
-        assert "DatabaseLibrary" in result
-
-    def test_detect_libraries_partial_words(self) -> None:
-        """Test library detection doesn't match partial words."""
-        # "row" is a keyword for DatabaseLibrary, but "brow" shouldn't match "browser"
-        result = detect_libraries_from_text("brow row")
-
-        assert "DatabaseLibrary" in result
-        assert "SeleniumLibrary" not in result
-
-    def test_detect_libraries_word_boundaries(self) -> None:
-        """Test library detection respects word boundaries."""
-        result = detect_libraries_from_text("databasex sqlx")  # Should not match
-
-        assert result == set()
-
-    def test_detect_libraries_all_libraries(self) -> None:
-        """Test detection of all library types."""
-        for text, expected_library in LIBRARY_DETECTION_TEST_CASES:
-            result = detect_libraries_from_text(text)
-            assert expected_library in result, (
-                f"Failed to detect {expected_library} in '{text}'"
-            )
 
 
 class TestIsTestCase:

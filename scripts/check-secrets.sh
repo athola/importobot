@@ -1,32 +1,41 @@
 #!/usr/bin/env bash
-# Check for secrets in git-tracked and untracked files (respecting .gitignore)
+# Fail when a tracked or untracked (not ignored) file holds a secret that is not
+# listed in .secrets.baseline.
+#
+# To accept a finding, run:
+#   .venv/bin/detect-secrets scan --baseline .secrets.baseline
 
-set -e
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-# Check if detect-secrets is available
-if ! uv run detect-secrets --version >/dev/null 2>&1; then
-    echo "WARNING: detect-secrets unavailable. Run 'uv sync' to install dev dependencies"
+if [ ! -x .venv/bin/detect-secrets-hook ]; then
+    echo "ERROR: detect-secrets is not installed. Run 'uv sync'." >&2
+    exit 1
+fi
+if [ ! -f .secrets.baseline ]; then
+    echo "ERROR: .secrets.baseline is missing." >&2
     exit 1
 fi
 
-# Get list of files to scan (tracked + untracked, excluding gitignored)
-FILES=$(git ls-files && git ls-files --others --exclude-standard | sort -u)
+# The hook rewrites its baseline when line numbers move, so each batch gets a copy.
+# Exit status 3 means that only line numbers changed.
+scan_batch() {
+    local baseline status=0
+    baseline=$(mktemp)
+    cp .secrets.baseline "$baseline"
+    .venv/bin/detect-secrets-hook --baseline "$baseline" "$@" || status=$?
+    rm -f "$baseline"
+    [ "$status" -eq 0 ] || [ "$status" -eq 3 ]
+}
+export -f scan_batch
 
-# Check if baseline exists
-if [ -f .secrets.baseline ]; then
-    echo "Using existing .secrets.baseline for validation..."
-    # Scan with baseline - only flag NEW secrets
-    if echo "$FILES" | xargs -r uv run detect-secrets scan --baseline .secrets.baseline --force-use-all-plugins; then
-        echo "PASS: No new secrets detected"
-        exit 0
-    else
-        echo "WARNING: New secrets detected! Review the output above for details"
-        exit 1
-    fi
-else
-    echo "No baseline found. Creating .secrets.baseline..."
-    # Create baseline file
-    echo "$FILES" | xargs -r uv run detect-secrets scan --force-use-all-plugins > .secrets.baseline
-    echo "PASS: Created .secrets.baseline - please review and commit it"
-    exit 0
+if ! git ls-files -z --cached --others --exclude-standard -- ':!.secrets.baseline' |
+    while IFS= read -r -d '' file; do
+        # Skip files that are deleted but not committed yet.
+        [ ! -f "$file" ] || printf '%s\0' "$file"
+    done |
+    xargs -0 -n 100 -P 4 bash -c 'scan_batch "$@"' --; then
+    echo "ERROR: new secrets found, see above." >&2
+    exit 1
 fi
+echo "PASS: no new secrets"

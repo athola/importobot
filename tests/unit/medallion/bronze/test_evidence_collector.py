@@ -38,7 +38,7 @@ if "importobot.medallion.bronze.format_detector" not in sys.modules:
         pass
 
     stub_module = types.ModuleType("importobot.medallion.bronze.format_detector")
-    stub_module.FormatDetector = _FormatDetectorStub  # type: ignore[attr-defined]
+    vars(stub_module)["FormatDetector"] = _FormatDetectorStub
     sys.modules["importobot.medallion.bronze.format_detector"] = stub_module
 
 try:

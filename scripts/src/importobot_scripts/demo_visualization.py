@@ -41,20 +41,6 @@ class BarChartConfig:
     value_format: str = "{}"
 
 
-@dataclass
-class LineChartConfig:
-    """Configuration for line chart creation."""
-
-    x_values: list[float]
-    y_values: list[float]
-    title: str
-    xlabel: str
-    ylabel: str
-    marker: str = "o"
-    show_confidence: bool = False
-    confidence_bands: tuple[float, float] | None = None
-
-
 def add_data_point_annotations(
     ax: Axes, x_values: Sequence[float], y_values: Sequence[float]
 ) -> None:
@@ -248,46 +234,6 @@ class ChartFactory:
             ax.set_ylim(current_ylim[0], max(current_ylim[1], new_upper_limit))
 
         return bars
-
-    def create_line_chart(
-        self,
-        ax: Any,
-        config: LineChartConfig,
-    ) -> Any:
-        """Create a line chart with optional confidence bands."""
-        line = ax.plot(
-            config.x_values,
-            config.y_values,
-            marker=config.marker,
-            linewidth=3,
-            markersize=10,
-            color=self.colors["primary"],
-            markerfacecolor=self.colors["accent"],
-            markeredgecolor="white",
-            markeredgewidth=2,
-        )
-
-        if config.show_confidence and config.confidence_bands:
-            lower_bounds, upper_bounds = config.confidence_bands
-            ax.fill_between(
-                config.x_values,
-                lower_bounds,
-                upper_bounds,
-                alpha=0.2,
-                color=self.colors["primary"],
-                label="95% Confidence Interval",
-            )
-            ax.legend(loc="upper left")
-
-        ax.set_xlabel(config.xlabel, fontsize=12, fontweight="bold")
-        ax.set_ylabel(config.ylabel, fontsize=12, fontweight="bold")
-        ax.set_title(config.title, fontsize=14, fontweight="bold", pad=20)
-        ax.grid(True, alpha=0.3)
-
-        # Value labels
-        add_data_point_annotations(ax, config.x_values, config.y_values)
-        remove_chart_spines(ax)
-        return line
 
     def _format_value(self, value: float, format_type: str) -> str:
         """Format values based on type."""

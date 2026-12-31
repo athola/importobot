@@ -8,6 +8,7 @@ from importobot.core.constants import (
     TEST_DATA_FIELD_NAMES,
 )
 from importobot.utils.field_extraction import extract_field
+from importobot.utils.validation import to_single_line
 
 
 def combine_step_text(steps: list[dict[str, Any]]) -> str:
@@ -37,7 +38,7 @@ def extract_step_information(step: dict[str, Any]) -> tuple[str, str, str]:
     Returns:
         Tuple of (description, test_data, expected_result)
     """
-    description = extract_field(step, ["step", "description", "action", "instruction"])
+    description = extract_field(step, STEP_DESCRIPTION_FIELD_NAMES)
     test_data = extract_field(step, TEST_DATA_FIELD_NAMES)
     expected = extract_field(step, EXPECTED_RESULT_FIELD_NAMES)
 
@@ -62,11 +63,11 @@ def format_step_comments(
     indent = " " * indent_level if indent_level > 0 else ""
 
     if description:
-        lines.append(f"{indent}# Step: {description}")
+        lines.append(f"{indent}# Step: {to_single_line(description)}")
     if test_data:
-        lines.append(f"{indent}# Test Data: {test_data}")
+        lines.append(f"{indent}# Test Data: {to_single_line(test_data)}")
     if expected:
-        lines.append(f"{indent}# Expected Result: {expected}")
+        lines.append(f"{indent}# Expected Result: {to_single_line(expected)}")
 
     return lines
 

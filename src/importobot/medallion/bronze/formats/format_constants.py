@@ -17,11 +17,6 @@ UNIQUE_INDICATORS_CONFIDENCE: dict[str, int | float] = {
 }
 
 # Standard confidence parameters for formats with weak indicators
-WEAK_INDICATORS_CONFIDENCE: dict[str, int | float] = {
-    "confidence_boost_threshold": 0.5,
-    "confidence_boost_factor": 0.6,
-    "min_score_threshold": 6,
-}
 
 
 def get_standard_format_kwargs(

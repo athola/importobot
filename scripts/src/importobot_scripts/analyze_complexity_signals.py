@@ -24,14 +24,14 @@ from typing import Any
 sys.modules.setdefault("robot", types.ModuleType("robot"))  # noqa: E402
 
 # Local/third-party imports (before first-party due to Robot Framework stubbing)
+from importobot_scripts.case_complexity import (  # noqa: E402
+    TestCaseComplexityAnalyzer,
+)
 from importobot_scripts.test_fixtures import TEST_DATA_SAMPLES  # noqa: E402
 
 # Importobot first-party imports
 from importobot.medallion.bronze.format_detector import (
     FormatDetector,  # noqa: E402
-)
-from importobot.medallion.bronze.test_case_complexity_analyzer import (  # noqa: E402
-    TestCaseComplexityAnalyzer,
 )
 from importobot.medallion.interfaces.enums import SupportedFormat  # noqa: E402
 

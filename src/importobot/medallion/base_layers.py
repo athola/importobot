@@ -18,7 +18,10 @@ from importobot.medallion.interfaces.data_models import (
     LineageInfo,
 )
 from importobot.medallion.interfaces.enums import SupportedFormat
-from importobot.medallion.utils.query_filters import matches_query_filters
+from importobot.medallion.utils.query_filters import (
+    matches_field_filters,
+    matches_query_filters,
+)
 from importobot.utils.logging import get_logger
 
 logger = get_logger()
@@ -177,17 +180,9 @@ class BaseMedallionLayer(DataLayer):
         self, data_id: str, record: dict[str, Any], metadata: Any, query: LayerQuery
     ) -> bool:
         """Check if a record matches the query criteria."""
-        # Use shared query filter logic
-        if not matches_query_filters(data_id, metadata, query):
-            return False
-
-        # Apply custom filters
-        if query.filters:
-            for filter_key, filter_value in query.filters.items():
-                if filter_key in record and record[filter_key] != filter_value:
-                    return False
-
-        return True
+        return matches_query_filters(
+            data_id, metadata, query
+        ) and matches_field_filters(record, query)
 
     def _apply_pagination(
         self, records: list[Any], metadata: list[Any], query: LayerQuery

@@ -3,6 +3,8 @@
 **Status**: Implemented
 **Date**: 2025-10-16
 
+> **Implementation status (December 2026):** Fetched payloads are saved and converted like any other export, through `load_json_file` and `GenericConversionEngine`. They do not pass through the Bronze, Silver or Gold layers.
+
 ## Context
 
 Users requested the ability to fetch test suites directly from platforms like Jira and TestRail, as documented in Issue [#58](https://github.com/athola/importobot/issues/58). This would avoid the manual process of exporting and importing files.

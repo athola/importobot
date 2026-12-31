@@ -20,13 +20,12 @@ Example usage:
     for payload in client.fetch_all():
         print(f"Fetched {len(payload.get('testCases', []))} test cases")
 
-    # TestRail client
+    # TestRail client: the address names the endpoint and the project's id
     client = get_api_client(
         SupportedFormat.TESTRAIL,
-        api_url="https://testrail.example.com/api/v2",
+        api_url="https://testrail.example.com/index.php?/api/v2/get_cases/1",
         tokens=["api-token"],
         user="automation@example.com",
-        project_name="QA",
     )
 
     # JIRA/Xray client
@@ -37,12 +36,14 @@ Example usage:
         project_name="ENG-QA",
     )
 
+Only the Zephyr client finds the endpoint and the way to log in by itself. The
+others request exactly the address they are given.
+
 All clients offer the following features:
-- Automatic API discovery and authentication strategy selection.
-- Configurable pagination with rate limiting.
+- Pagination with rate limiting. A fetch that ends before the total reported by
+  the server raises an error instead of returning a part.
 - Progress callbacks for large fetch operations.
 - Error handling with exponential backoff.
-- Flexible configuration via environment variables or constructor arguments.
 """
 
 from __future__ import annotations
@@ -60,11 +61,11 @@ def get_api_client(
     *,
     api_url: str,
     tokens: list[str],
-    user: str | None,
-    project_name: str | None,
-    project_id: int | None,
-    max_concurrency: int | None,
-    verify_ssl: bool,
+    user: str | None = None,
+    project_name: str | None = None,
+    project_id: int | None = None,
+    max_concurrency: int | None = None,
+    verify_ssl: bool = True,
 ) -> APISource:
     """Create a platform-specific API client from format and configuration."""
     mapping = {
@@ -92,6 +93,7 @@ __all__ = [
     "APISource",
     "BaseAPIClient",
     "JiraXrayClient",
+    "SupportedFormat",
     "TestLinkClient",
     "TestRailClient",
     "ZephyrClient",

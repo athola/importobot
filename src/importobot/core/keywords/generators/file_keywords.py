@@ -1,108 +1,91 @@
 """File operation keyword generation for Robot Framework."""
 
 import json
-import os
 import re
 from typing import Any
 
 from importobot.core.keywords.base_generator import BaseKeywordGenerator
+from importobot.core.keywords.generators.step_meaning import (
+    denies_existence_of,
+    read_check,
+    refused_step,
+    unconverted_step,
+)
+from importobot.core.keywords.step_values import find_path, labelled_value
 from importobot.utils.pattern_extraction import extract_pattern
 from importobot.utils.step_processing import extract_step_information
-from importobot.utils.validation import format_robot_framework_arguments
 
-_SAFE_FILE_ROOT = os.path.join(os.path.expanduser("~"), "importobot", "files")
-
-
-def _safe_file_path(name: str) -> str:
-    """Return a predictable default path outside world-writable temp locations."""
-    cleaned = name.lstrip("/\\")
-    return os.path.join(_SAFE_FILE_ROOT, cleaned) if cleaned else _SAFE_FILE_ROOT
+# A variable that holds the content of a file; ${content_file} holds a path
+_CONTENT_VARIABLE = re.compile(
+    r"\$\{\w*content(?!_?(?:file|path|name))\w*\}", re.IGNORECASE
+)
+_SOURCE = r"\b(?:source(?:File)?|from)\s*[:=]\s*([^,\s]+)"
+_DESTINATION = r"\b(?:dest|destination(?:File)?|to)\s*[:=]\s*([^,\s]+)"
+_RM_COMMAND = re.compile(r"(?:^|(?<=[\s:]))rm\s+(.+)", re.DOTALL)
 
 
 class FileKeywordGenerator(BaseKeywordGenerator):
     """Generate file operation-related Robot Framework keywords."""
 
-    def generate_transfer_keyword(self, test_data: str) -> str:
+    def generate_transfer_keyword(self, test_data: str, description: str = "") -> str:
         """Generate file transfer keyword."""
         # First try to parse scp command format: scp user@host:/remote/path local_path
         scp_match = re.search(r"scp\s+\w+@[^:]+:([^\s]+)\s+([^\s]+)", test_data)
         if scp_match:
-            remote_path = scp_match.group(1)
-            local_path = scp_match.group(2)
-            return format_robot_framework_arguments("Get File", remote_path, local_path)
+            return "    ".join(["SSHLibrary.Get File", *scp_match.groups()])
 
-        # Default to structured format
+        for verb in ("copy", "move"):
+            if re.search(rf"\b{verb}", description, re.IGNORECASE):
+                return self._extract_copy_move_arguments(
+                    f"{verb.title()} File", description, test_data
+                )
+
+        source = extract_pattern(test_data, _SOURCE)
+        destination = extract_pattern(test_data, _DESTINATION)
+        if source and destination:
+            return f"Copy File    {source}    {destination}"
+
         remote = extract_pattern(test_data, r"Remote File Path:\s*([^,\s]+)")
         local = extract_pattern(test_data, r"Local Destination Path:\s*([^,\s]+)")
+        if remote or local:
+            paths = (remote or "${REMOTE_FILE}", local or "${LOCAL_FILE}")
+            return "    ".join(["SSHLibrary.Get File", *paths])
+        return f"Get File    {find_path(test_data) or '${FILE_PATH}'}"
 
-        args = []
-        if remote:
-            args.append(remote)
-        if local:
-            args.append(local)
+    def generate_exists_keyword(self, test_data: str, kind: str = "file") -> str:
+        """Generate a check that a file or directory exists."""
+        return self._generate_existence_check("Should Exist", test_data, kind)
 
-        # Get File requires at least a remote path
-        if args:
-            return format_robot_framework_arguments("Get File", *args)
-        return (
-            "Get File    "
-            f"{_safe_file_path('remote.txt')}    {_safe_file_path('local.txt')}"
-        )
+    def generate_absence_keyword(self, test_data: str, kind: str = "file") -> str:
+        """Generate a check that a file or directory does not exist."""
+        return self._generate_existence_check("Should Not Exist", test_data, kind)
 
-    def generate_exists_keyword(self, test_data: str) -> str:
-        """Generate file exists verification keyword."""
-        # Look for explicit file paths
-        path = extract_pattern(test_data, r"/[^\s,]+|[a-zA-Z]:\\[^\s,]+")
-        if not path:
-            # Try alternative patterns for file paths in test data
-            path = extract_pattern(test_data, r"at\s+([^\s,]+)")
-        if not path:
-            # Look for file names with extensions
-            path_match = re.search(
-                r"([a-zA-Z0-9_.-]+\.txt|[a-zA-Z0-9_.-]+\.json|"
-                r"[a-zA-Z0-9_.-]+\.[a-zA-Z]+)",
-                test_data,
-            )
-            if path_match:
-                path = path_match.group(1)
-        # File Should Exist requires a path argument
-        if path:
-            return f"File Should Exist    {path}"
-        return f"File Should Exist    {_safe_file_path('test.txt')}"
+    def _generate_existence_check(self, check: str, test_data: str, kind: str) -> str:
+        """Generate a check of a path for a file or directory."""
+        if kind == "directory":
+            path = labelled_value(test_data, "directory", "dir", "folder")
+            path = path or find_path(test_data) or "${DIRECTORY_PATH}"
+            return f"Directory {check}    {path}"
+        return f"File {check}    {find_path(test_data) or '${FILE_PATH}'}"
 
     def generate_remove_keyword(self, test_data: str) -> str:
         """Generate file removal keyword."""
-        # First try to extract from "rm path" or "Command: rm path" patterns
-        path = extract_pattern(test_data, r"rm\s+([^\s]+)")
-        if not path:
-            # Try generic file path extraction
-            path = extract_pattern(test_data, r"/[^\s,]+|[a-zA-Z]:\\[^\s,]+")
-        # Remove File requires a path argument
-        return (
-            f"Remove File    {path}"
-            if path
-            else f"Remove File    {_safe_file_path('test.txt')}"
-        )
+        command = _RM_COMMAND.search(test_data)
+        if command and len(command.group(1).split()) > 1:
+            return f"Run    {command.group().strip()}"
+        path = command.group(1).strip() if command else find_path(test_data)
+        return f"Remove File    {path or '${FILE_PATH}'}"
 
     def generate_create_keyword(self, description: str, test_data: str) -> str:
         """Generate file creation keyword."""
-        # Extract variables from description or test data
-        file_var = re.search(r"\$\{(\w+)\}", description)
-        content_var = re.search(r"\$\{(\w+content\w*)\}", description, re.IGNORECASE)
-
-        if file_var and content_var:
-            file_param = file_var.group(1)
-            content_param = content_var.group(1)
-            return f"Create File    ${{{file_param}}}    ${{{content_param}}}"
-        if file_var:
-            file_param = file_var.group(1)
-            return f"Create File    ${{{file_param}}}    Default content"
-        # Try to extract from test data
-        path = extract_pattern(test_data, r"fileName:\s*([^,\s]+)")
-        content = extract_pattern(test_data, r"fileContent:\s*(.+)")
-        if path and content:
-            return f"Create File    {path}    {content}"
-        return "Create File    test_file.txt    Test content"
+        variables = re.findall(r"\$\{\w+\}", description)
+        content = next(filter(_CONTENT_VARIABLE.fullmatch, variables), None)
+        path = next((name for name in variables if name != content), None)
+        path = path or find_path(test_data) or "${FILE_PATH}"
+        content = content or extract_pattern(
+            test_data, r"\b(?:file ?content|content|text|data):\s*(.+)"
+        )
+        return f"Create File    {path}    {content or '${FILE_CONTENT}'}"
 
     def generate_operation_keyword(self, description: str, test_data: str) -> str:
         """Generate general file operation keyword."""
@@ -111,8 +94,7 @@ class FileKeywordGenerator(BaseKeywordGenerator):
             file_var = re.search(r"\$\{(\w+)\}", description)
             if file_var:
                 return f"Get File    ${{{file_var.group(1)}}}"
-            path = extract_pattern(test_data, r"fileName:\s*([^,\s]+)")
-            return f"Get File    {path}" if path else "Get File    test_file.txt"
+            return f"Get File    {find_path(test_data) or '${FILE_PATH}'}"
         if "copy" in desc_lower:
             return self._extract_copy_move_arguments(
                 "Copy File", description, test_data
@@ -121,7 +103,7 @@ class FileKeywordGenerator(BaseKeywordGenerator):
             return self._extract_copy_move_arguments(
                 "Move File", description, test_data
             )
-        return "No Operation    # Generic file operation"
+        return unconverted_step(description, test_data)
 
     def _extract_copy_move_arguments(
         self, operation: str, description: str, test_data: str
@@ -145,15 +127,16 @@ class FileKeywordGenerator(BaseKeywordGenerator):
             pass
 
         # Try to extract from test data with regex
-        source = extract_pattern(test_data, r"(?:source|sourceFile)=([^,\s]+)")
-        dest = extract_pattern(
-            test_data, r"(?:dest|destination|destinationFile)=([^,\s]+)"
-        )
+        source = extract_pattern(test_data, _SOURCE)
+        dest = extract_pattern(test_data, _DESTINATION)
 
         if source and dest:
             return f"{operation}    {source}    {dest}"
 
-        return f"{operation}    ${{source_file}}    ${{destination_file}}"
+        return (
+            f"{operation}    {source or '${source_file}'}    "
+            f"{dest or '${destination_file}'}"
+        )
 
     def generate_step_keywords(self, step: dict[str, Any]) -> list[str]:
         """Generate Robot Framework keywords for a file operation step."""
@@ -168,7 +151,13 @@ class FileKeywordGenerator(BaseKeywordGenerator):
         # Generate Robot keyword based on step content
         combined = f"{description} {test_data}".lower()
 
-        if "transfer" in combined or "get file" in combined:
+        refusal = refused_step(description, test_data, negatable=True)
+        absent = denies_existence_of(read_check(description))
+        if refusal:
+            keyword = refusal
+        elif absent:
+            keyword = self.generate_absence_keyword(test_data, absent)
+        elif "transfer" in combined or "get file" in combined:
             keyword = self.generate_transfer_keyword(test_data)
         elif "exists" in combined or "verify" in combined:
             keyword = self.generate_exists_keyword(test_data)

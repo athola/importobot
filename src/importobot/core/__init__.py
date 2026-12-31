@@ -12,7 +12,12 @@ __all__: list[str] = []
 
 
 def __getattr__(name: str) -> NoReturn:
-    """Prevents accidental access to internal core modules."""
-    raise ModuleNotFoundError(
-        "importobot.core is internal. Use importobot.api.* or documented helpers."
+    """Explain that the package is internal.
+
+    It has to be an AttributeError: Python then goes on to look for a module of
+    that name, which makes ``from importobot.core import module`` work.
+    """
+    raise AttributeError(
+        f"{__name__!r} has no public attribute {name!r}; the package is internal. "
+        "Use importobot.api.* or documented helpers."
     )

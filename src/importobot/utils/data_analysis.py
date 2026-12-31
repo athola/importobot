@@ -19,23 +19,6 @@ def count_data_elements(data: Any) -> int:
     return 1
 
 
-def count_data_fields(data: Any) -> int:
-    """Count the number of fields/attributes in data structures.
-
-    Args:
-        data: The data structure to analyze
-
-    Returns:
-        Number of fields (dict keys, or fields in first list item)
-    """
-    if isinstance(data, dict):
-        return len(data)
-    if isinstance(data, list) and data and isinstance(data[0], dict):
-        # For lists of dictionaries, count fields in first record
-        return len(data[0])
-    return 0
-
-
 def get_data_types(data: Any) -> dict[str, int]:
     """Get count of different data types in the data.
 

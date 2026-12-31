@@ -12,13 +12,9 @@ The Importobot project adheres to Test-Driven Development (TDD) principles, guid
 - **All tests must pass before proceeding.** Never commit broken tests.
 - **Minimize mocking.** Use dependency injection instead of patches.
 
-## Current State
+## Mocks in the Existing Tests
 
-- **2,105 total tests** passing with 0 skips
-- **250 mock instances** across 57 test files (34% of test files)
-- **Primary issues**: Logger mocking (34 instances) and module-level patching (120+ instances)
-
-Our goal is to reduce mocking by 80% through better architecture.
+Older tests still patch loggers and module-level functions. Do not copy them. Replace a patch with an injected collaborator when you change such a test. [ADR-0005](architecture/ADR-0005-mock-reduction.md) has the background.
 
 ## Dependency Injection Pattern
 
@@ -58,7 +54,7 @@ class InMemoryFileReader:
 ### Classes Accept Dependencies
 
 ```python
-class KeywordLibraryLoader:
+class ConfigLoader:
     def __init__(
         self,
         file_reader: FileReader | None = None,
@@ -81,7 +77,7 @@ class LoadResult:
     message: str | None = None
     level: Literal["info", "warning", "error"] | None = None
 
-class KeywordLibraryLoader:
+class ConfigLoader:
     def load_library(self, library_name: str) -> LoadResult:
         if library_name not in filename_map:
             return LoadResult(
@@ -94,7 +90,7 @@ class KeywordLibraryLoader:
         return LoadResult(success=True, data=config)
 
 # Caller handles logging
-def load_and_log(loader: KeywordLibraryLoader, library_name: str) -> dict[str, Any]:
+def load_and_log(loader: ConfigLoader, library_name: str) -> dict[str, Any]:
     result = loader.load_library(library_name)
     if result.message and result.level:
         getattr(logger, result.level)(result.message)
@@ -116,7 +112,7 @@ def test_load_library_success():
         }
     }
 
-    loader = KeywordLibraryLoader(
+    loader = ConfigLoader(
         data_dir=Path("/keywords"),
         file_reader=InMemoryFileReader(fake_files)
     )
@@ -137,7 +133,7 @@ def test_load_library_success():
 def test_load_library_not_found():
     """Test error path - no mocks needed."""
     # Arrange - empty filesystem
-    loader = KeywordLibraryLoader(
+    loader = ConfigLoader(
         data_dir=Path("/keywords"),
         file_reader=InMemoryFileReader({})
     )
@@ -162,7 +158,7 @@ def test_load_real_file(tmp_path):
     config_file = tmp_path / "test.json"
     config_file.write_text('{"library_name": "Test", "keywords": {}}')
 
-    loader = KeywordLibraryLoader(
+    loader = ConfigLoader(
         data_dir=tmp_path,
         file_reader=RealFileReader()
     )
@@ -209,10 +205,10 @@ with patch.object(loader.logger, "warning") as mock_warning:
 
 ```python
 #  Anti-pattern - knowing internal collaborators
-@patch("importobot.core.conversion_strategies.load_json_file")
-@patch("importobot.core.conversion_strategies.get_conversion_suggestions")
+@patch("importobot.cli.handlers.load_json_file")
+@patch("importobot.cli.handlers.get_conversion_suggestions")
 def test_conversion(mock_load_json, mock_get_suggestions):
-    # Tests implementation details, not behavior
+    ...  # Tests implementation details, not behavior
 ```
 
 ### Good Patterns (Prefer)
@@ -225,10 +221,9 @@ assert result.level == "warning"
 assert "Configuration file not found" in result.message
 
 #  Test with real collaborators
-strategy = SingleFileStrategy(
-    json_loader=SimpleJsonLoader(),
-    suggestion_generator=SimpleSuggestionGenerator()
-)
+converter = JsonToRobotConverter()
+output = converter.convert_json_string(json.dumps(test_case))
+assert "*** Test Cases ***" in output
 ```
 
 ## Migration Strategy
@@ -239,8 +234,6 @@ strategy = SingleFileStrategy(
 - Tests use fakes instead of mocks
 
 ### Phase 2: High-Value Targets
-- **KeywordLibraryLoader** - Most logger mocks (11 instances)
-- **ConversionStrategies** - Most module patches (30+ instances)
 - **ValidationServices** - Mix of both (15 instances)
 
 ### Phase 3: Gradual Improvement

@@ -39,11 +39,21 @@ def main() -> int:
     try:
         # Generate the test suite using the consolidated utility
         counts = generate_test_suite(args.output_dir, args.count, distribution, weights)
-        _print_results(args, counts)
-        return 0
     except Exception as e:
         print(f"Error generating test suite: {e}", file=sys.stderr)
         return 1
+
+    # The generator logs a failed write and goes on with the next file.
+    written = sum(counts.values())
+    if written < args.count:
+        print(
+            f"Error: only {written} of {args.count} test cases were written",
+            file=sys.stderr,
+        )
+        return 1
+
+    _print_results(args, counts)
+    return 0
 
 
 def _parse_arguments() -> argparse.Namespace:
@@ -92,7 +102,7 @@ def _parse_custom_parameters(
 ) -> tuple[dict[str, int] | None, dict[str, float] | None]:
     """Parse custom distribution or weights parameters."""
     # Parse custom distribution if provided
-    distribution: dict[str, int] = {}
+    distribution: dict[str, int] | None = None
     if args.distribution:
         try:
             parsed_distribution = json.loads(args.distribution)

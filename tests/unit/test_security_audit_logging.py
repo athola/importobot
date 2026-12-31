@@ -1,11 +1,12 @@
 """Test security validation audit logging functionality."""
 
 import json
+import logging
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-from importobot.utils.security import SecurityValidator, validate_test_security
+from importobot.utils.security import SecurityValidator
 
 
 class TestSecurityAuditLogging:  # pylint: disable=attribute-defined-outside-init
@@ -23,9 +24,7 @@ class TestSecurityAuditLogging:  # pylint: disable=attribute-defined-outside-ini
         """Test that audit logger is properly configured."""
         validator = SecurityValidator(enable_audit_logging=True)
 
-        # Check that audit logger exists
-        assert hasattr(validator, "audit_logger")
-        assert validator.audit_logger is not None
+        assert isinstance(validator.audit_logger, logging.Logger)
 
     def test_audit_logging_disabled(self) -> None:
         """Test that audit logging can be disabled."""
@@ -275,12 +274,12 @@ class TestSecurityAuditLogging:  # pylint: disable=attribute-defined-outside-ini
             ],
         }
 
-        # Capture logs from actual audit logger
-        with patch("importobot.utils.security.SecurityValidator") as mock_validator:
-            # Configure mock to use our validator with mocked logger
-            mock_validator.return_value = self.validator
+        # Create validator directly since we removed the module function
+        test_validator = SecurityValidator()
 
-            validate_test_security(test_case)
+        # Capture logs from actual audit logger
+        with patch.object(test_validator, "audit_logger", self.mock_audit_logger):
+            test_validator.validate_test_security(test_case)
 
         # Verify multiple audit events were logged
         assert self.mock_audit_logger.info.call_count >= 2  # Start and complete
@@ -292,7 +291,7 @@ class TestSecurityAuditLogging:  # pylint: disable=attribute-defined-outside-ini
         parameters = {"command": "echo 'test'"}
 
         # Mock time to ensure consistent timing
-        with patch("time.time") as mock_time:
+        with patch("time.perf_counter") as mock_time:
             mock_time.side_effect = [1000.0, 1000.1]  # 100ms difference
 
             self.validator.validate_ssh_parameters(parameters)

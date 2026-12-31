@@ -34,12 +34,12 @@ jobs:
 
       - name: Install dependencies
         run: |
-          uv pip install asv matplotlib
+          uv sync --dev
 
       - name: Run benchmarks on current tag
         run: |
+          uv run asv machine --yes
           uv run asv run HEAD^!
-        continue-on-error: true
 
       - name: Generate benchmark charts
         run: |
@@ -52,6 +52,9 @@ jobs:
 
       - name: Commit and push to wiki
         working-directory: wiki-repo
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -60,12 +63,12 @@ jobs:
           if git diff --staged --quiet; then
             echo "No changes to commit"
           else
-            git commit -m "Update benchmark images for ${{ github.ref_name }}
+            git commit -m "Update benchmark images for $REF_NAME
 
             Automated update of ASV benchmark charts
 
-            Generated from tag: ${{ github.ref_name }}
-            Triggered by: ${{ github.event_name }}
+            Generated from tag: $REF_NAME
+            Triggered by: $EVENT_NAME
             "
             git push
           fi

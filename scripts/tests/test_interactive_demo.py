@@ -13,7 +13,9 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+from importobot_scripts import interactive_demo
 from importobot_scripts.demo_config import DemoConfig
+from importobot_scripts.demo_utilities import UserInterface
 from importobot_scripts.demo_validation import safe_remove_file
 from importobot_scripts.demo_visualization import ChartFactory, VisualizationTheme
 from importobot_scripts.interactive_demo import (
@@ -177,42 +179,44 @@ class TestUtilityHelpers:
 class TestNewHelperFunctions:
     """Test the new helper functions we created during refactoring."""
 
-    def test_command_keyword_decision_logic(self) -> None:
-        """Test that our refactored command keyword logic works correctly."""
-        # This is an integration test to verify our intent recognition improvements
-        try:
-            generator = GenericKeywordGenerator()
-
-            # Test simple commands use OperatingSystem.Run
-            result = generator.operating_system_generator.generate_command_keyword(
-                "echo hello"
-            )
-            assert "Run    echo hello" == result
-
-            result = generator.operating_system_generator.generate_command_keyword(
-                "ls -la"
-            )
-            assert "List Directory    -la" == result
-
-            result = generator.operating_system_generator.generate_command_keyword(
-                "pwd"
-            )
-            assert "Run    pwd" == result
-
-            # Test complex commands use Process.Run Process
-            result = generator.operating_system_generator.generate_command_keyword(
-                "wget http://example.com"
-            )
-            assert "Run Process    wget    http://example.com" == result
-
-            result = generator.operating_system_generator.generate_command_keyword(
-                "python script.py"
-            )
-            assert "Run Process    python script.py    shell=True" == result
-        except ImportError:
-            # Skip this test if importobot is not available
-            pytest.skip("importobot package not available")
+    @pytest.mark.parametrize(
+        ("command", "keyword"),
+        [
+            ("echo hello", "Run    echo hello"),
+            ("ls -la", "Run    ls -la"),
+            ("pwd", "Run    pwd"),
+            ("wget http://example.com", "Run Process    wget    http://example.com"),
+            ("python script.py", "Run Process    python script.py    shell=True"),
+        ],
+    )
+    def test_command_keyword_decision_logic(self, command: str, keyword: str) -> None:
+        """Simple commands use OperatingSystem, longer-running ones use Process."""
+        generator = GenericKeywordGenerator().operating_system_generator
+        assert generator.generate_command_keyword(command) == keyword
 
 
 if __name__ == "__main__":
     pytest.main([__file__])
+
+
+class TestEndOfInput:
+    """The demo needs a terminal, but ends cleanly without one."""
+
+    @pytest.mark.parametrize("prompt", ["press_to_continue", "prompt_continue"])
+    def test_prompts_treat_it_as_an_interruption(self, prompt: str) -> None:
+        """Ctrl+D stops the demo like Ctrl+C."""
+        ui = UserInterface(SimpleNamespace(non_interactive=False))
+        with patch("builtins.input", side_effect=EOFError):
+            with pytest.raises(KeyboardInterrupt):
+                getattr(ui, prompt)()
+
+    def test_main_names_the_other_mode(self) -> None:
+        """Someone who runs the demo in a script learns what to do."""
+        with (
+            patch.object(interactive_demo, "_initialize_demo_session"),
+            patch.object(
+                interactive_demo, "_show_welcome_screen", side_effect=KeyboardInterrupt
+            ),
+            pytest.raises(SystemExit, match="--non-interactive"),
+        ):
+            interactive_demo.main()

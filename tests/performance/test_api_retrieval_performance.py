@@ -67,8 +67,9 @@ class CountingSession:
         *,
         params: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
-        timeout: int | float | None = None,
+        timeout: int | float | tuple[int, int] | None = None,
         verify: bool | None = None,
+        **_options: Any,
     ) -> DummyResponse:
         """Make a GET request and return a matching response."""
         _ = headers, timeout, verify  # unused
@@ -125,22 +126,17 @@ def test_zephyr_discovery_cached_between_runs(monkeypatch: pytest.MonkeyPatch) -
 
     session = CountingSession()
 
-    # Mock responses for discovery - working_two_stage pattern succeeds on Bearer auth
-    # (4th attempt), but first 3 auth strategies fail
-    # First 3 auth strategies fail
-    for _ in range(3):
-        session.add_response(
-            _matcher(keys_path, max_results=1, require_query=True),
-            DummyResponse(status_code=401, payload={}),
-        )
-
-    # 4th auth strategy (Bearer) succeeds for discovery test
+    # The bearer token is rejected, then the next usable strategy succeeds
+    session.add_response(
+        _matcher(keys_path, max_results=1, require_query=True),
+        DummyResponse(status_code=401, payload={}),
+    )
     session.add_response(
         _matcher(keys_path, max_results=1, require_query=True),
         DummyResponse(status_code=200, payload={"results": [{"key": "Z-1"}]}),
     )
 
-    # Page size detection for keys search (Bearer auth)
+    # Page size detection for keys search
     session.add_response(
         _matcher(keys_path, max_results=100, require_query=True),
         DummyResponse(status_code=200, payload={"results": [{"key": "Z-1"}]}),
@@ -191,7 +187,7 @@ def test_zephyr_discovery_cached_between_runs(monkeypatch: pytest.MonkeyPatch) -
     client = ZephyrClient(
         api_url=base_url,
         tokens=["primary-token"],
-        user=None,
+        user="me",
         project_name="PERF",
         project_id=None,
         max_concurrency=None,

@@ -61,7 +61,7 @@ def test_api_modules_exposed() -> None:
 
 
 def test_internal_services_guard() -> None:
-    with pytest.raises(ModuleNotFoundError):
+    with pytest.raises(AttributeError, match="is internal"):
         _ = services.PerformanceCache
 
     assert hasattr(security_gateway, "SecurityGateway")

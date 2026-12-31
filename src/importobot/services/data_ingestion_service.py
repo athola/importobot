@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import threading
 import time
 from collections import OrderedDict
 from collections.abc import Mapping
@@ -38,6 +39,7 @@ from importobot.services.security_gateway import (
 )
 from importobot.services.security_types import SecurityLevel
 from importobot.telemetry import TelemetryClient, get_telemetry_client
+from importobot.utils.env import int_from_env
 from importobot.utils.logging import get_logger
 from importobot.utils.validation import (
     ValidationError,
@@ -63,6 +65,16 @@ class _NullTelemetry:
         return None
 
 
+def _rejection_reasons(validation: SanitizationResult) -> list[str]:
+    """Return everything that made the gateway reject the data."""
+    return [*validation["security_issues"], *validation["validation_issues"]]
+
+
+def _without_payload(validation: SanitizationResult) -> dict[str, Any]:
+    """Return the outcome without the data, which the layer stores itself."""
+    return {key: val for key, val in validation.items() if key != "sanitized_data"}
+
+
 class FileContentCache:
     """Simple LRU cache for file contents keyed by path + mtime."""
 
@@ -80,6 +92,7 @@ class FileContentCache:
         self._cache: OrderedDict[str, dict[str, Any]] = OrderedDict()
         self._max_size_bytes = resolved_mb * 1024 * 1024
         self._current_size_bytes = 0
+        self._lock = threading.RLock()  # ingest_batch shares the cache
         resolved_ttl = (
             ttl_seconds if ttl_seconds is not None else FILE_CONTENT_CACHE_TTL_SECONDS
         )
@@ -93,6 +106,10 @@ class FileContentCache:
 
     def get_cached_content(self, file_path: Path) -> str | None:
         """Return cached content if file unchanged, else evict entry."""
+        with self._lock:
+            return self._get_cached_content(file_path)
+
+    def _get_cached_content(self, file_path: Path) -> str | None:
         cache_key = str(file_path.resolve())
         entry = self._cache.get(cache_key)
         if not entry:
@@ -121,6 +138,8 @@ class FileContentCache:
 
         if entry["mtime"] != current_mtime:
             self._evict_key(cache_key)
+            self._cache_misses += 1
+            self._emit_cache_metrics()
             return None
 
         entry["accessed"] = current_time
@@ -129,8 +148,23 @@ class FileContentCache:
         self._emit_cache_metrics()
         return cast(str, entry["content"])
 
-    def cache_content(self, file_path: Path, content: str) -> None:
-        """Cache file content, evicting least-recently used as needed."""
+    def cache_content(
+        self, file_path: Path, content: str, *, mtime: float | None = None
+    ) -> None:
+        """Cache file content, evicting least-recently used as needed.
+
+        Args:
+            file_path: File that the content was read from
+            content: The content
+            mtime: Modification time from before the read, so that a write
+                during the read is noticed; taken from the file if omitted
+        """
+        with self._lock:
+            self._cache_content(file_path, content, mtime)
+
+    def _cache_content(
+        self, file_path: Path, content: str, mtime: float | None
+    ) -> None:
         cache_key = str(file_path.resolve())
         content_bytes = content.encode("utf-8")
         content_size = len(content_bytes)
@@ -139,15 +173,20 @@ class FileContentCache:
             # Too large to cache; skip silently
             return
 
-        try:
-            mtime = file_path.stat().st_mtime
-        except OSError:
-            return
+        if mtime is None:
+            try:
+                mtime = file_path.stat().st_mtime
+            except OSError:
+                return
 
-        if cache_key in self._cache:
-            self._current_size_bytes -= self._cache[cache_key]["size"]
+        previous = self._cache.pop(cache_key, None)
+        if previous:
+            self._current_size_bytes -= previous["size"]
 
-        while self._current_size_bytes + content_size > self._max_size_bytes:
+        while (
+            self._cache
+            and self._current_size_bytes + content_size > self._max_size_bytes
+        ):
             self._evict_oldest()
 
         self._cache[cache_key] = {
@@ -156,7 +195,6 @@ class FileContentCache:
             "size": content_size,
             "accessed": time.time(),
         }
-        self._cache.move_to_end(cache_key)
         self._current_size_bytes += content_size
         self._emit_cache_metrics()
 
@@ -174,22 +212,6 @@ class FileContentCache:
         if entry:
             self._current_size_bytes -= entry["size"]
         self._emit_cache_metrics()
-
-    def get_cache_stats(self) -> dict[str, int | float]:
-        """Return hit/miss statistics for the file content cache."""
-        total_requests = self._cache_hits + self._cache_misses
-        hit_rate = (
-            self._cache_hits / total_requests * 100 if total_requests > 0 else 0.0
-        )
-        return {
-            "cache_hits": self._cache_hits,
-            "cache_misses": self._cache_misses,
-            "hit_rate_percent": round(hit_rate, 2),
-            "entries": len(self._cache),
-            "current_bytes": self._current_size_bytes,
-            "max_bytes": self._max_size_bytes,
-            "ttl_seconds": self._ttl_seconds or 0,
-        }
 
     def _emit_cache_metrics(self) -> None:
         """Emit cache performance metrics to telemetry."""
@@ -243,7 +265,12 @@ class DataIngestionService:
     def security_gateway(self) -> SecurityGateway | None:
         """Lazy-load security gateway when needed."""
         if self._security_gateway is None and self.enable_security_gateway:
-            self._security_gateway = SecurityGateway(security_level=self.security_level)
+            # The limit protects an API against its callers. Files that the user
+            # chose to load only have one if the user asks for it.
+            self._security_gateway = SecurityGateway(
+                security_level=self.security_level,
+                rate_limit_max_calls=int_from_env("IMPORTOBOT_SECURITY_RATE_LIMIT", 0),
+            )
         return self._security_gateway
 
     def ingest_file(self, file_path: str | Path) -> ProcessingResult:
@@ -277,7 +304,9 @@ class DataIngestionService:
 
             metadata = self._create_metadata(file_path, data)
             if self.enable_security_gateway and json_validation is not None:
-                metadata.custom_metadata["security_validation"] = json_validation
+                metadata.custom_metadata["security_validation"] = _without_payload(
+                    json_validation
+                )
                 metadata.custom_metadata["security_level"] = self.security_level.value
                 metadata.custom_metadata["correlation_id"] = correlation_id
 
@@ -367,7 +396,7 @@ class DataIngestionService:
         )
 
         if not bool(json_validation.get("is_safe", False)):
-            issues = json_validation.get("security_issues", [])
+            issues = _rejection_reasons(json_validation)
             error_msg = f"JSON content security validation failed: {issues}"
             logger.warning(error_msg)
             result = self._create_error_result(
@@ -439,7 +468,7 @@ class DataIngestionService:
                     },
                 )
                 if not bool(json_validation.get("is_safe", False)):
-                    issues = json_validation.get("security_issues", [])
+                    issues = _rejection_reasons(json_validation)
                     error_msg = f"JSON string security validation failed: {issues}"
                     logger.warning(error_msg)
                     return self._create_error_result(
@@ -467,7 +496,9 @@ class DataIngestionService:
 
             # Add security information if available
             if self.enable_security_gateway and json_validation is not None:
-                metadata.custom_metadata["security_validation"] = json_validation
+                metadata.custom_metadata["security_validation"] = _without_payload(
+                    json_validation
+                )
                 metadata.custom_metadata["security_level"] = self.security_level.value
                 metadata.custom_metadata["correlation_id"] = correlation_id
 
@@ -555,7 +586,7 @@ class DataIngestionService:
                     },
                 )
                 if not bool(dict_validation.get("is_safe", False)):
-                    issues = dict_validation.get("security_issues", [])
+                    issues = _rejection_reasons(dict_validation)
                     error_msg = f"Dictionary data security validation failed: {issues}"
                     logger.warning(error_msg)
                     return self._create_error_result(
@@ -580,7 +611,9 @@ class DataIngestionService:
 
             # Add security information if available
             if self.enable_security_gateway and dict_validation is not None:
-                metadata.custom_metadata["security_validation"] = dict_validation
+                metadata.custom_metadata["security_validation"] = _without_payload(
+                    dict_validation
+                )
                 metadata.custom_metadata["security_level"] = self.security_level.value
                 metadata.custom_metadata["correlation_id"] = correlation_id
 
@@ -673,11 +706,9 @@ class DataIngestionService:
         format_type = SupportedFormat.UNKNOWN
         if hasattr(self, "format_service") and self.format_service:
             try:
-                detection_result = self.format_service.detect_format(data)
-                format_type = detection_result.detected_format
-            except Exception:
-                # If format detection fails, keep UNKNOWN
-                pass
+                format_type = self.format_service.detect_format(data)
+            except Exception as e:
+                logger.warning("Format detection failed for %s: %s", source_path, e)
 
         return LayerMetadata(
             source_path=source_path,
@@ -714,7 +745,8 @@ class DataIngestionService:
             validation_errors=1,
         )
 
-        processing_time_ms = (datetime.now() - start_time).total_seconds() * 1000
+        elapsed = (datetime.now() - start_time).total_seconds()
+        processing_time_ms = max(0.0, elapsed) * 1000
 
         result = ProcessingResult(
             status=ProcessingStatus.FAILED,
@@ -750,8 +782,9 @@ class DataIngestionService:
         if cached is not None:
             return cached
 
+        mtime = file_path.stat().st_mtime
         with open(file_path, encoding="utf-8") as handle:
             content = handle.read()
 
-        self._content_cache.cache_content(file_path, content)
+        self._content_cache.cache_content(file_path, content, mtime=mtime)
         return content

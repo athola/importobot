@@ -14,7 +14,7 @@ import sys
 MIN_TEST_COUNT = 2000
 
 # Expected approximate test count for informational purposes
-EXPECTED_TEST_COUNT = 2105
+EXPECTED_TEST_COUNT = 2800
 
 
 def get_test_count() -> int:
