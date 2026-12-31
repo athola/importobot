@@ -76,7 +76,11 @@ class TestLRUCacheBasicOperations:
         """
         cache = LRUCache[str, str]()
 
-        cache.delete("nonexistent")  # Should not raise
+        cache.set("other", "kept")
+
+        cache.delete("nonexistent")
+
+        assert cache.get("other") == "kept"
 
     def test_clear_removes_all_entries(self) -> None:
         """GIVEN a cache with multiple entries

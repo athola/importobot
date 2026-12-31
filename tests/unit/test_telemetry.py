@@ -126,15 +126,6 @@ class TestTelemetryClientInitialization:
         assert client._min_emit_interval == 30.0
         assert client._min_sample_delta == 50
 
-    def test_thread_safe_initialization(self) -> None:
-        """Client initialization should be thread-safe."""
-        client = TelemetryClient(
-            min_emit_interval=60.0,
-            min_sample_delta=100,
-        )
-        assert isinstance(client._lock, type(threading.Lock()))
-        assert isinstance(client._last_emit, dict)
-
 
 class TestExporterManagement:
     """Test exporter registration and lifecycle."""

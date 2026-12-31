@@ -10,6 +10,7 @@ Tests properties that should hold true for configuration systems:
 - Environment variable handling is robust
 """
 
+from dataclasses import fields
 from pathlib import Path
 from typing import Any
 
@@ -98,31 +99,14 @@ class TestConfigurationInvariants:
     )
     @settings(max_examples=30)
     def test_config_update_safety_invariant(self, update_data: dict[str, Any]) -> None:
-        """Invariant: Configuration updates should be safe and not break the system."""
-        try:
-            initial_config = StorageConfig()
-            assert initial_config is not None
+        """Invariant: A setting that does not exist is refused, not ignored."""
+        unknown = set(update_data) - {field.name for field in fields(StorageConfig)}
 
-            # Attempt to update configuration using from_dict
-            # This tests that arbitrary data doesn't crash the system
-            try:
-                updated_config = StorageConfig.from_dict(update_data)
-            except (TypeError, ValueError, AttributeError, ConfigurationError):
-                # Expected for invalid update data - system should not crash
-                updated_config = initial_config
-
-            assert updated_config is not None
-
-            # Validation should return a list of issues
-            validation_issues = updated_config.validate()
-            assert isinstance(validation_issues, list)
-            for issue in validation_issues:
-                assert isinstance(issue, str)
-
-        except Exception as e:
-            pytest.fail(
-                f"Unexpected exception in config update: {type(e).__name__}: {e}"
-            )
+        if unknown:
+            with pytest.raises(ConfigurationError):
+                StorageConfig.from_dict(update_data)
+        else:
+            assert StorageConfig.from_dict({}) == StorageConfig()
 
     @given(st.text(min_size=0, max_size=200))
     @settings(max_examples=30)

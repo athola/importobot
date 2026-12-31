@@ -79,21 +79,11 @@ class TestSanitizeCommandParameters:
 class TestDefaultDangerousChars:
     """Test the DEFAULT_DANGEROUS_CHARS constant."""
 
-    def test_default_dangerous_chars_exists(self) -> None:
-        """Test that DEFAULT_DANGEROUS_CHARS is defined."""
-        assert DEFAULT_DANGEROUS_CHARS is not None
-        assert isinstance(DEFAULT_DANGEROUS_CHARS, list)
-
     def test_default_dangerous_chars_contains_expected(self) -> None:
         """Test that expected dangerous characters are in defaults."""
         expected = ["|", "&", ";", "$(", "`", ">", "<", "*", "?", "[", "]"]
         for char in expected:
             assert char in DEFAULT_DANGEROUS_CHARS
-
-    def test_default_dangerous_chars_immutable_pattern(self) -> None:
-        """Test that the default list follows the immutable pattern."""
-        # The module-level constant should be a list
-        assert isinstance(DEFAULT_DANGEROUS_CHARS, list)
 
 
 class TestSecurityPatternsGetDangerousChars:

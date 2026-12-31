@@ -52,22 +52,18 @@ class TestCredentialManagerSecurity:
 
     def test_init_with_valid_key_succeeds(self) -> None:
         """Test that initialization succeeds with valid 32-byte key."""
-        # Generate a valid 32-byte key
-        valid_key = "a" * 32  # 32 bytes
-        with patch.dict(os.environ, {"IMPORTOBOT_ENCRYPTION_KEY": valid_key}):
-            # This should succeed
-            manager = CredentialManager()
-            assert manager is not None
+        key = "a" * 32
+        with patch.dict(os.environ, {"IMPORTOBOT_ENCRYPTION_KEY": key}):
+            encrypted = CredentialManager().encrypt_credential("hunter2")
+            # Another process with the same key can read it
+            assert CredentialManager().decrypt_credential(encrypted) == "hunter2"
 
     def test_init_with_base64_key_succeeds(self) -> None:
         """Test that initialization succeeds with base64-encoded key."""
-        # Valid 44-byte base64 string (32 bytes when decoded)
-        valid_base64_key = (
-            "YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXphYmNkZWZnaGprbW5vcHFyc3R1dnd4eXo="
-        )
-        with patch.dict(os.environ, {"IMPORTOBOT_ENCRYPTION_KEY": valid_base64_key}):
-            manager = CredentialManager()
-            assert manager is not None
+        key = "YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXphYmNkZWZnaGprbW5vcHFyc3R1dnd4eXo="
+        with patch.dict(os.environ, {"IMPORTOBOT_ENCRYPTION_KEY": key}):
+            encrypted = CredentialManager().encrypt_credential("hunter2")
+            assert CredentialManager().decrypt_credential(encrypted) == "hunter2"
 
     def test_key_loaded_from_keyring_when_configured(
         self, monkeypatch: pytest.MonkeyPatch

@@ -21,15 +21,6 @@ from tests.shared_test_data import (
 class TestJsonToRobotConverterPublicAPI:
     """Tests for JsonToRobotConverter through public API."""
 
-    def test_converter_instantiation(self) -> None:
-        """Test that converter can be instantiated via public API."""
-        converter = JsonToRobotConverter()
-        assert converter is not None
-
-        # Test that it has expected public methods
-        assert hasattr(converter, "convert_json_string")
-        assert callable(converter.convert_json_string)
-
     def test_convert_json_string_empty_input(self) -> None:
         """Test convert_json_string with empty input."""
         converter = JsonToRobotConverter()

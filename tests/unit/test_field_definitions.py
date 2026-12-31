@@ -180,10 +180,6 @@ class TestTestIndicators:
         assert "Name" not in TEST_INDICATORS
         assert "NAME" not in TEST_INDICATORS
 
-    def test_test_indicators_is_frozenset(self) -> None:
-        """Test TEST_INDICATORS is a frozenset."""
-        assert isinstance(TEST_INDICATORS, frozenset)
-
 
 class TestGetFieldValue:
     """Test get_field_value function."""

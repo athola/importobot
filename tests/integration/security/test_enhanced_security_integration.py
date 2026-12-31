@@ -16,7 +16,6 @@ from pathlib import Path
 
 import pytest
 
-from importobot.config import APIIngestConfig
 from importobot.security.checkers import check_credential_patterns
 from importobot.security.credential_manager import CredentialManager
 from importobot.security.credential_patterns import (
@@ -24,7 +23,6 @@ from importobot.security.credential_patterns import (
     CredentialType,
     get_current_registry,
 )
-from importobot.security.secure_memory import SecureString
 from importobot.security.security_validator import SecurityValidator
 from importobot.security.template_scanner import (
     TemplateSecurityReport,
@@ -261,9 +259,8 @@ class TestEnhancedSecurityIntegration:
 
         # Test registry doesn't detect safe content as high confidence
         safe_matches = registry.search_text(safe_content, 0.9)
-        assert len(safe_matches) == 0 or all(
-            m["confidence"] < 0.9 for m in safe_matches
-        )
+        assert safe_matches
+        assert all(match["confidence"] <= 0.3 for match in safe_matches)
 
         # Test template scanner handles safe content appropriately
         with tempfile.NamedTemporaryFile(mode="w", suffix=".robot", delete=False) as f:
@@ -273,8 +270,9 @@ class TestEnhancedSecurityIntegration:
         try:
             report = scanner.scan_template_file(temp_file)
 
-            # Should detect some issues (suspicious variables) but not high severity
-            assert report.total_issues >= 0
+            # Placeholders are reported, but only as minor issues
+            credentials = [i for i in report.issues if i.issue_type == "credential"]
+            assert {issue.severity for issue in credentials} == {"low"}
             critical_issues = [i for i in report.issues if i.severity == "critical"]
             assert len(critical_issues) == 0
 
@@ -357,15 +355,9 @@ class TestErrorHandling:
         """Test that registry handles pattern errors gracefully."""
         registry = get_current_registry()
 
-        # Test with malformed text (should not crash)
-        malformed_text = "Malformed text with special characters: \x00\x01\x02"
-
-        try:
-            matches = registry.search_text(malformed_text, 0.7)
-            # Should not crash
-            assert isinstance(matches, list)
-        except Exception as exc:
-            pytest.fail(f"Registry search_text crashed with malformed text: {exc}")
+        assert registry.search_text("Control characters: \x00\x01\x02", 0.7) == []
+        (match,) = registry.search_text("\x00\x01 password: hunter2 \x02", 0.7)
+        assert match["credential_type"] == "password"
 
     def test_convenience_function_error_handling(self) -> None:
         """Convenience functions surface errors as a ``scan_error`` issue."""
@@ -490,22 +482,3 @@ class TestSecurityEnhancementValidation:
         for pattern in private_key_patterns:
             assert pattern.confidence >= 0.95  # Private keys should be high confidence
             assert pattern.severity == "critical"
-
-    def test_backwards_compatibility(self) -> None:
-        """Test that new features don't break existing functionality."""
-        # Test existing functionality still works
-        assert CredentialManager is not None
-        assert SecureString is not None
-        assert APIIngestConfig is not None
-
-        # Test that existing APIs are enhanced but not broken
-        scanner = TemplateSecurityScanner()
-        assert scanner is not None
-
-        registry = get_current_registry()
-        assert registry is not None
-
-        # Test basic functionality
-        safe_text = "This is safe text"
-        matches = registry.search_text(safe_text, 0.7)
-        assert isinstance(matches, list)  # Should return empty list for safe text

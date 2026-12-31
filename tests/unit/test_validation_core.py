@@ -4,13 +4,13 @@ Tests the core validation functions and utilities.
 Following TDD principles with thorough validation testing.
 """
 
+from pathlib import Path
 from typing import Any
 
 import pytest
 
 from importobot import exceptions
 from importobot.utils.validation import (
-    FieldValidator,
     ValidationError,
     format_robot_framework_arguments,
     sanitize_error_message,
@@ -266,13 +266,6 @@ class TestPathValidationUtilities:
 class TestUnifiedValidationComponents:
     """Test unified validation components."""
 
-    def test_field_validator_functionality(self) -> None:
-        """Test FieldValidator class basic functionality."""
-        validator = FieldValidator()
-
-        # Test that it can be instantiated
-        assert validator is not None
-
     def test_format_robot_framework_arguments(self) -> None:
         """Test Robot Framework argument formatting."""
         result = format_robot_framework_arguments(["arg1", "arg2"])
@@ -299,10 +292,5 @@ class TestIntegrationScenarios:
 
     def test_cross_module_validation_compatibility(self) -> None:
         """Test that validation works across different modules."""
-        # Test that core validation functions work correctly
-        # Should not raise errors
-        path_result = validate_safe_path("test.txt")
-        string_result = sanitize_robot_string("test string")
-
-        assert isinstance(path_result, str)
-        assert isinstance(string_result, str)
+        assert validate_safe_path("test.txt") == str(Path("test.txt").resolve())
+        assert sanitize_robot_string("a\nb  c") == "a b  c"

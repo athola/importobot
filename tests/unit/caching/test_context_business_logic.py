@@ -219,20 +219,14 @@ class TestContextInTestingScenarios:
 
         Business requirement: Integration tests should verify caching behavior
         """
-        context = get_context()
+        clear_context()
+        cache = get_context().performance_cache
 
-        # Run conversion workflow (simulated)
-
-        # Simulate multiple conversions
         cached_string_lower("TEST_DATA")
-        cached_string_lower("TEST_DATA")  # Should hit cache
+        cached_string_lower("TEST_DATA")
 
-        # Verify caching happened via context
-        cache = context.performance_cache
-        if hasattr(cache, "get_stats"):
-            stats = cache.get_stats()
-            # Stats should show cache activity
-            assert stats is not None
+        stats = cache.get_stats()
+        assert (stats["cache_misses"], stats["cache_hits"]) == (1, 1)
 
     def test_performance_test_can_measure_cache_effectiveness(self) -> None:
         """GIVEN a performance test
@@ -366,17 +360,15 @@ class TestContextMemoryManagement:
 
         Business requirement: No memory leaks in long-running applications
         """
-
-        # Create context and weak reference
         context = ApplicationContext()
+        _ = context.performance_cache
         weak_ref = weakref.ref(context)
+        assert weak_ref() is context
 
-        # Verify context exists
-        assert weak_ref() is not None
-
-        # Release strong reference
         del context
         gc.collect()
+
+        assert weak_ref() is None
 
         # Weak reference should now be dead (context was collected)
         # Note: This may not always work due to Python's GC behavior,

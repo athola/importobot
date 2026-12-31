@@ -263,9 +263,6 @@ class TestMedallionArchitectureInvariants:
                     "timestamp": "2024-01-01T00:00:00",
                 }
 
-                # Record input characteristics
-                input_has_data = len(test_data) > 0 if test_data else False
-
                 # Process data
                 result = processor.ingest_with_detection(test_data, source_info)
 
@@ -276,10 +273,10 @@ class TestMedallionArchitectureInvariants:
                 assert hasattr(processing_result, "metadata")
                 assert hasattr(processing_result, "status")
 
-                # If input had data, output should reflect that
-                if input_has_data:
-                    assert processing_result.processed_count >= 0
-                    assert processing_result.metadata.record_count >= 0
+                # One document goes in, and one is counted
+                assert processing_result.processed_count == 1
+                assert processing_result.success_count == 1
+                assert processing_result.metadata.record_count > 0
 
                 # Quality metrics should reflect input characteristics
                 quality_metrics = result["quality_metrics"]
@@ -411,14 +408,10 @@ class TestMedallionArchitectureInvariants:
                 assert "processing_result" in result
 
                 processing_result = result["processing_result"]
-                assert processing_result.status in [
-                    ProcessingStatus.COMPLETED,
-                    ProcessingStatus.FAILED,
-                    ProcessingStatus.SKIPPED,
-                ]
-
-                # Metadata should reflect the data size appropriately
-                assert processing_result.processed_count >= 0
+                assert processing_result.status == ProcessingStatus.COMPLETED
+                assert processing_result.errors == []
+                assert processing_result.processed_count == 1
+                assert result["quality_metrics"].overall_score > 0
 
         except Exception as e:
             pytest.fail(

@@ -65,12 +65,10 @@ class TestCacheTelemetry:
         cache.get_cached_string_lower("payload")
         cache.get_cached_string_lower("payload")
 
-        assert telemetry_events
         event_name, payload = telemetry_events[-1]
         assert event_name == "cache_metrics"
         assert payload["cache_name"] == "performance_cache"
-        assert isinstance(payload["hits"], int)
-        assert payload["hits"] >= 0
+        assert (payload["hits"], payload["misses"]) == (1, 1)
 
     def test_file_content_cache_emits_telemetry(
         self,

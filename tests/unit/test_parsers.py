@@ -19,15 +19,6 @@ class TestGenericTestFileParserInitialization:
         parser = GenericTestFileParser()
         assert isinstance(parser, TestFileParser)
 
-    def test_parser_has_required_methods(self) -> None:
-        """Test that parser has required methods."""
-        parser = GenericTestFileParser()
-
-        assert hasattr(parser, "find_tests")
-        assert callable(parser.find_tests)
-        assert hasattr(parser, "find_steps")
-        assert callable(parser.find_steps)
-
 
 class TestFindTests:
     """Test find_tests method."""
@@ -172,12 +163,10 @@ class TestFindSteps:
     def test_find_steps_basic_functionality(self) -> None:
         """Test find_steps basic functionality."""
         parser = GenericTestFileParser()
+        steps = [{"step": "Open the page"}, {"step": "Log in"}]
 
-        # This test is limited without seeing the full implementation
-        # but we can test that it returns a list
-        test_data: dict[str, Any] = {"steps": []}
-        result = parser.find_steps(test_data)
-        assert isinstance(result, list)
+        assert parser.find_steps({"steps": steps}) == steps
+        assert parser.find_steps({"steps": []}) == []
 
     def test_find_steps_with_none_input(self) -> None:
         """Test find_steps with None input."""
@@ -250,8 +239,6 @@ class TestParserIntegration:
     def test_parser_error_handling(self) -> None:
         """Test parser error handling with malformed data."""
         parser = GenericTestFileParser()
-
-        # Test with various malformed inputs
         malformed_inputs: list[dict[str, Any]] = [
             {"tests": "not an array"},
             {"tests": [None, None]},
@@ -260,8 +247,7 @@ class TestParserIntegration:
         ]
 
         for malformed_data in malformed_inputs:
-            result = parser.find_tests(malformed_data)
-            assert isinstance(result, list)
+            assert parser.find_tests(malformed_data) == [], malformed_data
             # Should handle gracefully and return empty or filtered results
 
     def test_parser_with_real_world_structure(self) -> None:

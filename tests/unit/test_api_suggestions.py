@@ -44,12 +44,6 @@ def make_test_case(
 class TestSuggestionEngine:
     """Test the suggestion engine in the API module."""
 
-    def test_suggestion_engine_instantiation(self) -> None:
-        """Engine can be created and exposes the public API."""
-        engine = suggestions.GenericSuggestionEngine()
-        assert hasattr(engine, "get_suggestions")
-        assert hasattr(engine, "apply_suggestions")
-
     def test_suggestion_engine_with_empty_data(self) -> None:
         """Empty payload returns concrete guidance for missing structure."""
         engine = suggestions.GenericSuggestionEngine()

@@ -264,12 +264,6 @@ class TestLibraryDetectorIntegration:
 class TestConflictProneLibrariesCache:
     """Tests for RobotFrameworkLibrary.get_conflict_prone_libraries caching behavior."""
 
-    def test_returns_frozenset(self) -> None:
-        """get_conflict_prone_libraries should return a frozenset, not a plain set."""
-        result = RobotFrameworkLibrary.get_conflict_prone_libraries()
-
-        assert isinstance(result, frozenset)
-
     def test_contains_expected_conflict_prone_libraries(self) -> None:
         """Libraries belonging to conflict groups with >1 member must be included."""
         result = RobotFrameworkLibrary.get_conflict_prone_libraries()
@@ -286,14 +280,11 @@ class TestConflictProneLibrariesCache:
         assert first is second
 
     def test_result_is_immutable(self) -> None:
-        """frozenset must raise TypeError on attempted mutation."""
+        """A caller cannot change the set for everybody else."""
         result = RobotFrameworkLibrary.get_conflict_prone_libraries()
 
-        try:
+        with pytest.raises(AttributeError):
             cast(Any, result).add(RobotFrameworkLibrary.SSH_LIBRARY)
-            raise AssertionError("Expected AttributeError was not raised")
-        except AttributeError:
-            pass
 
     def test_single_member_groups_are_excluded(
         self, monkeypatch: pytest.MonkeyPatch

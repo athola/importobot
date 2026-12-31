@@ -232,35 +232,32 @@ class TestEdgeCasesAndErrorHandling:
         """Test keyword generator handles steps with missing fields."""
         generator = GenericKeywordGenerator()
 
-        # Step with missing description
-        step = {"testData": "username: test", "expectedResult": "Test result"}
+        without_description = generator.generate_step_keywords(
+            {"testData": "username: test", "expectedResult": "Test result"}
+        )
+        assert (
+            without_description[-1] == "    Fail    Step not converted: username: test"
+        )
 
-        result = generator.generate_step_keywords(step)
-        assert isinstance(result, list)
-
-        # Step with missing testData
-        step = {"description": "Test step", "expectedResult": "Test result"}
-
-        result = generator.generate_step_keywords(step)
-        assert isinstance(result, list)
+        without_data = generator.generate_step_keywords(
+            {"description": "Test step", "expectedResult": "Test result"}
+        )
+        assert without_data[-1] == "    Fail    Step not converted: Test step"
 
     def test_malformed_test_data_handling(self) -> None:
         """Test handling of malformed test data."""
-
         parser = MultiCommandParser()
+        parsed = {
+            "": {},
+            "no_colons_or_commas": {},
+            "key_without_value:": {"key_without_value": ""},
+            ":value_without_key": {"": "value_without_key"},
+            "multiple:::colons: value": {"multiple": "::colons: value"},
+            "trailing_comma: value,": {"trailing_comma": "value,"},
+        }
 
-        malformed_cases = [
-            "",  # Empty string
-            "no_colons_or_commas",  # No separators
-            "key_without_value:",  # Missing value
-            ":value_without_key",  # Missing key
-            "multiple:::colons: value",  # Extra colons
-            "trailing_comma: value,",  # Trailing comma
-        ]
-
-        for test_data in malformed_cases:
-            result = parser.parse_test_data(test_data)
-            assert isinstance(result, dict)  # Should always return dict
+        for test_data, expected in parsed.items():
+            assert parser.parse_test_data(test_data) == expected, test_data
 
     def test_unicode_and_special_encoding_handling(self) -> None:
         """Test handling of unicode and special character encoding."""

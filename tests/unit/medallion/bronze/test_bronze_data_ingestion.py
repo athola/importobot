@@ -388,20 +388,18 @@ class TestBronzeDataIngestionCore(unittest.TestCase):
     def test_validation_identifies_quality_issues(self) -> None:
         """Test that validation identifies data quality issues."""
         poor_quality_data: dict[str, Any] = {
-            "": "",  # Empty keys and values
+            "": "",
             "test": None,
             "incomplete": {},
         }
 
-        validation_result = self.ingestion.validate_before_ingestion(poor_quality_data)
+        result = self.ingestion.validate_before_ingestion(poor_quality_data)
 
-        # Bronze layer accepts raw data regardless of quality (warnings are optional)
-        assert validation_result.is_valid or validation_result.severity in [
-            QualitySeverity.LOW,
-            QualitySeverity.MEDIUM,
-        ]
-        # Bronze layer may not generate warnings for raw data acceptance
-        assert validation_result.warning_count >= 0  # 0 or more warnings acceptable
+        # The bronze layer accepts raw data of any quality, but says what is wrong
+        assert result.is_valid
+        assert result.severity == QualitySeverity.MEDIUM
+        assert result.warning_count == len(result.issues) == 4
+        assert "Found 1 empty or whitespace-only keys" in result.issues
 
     # Test 5: Preview functionality
     def test_preview_ingestion_without_storing(self) -> None:

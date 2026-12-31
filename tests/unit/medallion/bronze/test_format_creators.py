@@ -301,19 +301,10 @@ class TestUnknownFormatCreator(unittest.TestCase):
         # Unknown format should have minimal indicators (catch-all)
         assert len(all_fields) <= 5, "Unknown format should have minimal indicators"
 
-    def test_unknown_validation_behavior(self) -> None:
-        """Test Unknown format validation behavior."""
-        validation_issues = self.format_def.validate()
-        # Unknown format may not pass standard validation as it's a special case
-        # This is acceptable for a catch-all format
-        assert isinstance(validation_issues, list)
-
     def test_unknown_special_threshold(self) -> None:
-        """Test Unknown format has special threshold configuration."""
-        # Unknown format may have a special high threshold to prevent
-        # false positives. This is acceptable as it's a catch-all that
-        # should only match when explicitly assigned
-        assert isinstance(self.format_def.min_score_threshold, int)
+        """No score can reach the threshold: the format is only a fallback."""
+        assert self.format_def.min_score_threshold == 999
+        assert self.format_def.confidence_boost_factor == 0.0
 
 
 class TestFormatCreatorIntegration(unittest.TestCase):
@@ -374,20 +365,11 @@ class TestFormatCreatorIntegration(unittest.TestCase):
                 continue  # Skip comparison as unknown may have special scoring
 
     def test_unique_indicator_distribution(self) -> None:
-        """Test that unique indicators are appropriately distributed."""
+        """Only the formats of a real tool have indicators of their own."""
         for name, format_def in self.formats.items():
             with self.subTest(format_name=name):
-                unique_count = len(format_def.unique_indicators)
-
-                if name in ["zephyr", "xray", "testrail", "testlink"]:
-                    # Specific formats should have unique indicators
-                    assert unique_count > 0, f"{name} should have unique indicators"
-                elif name == "generic":
-                    # Generic may or may not have unique indicators
-                    assert unique_count >= 0
-                else:  # unknown
-                    # Unknown should have minimal unique indicators
-                    assert unique_count <= 2
+                has_unique = bool(format_def.unique_indicators)
+                assert has_unique == (name not in ("generic", "unknown"))
 
     def test_field_name_uniqueness_across_formats(self) -> None:
         """Test that formats have distinct field patterns."""

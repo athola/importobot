@@ -1,6 +1,7 @@
 """Test security validation audit logging functionality."""
 
 import json
+import logging
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -23,9 +24,7 @@ class TestSecurityAuditLogging:  # pylint: disable=attribute-defined-outside-ini
         """Test that audit logger is properly configured."""
         validator = SecurityValidator(enable_audit_logging=True)
 
-        # Check that audit logger exists
-        assert hasattr(validator, "audit_logger")
-        assert validator.audit_logger is not None
+        assert isinstance(validator.audit_logger, logging.Logger)
 
     def test_audit_logging_disabled(self) -> None:
         """Test that audit logging can be disabled."""

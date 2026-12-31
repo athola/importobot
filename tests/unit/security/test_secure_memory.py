@@ -89,8 +89,11 @@ class TestSecureMemory:
         secure_mem = SecureMemory(b"test data")
         secure_mem.zeroize()
 
-        # Force zeroize should work even if locked
         secure_mem.zeroize(force=True)
+
+        assert secure_mem.is_locked()
+        with pytest.raises(SecurityError):
+            secure_mem.reveal()
 
     def test_context_manager_zeroizes_memory(self) -> None:
         """Using SecureMemory as a context manager should zeroize automatically."""

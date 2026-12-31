@@ -240,23 +240,6 @@ class TestSuiteGeneratorWeights:
 class TestTypeAliases:
     """Test the type aliases work correctly."""
 
-    def test_weights_dict_type_annotation(self) -> None:
-        """Test that WeightsDict type alias accepts both enum and string keys."""
-        # This test mainly checks that the type annotations are correct
-        # The actual functionality is tested in the methods above
-
-        enum_weights: WeightsDict = {CategoryEnum.REGRESSION: 0.5}
-        string_weights: WeightsDict = {"regression": 0.5}
-
-        # If this compiles without type errors, the type alias is working
-        assert isinstance(enum_weights, dict)
-        assert isinstance(string_weights, dict)
-
-    def test_distribution_dict_type_annotation(self) -> None:
-        """Test that DistributionDict type alias works correctly."""
-        distribution: DistributionDict = {"regression": 100, "smoke": 50}
-        assert isinstance(distribution, dict)
-
 
 class TestSuiteGeneratorCore:
     """Test core TestSuiteGenerator functionality."""
@@ -355,17 +338,6 @@ class TestSuiteGeneratorCore:
                 f"exactly that many"
             )
 
-    def test_generate_random_json_structures(self) -> None:
-        """Test random JSON generation with different structures."""
-        structures = ["zephyr_basic", "zephyr_nested", "simple_tests_array"]
-
-        for structure in structures:
-            json_data = self.generator.generate_random_json(structure)
-
-            assert isinstance(json_data, dict)
-            # Should be valid JSON (can be serialized)
-            json.dumps(json_data)  # Will raise exception if not valid JSON
-
     @pytest.mark.parametrize(
         "structure",
         [
@@ -383,22 +355,9 @@ class TestSuiteGeneratorCore:
         using parameterization."""
         json_data = self.generator.generate_random_json(structure)
 
-        assert isinstance(json_data, dict)
-        # Should be valid JSON (can be serialized)
-        json.dumps(json_data)  # Will raise exception if not valid JSON
-
-        # Structure-specific assertions
-        if structure == "zephyr_basic":
-            assert "name" in json_data
-        elif structure == "simple_tests_array":
-            assert isinstance(json_data.get("tests", []), list)
-
-    def test_generate_random_json_no_structure(self) -> None:
-        """Test random JSON generation with no structure specified."""
-        json_data = self.generator.generate_random_json()
-
-        assert isinstance(json_data, dict)
-        json.dumps(json_data)  # Should be valid JSON
+        assert json.loads(json.dumps(json_data)) == json_data
+        assert json_data["name"].endswith(json_data["key"].rpartition("-")[2])
+        assert json_data["testScript"]["steps"]
 
     def test_generate_keyword_specific_data(self) -> None:
         """Test keyword-specific data generation."""
@@ -538,19 +497,6 @@ class TestConvenienceWrapperFunctions:
             assert counts["regression"] == 6
             assert counts["smoke"] == 4
 
-    def test_generate_random_test_json_wrapper(self) -> None:
-        """Test the generate_random_test_json convenience wrapper."""
-        json_data = generate_random_test_json("zephyr_basic")
-
-        assert isinstance(json_data, dict)
-        json.dumps(json_data)  # Should be valid JSON
-
-    def test_generate_random_test_json_wrapper_no_params(self) -> None:
-        """Test wrapper with no parameters."""
-        json_data = generate_random_test_json()
-
-        assert isinstance(json_data, dict)
-
     def test_get_available_structures_wrapper(self) -> None:
         """Test get_available_structures wrapper."""
         structures = get_available_structures()
@@ -633,13 +579,13 @@ class TestConvenienceWrapperFunctions:
         self, structure: str | None
     ) -> None:
         """Test the generate_random_test_json wrapper with various structures."""
-        if structure is None:
-            json_data = generate_random_test_json()
-        else:
+        with patch.object(
+            TestSuiteGenerator, "generate_random_json", return_value={"name": "made"}
+        ) as generate:
             json_data = generate_random_test_json(structure)
 
-        assert isinstance(json_data, dict)
-        json.dumps(json_data)  # Should be valid JSON
+        assert json_data == {"name": "made"}
+        assert generate.call_args.args[:1] == (structure,)
 
     @pytest.mark.parametrize(
         "keywords_config",

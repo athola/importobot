@@ -3,8 +3,6 @@
 import os
 
 from importobot.utils.defaults import (
-    KEYWORD_PATTERNS,
-    PROGRESS_CONFIG,
     TEST_DATA_DEFAULTS,
     DataDefaults,
     KeywordPatterns,
@@ -127,12 +125,6 @@ class TestGetDefaultValue:
 
 class TestGlobalInstances:
     """Test global configuration instances."""
-
-    def test_global_instances_exist(self) -> None:
-        """Test that global instances are created."""
-        assert isinstance(TEST_DATA_DEFAULTS, DataDefaults)
-        assert isinstance(PROGRESS_CONFIG, ProgressReportingConfig)
-        assert isinstance(KEYWORD_PATTERNS, KeywordPatterns)
 
     def test_global_instances_have_default_values(self) -> None:
         """Test that global instances have expected default values."""

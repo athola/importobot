@@ -36,10 +36,12 @@ class TestApplicationContext:
 
     def test_context_creates_lazily(self) -> None:
         """Context instances are created on first access."""
-        clear_context()  # Ensure clean state
+        clear_context()
 
         context = get_context()
+
         assert isinstance(context, ApplicationContext)
+        assert context._performance_cache is None
 
     def test_context_is_thread_local(self) -> None:
         """Each thread gets its own context instance."""
@@ -123,21 +125,12 @@ class TestContextInTesting:
         yield
         clear_context()
 
-    def test_isolation_example_1(self) -> None:
-        """First test has clean context."""
-        context = get_context()
-        cache = context.performance_cache
-
-        # This test's modifications don't affect other tests
-        cache.set("test1", "value1")
-
     def test_isolation_example_2(self) -> None:
-        """Second test also has clean context."""
-        context = get_context()
-        cache = context.performance_cache
+        """What one test stores is gone after the context is cleared."""
+        get_context().performance_cache.set("test1", "value1")
+        clear_context()
 
-        # Starts fresh - no state from previous test
-        assert cache.get("test1") is None
+        assert get_context().performance_cache.get("test1") is None
 
 
 class TestContextVsGlobalVariable:
@@ -475,37 +468,27 @@ class TestContextPerformanceMonitoring:
         assert tracker.get_stats()["min_cleanup_duration_ms"] == 0.0
 
     def test_cleanup_performance_stats_track_multiple_cleanups(self) -> None:
-        """Test that performance statistics track multiple cleanup operations."""
-        reset_cleanup_performance_stats()
-
-        # Create and cleanup multiple thread contexts
-        thread_contexts = []
-        for _i in range(3):
-
-            def worker() -> None:
-                ctx = get_context()
-                thread_contexts.append(ctx)
-                time.sleep(0.01)  # Small work to create measurable timing
-
-            thread = threading.Thread(target=worker)
+        """One cleanup is counted once, with every thread that it looked at."""
+        for name in ("stats-1", "stats-2", "stats-3"):
+            thread = threading.Thread(target=get_context, name=name)
             thread.start()
             thread.join()
+        reset_cleanup_performance_stats()
+        registered = cast(int, get_registry_stats()["size"])
 
-        # Force cleanup - contexts might already be cleaned up as threads finish
         removed_count = cleanup_stale_contexts()
-        # Allow for some contexts to be auto-cleaned up during thread execution
-        assert removed_count >= 0
 
+        remaining = get_registry_stats()
+        assert remaining["dead_threads"] == 0
+        assert remaining["size"] == registered - removed_count
         stats = get_cleanup_performance_stats()
-
-        # Verify statistics are tracked (cleanup operation occurred)
         assert stats["cleanup_count"] == 1
-        assert stats["total_cleanup_time_ms"] >= 0
-        assert stats["total_threads_processed"] >= 0
+        assert stats["total_threads_processed"] == registered
         assert stats["last_cleanup_time"] is not None
-        assert stats["last_cleanup_duration_ms"] is not None
-        assert stats["max_cleanup_duration_ms"] >= 0
-        assert stats["min_cleanup_duration_ms"] < float("inf")
+        duration = stats["last_cleanup_duration_ms"]
+        assert duration == stats["total_cleanup_time_ms"]
+        assert duration == stats["max_cleanup_duration_ms"]
+        assert duration == stats["min_cleanup_duration_ms"]
 
     def test_cleanup_performance_stats_handle_no_threads(self) -> None:
         """Test that performance stats handle cleanup when no contexts exist."""
@@ -528,45 +511,20 @@ class TestContextPerformanceMonitoring:
         """Test performance statistics accumulate across cleanups."""
         reset_cleanup_performance_stats()
 
-        # First batch of threads
-        def worker_batch1() -> None:
-            get_context()
-            time.sleep(0.005)
+        cleanup_stale_contexts()
+        first = get_cleanup_performance_stats()
+        cleanup_stale_contexts()
+        both = get_cleanup_performance_stats()
 
-        for _ in range(2):
-            thread = threading.Thread(target=worker_batch1)
-            thread.start()
-            thread.join()
-
-        removed_count1 = cleanup_stale_contexts()
-        # Some contexts might already be cleaned up
-        assert removed_count1 >= 0
-
-        stats_after_first = get_cleanup_performance_stats()
-        assert stats_after_first["cleanup_count"] == 1
-
-        # Second batch of threads
-        def worker_batch2() -> None:
-            get_context()
-            time.sleep(0.005)
-
-        for _ in range(3):
-            thread = threading.Thread(target=worker_batch2)
-            thread.start()
-            thread.join()
-
-        removed_count2 = cleanup_stale_contexts()
-        assert removed_count2 >= 0
-
-        stats_after_second = get_cleanup_performance_stats()
-
-        # Verify accumulation - we should have 2 cleanup operations
-        assert stats_after_second["cleanup_count"] == 2
-        assert (
-            stats_after_second["total_cleanup_time_ms"]
-            >= stats_after_first["total_cleanup_time_ms"]
-        )
-        assert stats_after_second["average_cleanup_time_ms"] >= 0
+        assert (first["cleanup_count"], both["cleanup_count"]) == (1, 2)
+        durations = [
+            first["last_cleanup_duration_ms"],
+            both["last_cleanup_duration_ms"],
+        ]
+        assert None not in durations
+        total = sum(duration for duration in durations if duration is not None)
+        assert both["total_cleanup_time_ms"] == pytest.approx(total)
+        assert both["average_cleanup_time_ms"] == pytest.approx(total / 2)
 
     def test_cleanup_performance_stats_min_max_tracking(self) -> None:
         """Test that min/max cleanup times are tracked correctly."""

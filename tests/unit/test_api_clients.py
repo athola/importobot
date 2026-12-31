@@ -114,70 +114,31 @@ def gather(
     return list(client.fetch_all(progress))
 
 
-def test_factory_returns_expected_client() -> None:
+@pytest.mark.parametrize(
+    ("format_type", "client_class"),
+    [
+        (SupportedFormat.JIRA_XRAY, JiraXrayClient),
+        (SupportedFormat.ZEPHYR, ZephyrClient),
+        (SupportedFormat.TESTRAIL, TestRailClient),
+        (SupportedFormat.TESTLINK, TestLinkClient),
+    ],
+)
+def test_factory_returns_expected_client(
+    format_type: SupportedFormat, client_class: type
+) -> None:
     """Factory should map supported formats to concrete clients."""
-    config: dict[str, Any] = {
-        "api_url": "https://example/api",
-        "tokens": ["token"],
-        "user": "user",
-        "project_name": "PRJ",
-        "project_id": None,
-        "max_concurrency": None,
-        "verify_ssl": True,
-    }
+    client = get_api_client(
+        format_type,
+        api_url="https://example/api",
+        tokens=["token"],
+        user="user",
+        project_name="PRJ",
+        project_id=None,
+        max_concurrency=None,
+        verify_ssl=True,
+    )
 
-    assert isinstance(
-        get_api_client(
-            SupportedFormat.JIRA_XRAY,
-            api_url=config["api_url"],
-            tokens=config["tokens"],
-            user=config["user"],
-            project_name=config["project_name"],
-            project_id=config["project_id"],
-            max_concurrency=config["max_concurrency"],
-            verify_ssl=config["verify_ssl"],
-        ),
-        JiraXrayClient,
-    )
-    assert isinstance(
-        get_api_client(
-            SupportedFormat.ZEPHYR,
-            api_url=config["api_url"],
-            tokens=config["tokens"],
-            user=config["user"],
-            project_name=config["project_name"],
-            project_id=config["project_id"],
-            max_concurrency=config["max_concurrency"],
-            verify_ssl=config["verify_ssl"],
-        ),
-        ZephyrClient,
-    )
-    assert isinstance(
-        get_api_client(
-            SupportedFormat.TESTRAIL,
-            api_url=config["api_url"],
-            tokens=config["tokens"],
-            user=config["user"],
-            project_name=config["project_name"],
-            project_id=config["project_id"],
-            max_concurrency=config["max_concurrency"],
-            verify_ssl=config["verify_ssl"],
-        ),
-        TestRailClient,
-    )
-    assert isinstance(
-        get_api_client(
-            SupportedFormat.TESTLINK,
-            api_url=config["api_url"],
-            tokens=config["tokens"],
-            user=config["user"],
-            project_name=config["project_name"],
-            project_id=config["project_id"],
-            max_concurrency=config["max_concurrency"],
-            verify_ssl=config["verify_ssl"],
-        ),
-        TestLinkClient,
-    )
+    assert type(client) is client_class
 
 
 def test_auth_failure_logs_warning(caplog: pytest.LogCaptureFixture) -> None:

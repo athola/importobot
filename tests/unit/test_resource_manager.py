@@ -385,6 +385,7 @@ class TestResourceManagerIntegration:
             assert manager._total_files_generated == 1
             assert manager._total_disk_usage_mb > 0
 
+    @reset_resource_manager_singleton
     def test_context_manager_with_real_operations(self, tmp_path: Path) -> None:
         """Test context manager with real operations."""
         manager = ResourceManager()

@@ -1,5 +1,7 @@
 """Test suggestion engine for BuiltIn keyword ambiguity resolution."""
 
+import pytest
+
 from importobot.core.suggestions.suggestion_engine import GenericSuggestionEngine
 
 
@@ -26,129 +28,84 @@ class TestBuiltInKeywordSuggestions:
 
         suggestions = self.suggestion_engine.get_suggestions(test_data)
 
-        # Should suggest clarifying the intention
-        suggestion_text = " ".join(suggestions).lower()
-        assert any(
-            keyword in suggestion_text
-            for keyword in ["clarify", "ambiguous", "log", "verify", "assertion"]
+        text = "\n".join(suggestions)
+        assert "step 1: Ambiguous intention - could map to Log keyword" in text
+
+    @pytest.mark.parametrize(
+        ("step", "data", "expected", "advice"),
+        [
+            (
+                "convert value and check result",
+                "value: 123, target_type: integer",
+                "123",
+                "Conversion operation mixed with verification",
+            ),
+            (
+                "check length of list",
+                "container: [1, 2, 3]",
+                "length should be 3",
+                "Length operation could map to 'Get Length'",
+            ),
+            (
+                "get count of items in list",
+                "container: [1, 2, 1, 3], item: 1",
+                "count should be 2",
+                "Length operation could map to 'Get Length'",
+            ),
+            (
+                "check string matches pattern",
+                "string: abc, pattern: a.c",
+                "should match",
+                "String operation could map to multiple keywords",
+            ),
+            (
+                "create variable and verify it",
+                "name: test_var, value: test_value",
+                "variable should exist",
+                "Variable operation mixed with verification",
+            ),
+            (
+                "run keyword if the condition holds",
+                "condition: x == 'expected'",
+                "keyword should execute",
+                "Conditional keyword execution detected",
+            ),
+        ],
+    )
+    def test_ambiguous_wording_is_explained(
+        self, step: str, data: str, expected: str, advice: str
+    ) -> None:
+        """The one suggestion for the step names what is ambiguous about it."""
+        suggestions = self.suggestion_engine.get_suggestions(
+            {
+                "name": "Ambiguous",
+                "description": "One ambiguous step",
+                "steps": [{"step": step, "test_data": data, "expected": expected}],
+            }
         )
 
-    def test_conversion_vs_assertion_ambiguity_suggestion(self) -> None:
-        """Test suggestions for conversion vs assertion ambiguity."""
-        test_data = {
-            "name": "Conversion Ambiguity Test",
-            "steps": [
-                {
-                    "step": "convert value and check result",
-                    "test_data": "value: 123, target_type: integer",
-                    "expected": "123",
-                }
-            ],
-        }
+        (suggestion,) = suggestions
+        assert suggestion.startswith(f"Test case 1, step 1: {advice}")
 
-        suggestions = self.suggestion_engine.get_suggestions(test_data)
+    @pytest.mark.parametrize(
+        ("step", "data", "expected"),
+        [
+            ("fail the test", "message: Test failed", "It fails"),
+            ("evaluate expression", "expression: 2 + 3", "5"),
+        ],
+    )
+    def test_clear_wording_needs_no_advice(
+        self, step: str, data: str, expected: str
+    ) -> None:
+        suggestions = self.suggestion_engine.get_suggestions(
+            {
+                "name": "Clear",
+                "description": "One clear step",
+                "steps": [{"step": step, "test_data": data, "expected": expected}],
+            }
+        )
 
-        # Should suggest separating conversion from verification
-        " ".join(suggestions).lower()
-        # For now, this might not trigger specific suggestions
-        # This test documents the expected behavior
-        assert isinstance(suggestions, list)
-
-    def test_length_operations_ambiguity_suggestion(self) -> None:
-        """Test suggestions for length operations that could map to multiple "
-        "keywords."""
-        test_data = {
-            "name": "Length Operations Test",
-            "steps": [
-                {
-                    "step": "check length of list",
-                    "test_data": "container: [1, 2, 3]",
-                    "expected": "length should be 3",
-                }
-            ],
-        }
-
-        suggestions = self.suggestion_engine.get_suggestions(test_data)
-
-        # Should suggest clarifying between Get Length vs Length Should Be
-        " ".join(suggestions).lower()
-        assert isinstance(suggestions, list)
-
-    def test_string_operation_ambiguity_suggestion(self) -> None:
-        """Test suggestions for string operations with multiple possible mappings."""
-        test_data = {
-            "name": "String Operations Test",
-            "steps": [
-                {
-                    "step": "check string matches pattern",
-                    "test_data": "string: ${text}, pattern: \\d+",
-                    "expected": "should match",
-                }
-            ],
-        }
-
-        suggestions = self.suggestion_engine.get_suggestions(test_data)
-
-        # Should suggest clarifying the type of string operation
-        " ".join(suggestions).lower()
-        assert isinstance(suggestions, list)
-
-    def test_variable_operation_ambiguity_suggestion(self) -> None:
-        """Test suggestions for variable operations."""
-        test_data = {
-            "name": "Variable Operations Test",
-            "steps": [
-                {
-                    "step": "create and validate variable",
-                    "test_data": "name: test_var, value: test_value",
-                    "expected": "variable should exist",
-                }
-            ],
-        }
-
-        suggestions = self.suggestion_engine.get_suggestions(test_data)
-
-        # Should suggest separating creation from validation
-        " ".join(suggestions).lower()
-        assert isinstance(suggestions, list)
-
-    def test_conditional_keyword_ambiguity_suggestion(self) -> None:
-        """Test suggestions for conditional keyword mapping ambiguities."""
-        test_data = {
-            "name": "Conditional Test",
-            "steps": [
-                {
-                    "step": "run keyword based on condition",
-                    "test_data": "condition: ${var} == 'expected'",
-                    "expected": "keyword should execute",
-                }
-            ],
-        }
-
-        suggestions = self.suggestion_engine.get_suggestions(test_data)
-
-        # Should suggest clarifying the conditional structure
-        " ".join(suggestions).lower()
-        assert isinstance(suggestions, list)
-
-    def test_evaluation_keyword_suggestion(self) -> None:
-        """Test suggestions for Evaluate keyword usage."""
-        test_data = {
-            "name": "Evaluation Test",
-            "steps": [
-                {
-                    "step": "evaluate expression and check result",
-                    "test_data": "expression: 2 + 3",
-                    "expected": "5",
-                }
-            ],
-        }
-
-        suggestions = self.suggestion_engine.get_suggestions(test_data)
-
-        # Should suggest proper Evaluate keyword structure
-        " ".join(suggestions).lower()
-        assert isinstance(suggestions, list)
+        assert suggestions == ["No improvements needed - test data is well-structured"]
 
     def test_multiple_ambiguities_in_single_test(self) -> None:
         """Test suggestions when multiple ambiguous patterns exist in one test."""
@@ -234,76 +191,29 @@ class TestBuiltInKeywordSuggestions:
                 f"Found unexpected BuiltIn ambiguity: {keyword}"
             )
 
-    def test_edge_case_suggestions(self) -> None:
-        """Test suggestions for edge cases and malformed inputs."""
-        edge_cases = [
-            {
-                "name": "Empty Step Test",
-                "steps": [{"step": "", "test_data": "", "expected": ""}],
-            },
-            {
-                "name": "Missing Fields Test",
-                "steps": [{"step": "test something"}],  # Missing test_data and expected
-            },
-            {
-                "name": "Null Values Test",
-                "steps": [{"step": None, "test_data": None, "expected": None}],
-            },
+    @pytest.mark.parametrize(
+        ("step", "missing"),
+        [
+            ({"step": "", "test_data": "", "expected": ""}, []),
+            ({"step": None, "test_data": None, "expected": None}, []),
+            (
+                {"step": "test something"},
+                ["Add expected result field", "Add test data field"],
+            ),
+        ],
+    )
+    def test_edge_case_suggestions(
+        self, step: dict[str, str | None], missing: list[str]
+    ) -> None:
+        """A field that is there but empty is not reported as missing."""
+        suggestions = self.suggestion_engine.get_suggestions(
+            {"name": "Edge case", "steps": [step]}
+        )
+
+        assert suggestions == [
+            "Test case 1: Add test case description",
+            *(f"Test case 1, Step 1: {advice}" for advice in missing),
         ]
-
-        for test_data in edge_cases:
-            suggestions = self.suggestion_engine.get_suggestions(test_data)
-
-            # Should handle edge cases gracefully
-            assert isinstance(suggestions, list)
-            # Should provide helpful suggestions for malformed data
-            if suggestions:
-                suggestion_text = " ".join(suggestions).lower()
-                assert any(
-                    keyword in suggestion_text
-                    for keyword in ["missing", "empty", "add", "required"]
-                )
-
-    def test_builtin_keyword_specific_suggestions(self) -> None:
-        """Test suggestions specifically for BuiltIn keyword usage patterns."""
-        test_cases = [
-            {
-                "name": "Fail Keyword Usage",
-                "steps": [
-                    {
-                        "step": "fail the test",
-                        "test_data": "message: Test failed",
-                        "expected": "",
-                    }
-                ],
-            },
-            {
-                "name": "Type Checking Usage",
-                "steps": [
-                    {
-                        "step": "check if value is integer",
-                        "test_data": "value: ${number}",
-                        "expected": "should be integer type",
-                    }
-                ],
-            },
-            {
-                "name": "Collection Operations",
-                "steps": [
-                    {
-                        "step": "get count of items in list",
-                        "test_data": "container: [1, 2, 1, 3], item: 1",
-                        "expected": "count should be 2",
-                    }
-                ],
-            },
-        ]
-
-        for test_data in test_cases:
-            suggestions = self.suggestion_engine.get_suggestions(test_data)
-
-            # Should provide suggestions for better BuiltIn keyword usage
-            assert isinstance(suggestions, list)
 
     def test_suggestion_priority_ordering(self) -> None:
         """Test that suggestions are ordered by priority/importance."""

@@ -10,11 +10,14 @@ Business Requirements:
 - Quality metrics should be consistent and reproducible
 """
 
+import json
 import time
 import tracemalloc
 import unittest
 from datetime import datetime, timedelta
 from typing import Any
+
+import pytest
 
 from importobot.medallion.bronze.validation import BronzeValidator
 from importobot.utils.validation_models import QualitySeverity
@@ -389,19 +392,14 @@ class TestBronzeValidationContentAndPerformance(unittest.TestCase):
             "field6": "another value",
         }
 
-        validation_result = self.validator.validate_raw_data(data_with_nulls)
+        result = self.validator.validate_raw_data(data_with_nulls)
 
-        null_analysis = validation_result.details.get("content_validation", {}).get(
-            "null_analysis", {}
-        )
-        assert "total_values" in null_analysis
-        assert "null_values" in null_analysis
-        assert "null_percentage" in null_analysis
-
-        # Should calculate reasonable percentages
-        null_percentage = null_analysis.get("null_percentage", 0)
-        assert null_percentage >= 0
-        assert null_percentage <= 100
+        # Seven values with the dictionary that holds them; an empty dictionary
+        # counts as a value
+        analysis = result.details["content_validation"]["null_analysis"]
+        assert analysis["total_values"] == 7
+        assert analysis["null_values"] == 3
+        assert analysis["null_percentage"] == pytest.approx(300 / 7)
 
     def test_content_validation_suspicious_patterns(self) -> None:
         """Test detection of suspicious or problematic patterns."""
@@ -495,28 +493,14 @@ class TestBronzeValidationContentAndPerformance(unittest.TestCase):
 
     def test_validation_details_informativeness(self) -> None:
         """Test that validation details provide useful diagnostic information."""
-        validation_result = self.validator.validate_raw_data(self.high_quality_data)
+        details = self.validator.validate_raw_data(self.high_quality_data).details
 
-        details = validation_result.details
-
-        # Should have detailed breakdown by validation type
-        expected_sections = [
-            "structure_validation",
-            "size_validation",
-            "content_validation",
-        ]
-        for section in expected_sections:
-            assert section in details, f"Missing validation section: {section}"
-
-        # Each section should provide useful metrics
-        structure_details = details.get("structure_validation", {})
-        if "test_indicators" in structure_details:
-            assert isinstance(structure_details["test_indicators"], list)
-
-        size_details = details.get("size_validation", {})
-        if "size_bytes" in size_details:
-            assert isinstance(size_details["size_bytes"], int)
-            assert size_details["size_bytes"] >= 0
+        assert details["structure_validation"]["test_indicators"]
+        assert details["content_validation"]["null_analysis"]["null_values"] == 0
+        size_bytes = details["size_validation"]["size_bytes"]
+        assert size_bytes >= len(
+            json.dumps(self.high_quality_data, separators=(",", ":"))
+        )
 
 
 if __name__ == "__main__":

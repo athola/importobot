@@ -199,12 +199,13 @@ class TestHashing:
             b.zeroize()
 
     def test_zeroized_string_has_stable_hash(self) -> None:
-        a = SecureString("hello")
+        a, b = SecureString("hello"), SecureString("other")
         a.zeroize()
-        # The hash must remain well-defined after zeroization so the
-        # instance does not crash hash-based containers it may still
-        # live in.
-        assert isinstance(hash(a), int)
+        b.zeroize()
+        # Containers may still hold the instance, and the hash must not tell
+        # what it held.
+        assert hash(a) == hash(a)
+        assert hash(a) == hash(b)
 
 
 class TestSecureCompareStringsWrapper:

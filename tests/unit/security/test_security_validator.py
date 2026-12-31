@@ -127,12 +127,18 @@ class TestDelegationHelpers:
         ("message", "expected"),
         [
             ("Error: token=abc123", "Error: token=[REDACTED]"),
-            ("password: 'a b c' refused", "password: [REDACTED] refused"),
-            ('{"api_key": "k-1", "id": 7}', '{"api_key": [REDACTED], "id": 7}'),
+            (
+                "password: 'a b c' refused",  # pragma: allowlist secret
+                "password: [REDACTED] refused",
+            ),
+            (
+                '{"api_key": "k-1", "id": 7}',  # pragma: allowlist secret
+                '{"api_key": [REDACTED], "id": 7}',
+            ),
             ("GET /x?access_token=abc&page=2", "GET /x?access_token=[REDACTED]&page=2"),
             ("Authorization: Bearer abc.def-123", "Authorization: Bearer [REDACTED]"),
             (
-                "Cannot reach https://bob:hunter2@host.example",
+                "Cannot reach https://bob:pw1@host.example",  # pragma: allowlist secret
                 "Cannot reach https://bob:[REDACTED]@host.example",
             ),
             ("password=/a/b/c/d", "password=[REDACTED]"),

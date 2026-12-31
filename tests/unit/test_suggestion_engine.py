@@ -17,31 +17,11 @@ from importobot.core.suggestions.suggestion_engine import GenericSuggestionEngin
 class TestGenericSuggestionEngineInitialization:
     """Test GenericSuggestionEngine initialization."""
 
-    def test_suggestion_engine_initializes_correctly(self) -> None:
-        """Test that suggestion engine initializes with all required components."""
-        engine = GenericSuggestionEngine()
-
-        # Check that all analyzers are initialized
-        assert hasattr(engine, "field_validator")
-        assert hasattr(engine, "step_analyzer")
-        assert hasattr(engine, "parameter_analyzer")
-        assert hasattr(engine, "comparison_analyzer")
-        assert hasattr(engine, "builtin_analyzer")
-
     def test_suggestion_engine_implements_interface(self) -> None:
         """Test that GenericSuggestionEngine implements SuggestionEngine interface."""
 
         engine = GenericSuggestionEngine()
         assert isinstance(engine, SuggestionEngine)
-
-    def test_suggestion_engine_has_required_methods(self) -> None:
-        """Test that suggestion engine has required methods."""
-        engine = GenericSuggestionEngine()
-
-        assert hasattr(engine, "get_suggestions")
-        assert callable(engine.get_suggestions)
-        assert hasattr(engine, "apply_suggestions")
-        assert callable(engine.apply_suggestions)
 
 
 class TestGetSuggestions:
@@ -68,24 +48,45 @@ class TestGetSuggestions:
             {"name": "Test Case 2", "steps": []},
         ]
 
-        suggestions = engine.get_suggestions(test_data)
-        assert isinstance(suggestions, list)
+        assert engine.get_suggestions(test_data) == [
+            f"Test case {number}: {advice}"
+            for number in (1, 2)
+            for advice in (
+                "Add test case description",
+                "Add test steps",
+                "Add test steps to define actions",
+            )
+        ]
 
     def test_get_suggestions_with_nested_tests(self) -> None:
         """Test get_suggestions with nested test structure."""
         engine = GenericSuggestionEngine()
         test_data = {"tests": [{"name": "Test Case", "steps": []}]}
 
-        suggestions = engine.get_suggestions(test_data)
-        assert isinstance(suggestions, list)
+        assert engine.get_suggestions(test_data) == [
+            f"Test case {number}: {advice}"
+            for number in (1,)
+            for advice in (
+                "Add test case description",
+                "Add test steps",
+                "Add test steps to define actions",
+            )
+        ]
 
     def test_get_suggestions_with_test_cases_key(self) -> None:
         """Test get_suggestions with testCases key."""
         engine = GenericSuggestionEngine()
         test_data = {"testCases": [{"name": "Test Case", "steps": []}]}
 
-        suggestions = engine.get_suggestions(test_data)
-        assert isinstance(suggestions, list)
+        assert engine.get_suggestions(test_data) == [
+            f"Test case {number}: {advice}"
+            for number in (1,)
+            for advice in (
+                "Add test case description",
+                "Add test steps",
+                "Add test steps to define actions",
+            )
+        ]
 
     def test_get_suggestions_with_invalid_input(self) -> None:
         """Test get_suggestions with invalid input."""

@@ -428,25 +428,18 @@ class TestSchemaParserSecurity:
 
         assert "exceeds maximum reasonable size" in str(exc_info.value)
 
-    def test_parse_content_truncates_moderately_large_input(self) -> None:
+    def test_parse_content_truncates_moderately_large_input(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Test that moderately large inputs are truncated, not rejected."""
-        parser = SchemaParser()
+        limit = 10_000
+        heading = "Name\n\nTest field\n\n"
+        monkeypatch.setattr(sp, "MAX_SCHEMA_CONTENT_LENGTH", limit)
 
-        # Create content that exceeds the limit but is reasonable to process
-        # Use 50KB over a hypothetical 10KB limit to keep test fast
-        test_limit = 10_000
-        large_content = "Name\n\nTest field\n\n" + "A" * (test_limit + 5000)
+        doc = SchemaParser().parse_content(heading + "A" * (limit + 5000))
 
-        # Mock the limit temporarily
-        original_limit = sp.MAX_SCHEMA_CONTENT_LENGTH
-        sp.MAX_SCHEMA_CONTENT_LENGTH = test_limit
-
-        try:
-            # Should not raise, but will truncate
-            doc = parser.parse_content(large_content)
-            assert doc is not None
-        finally:
-            sp.MAX_SCHEMA_CONTENT_LENGTH = original_limit
+        description = doc.fields["Test field"].description
+        assert description == "A" * (limit - len(heading))
 
     def test_file_size_limit_error_suggests_splitting(
         self, tmp_path: Path, caplog: LogCaptureFixture

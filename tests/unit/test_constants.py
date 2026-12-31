@@ -24,10 +24,6 @@ class TestFieldNameConstants:
         assert "expected" in EXPECTED_RESULT_FIELD_NAMES
         assert "result" in EXPECTED_RESULT_FIELD_NAMES
 
-    def test_expected_result_field_names_is_list(self) -> None:
-        """Test that expected result field names is a list."""
-        assert isinstance(EXPECTED_RESULT_FIELD_NAMES, list)
-
     def test_expected_result_field_names_contains_strings(self) -> None:
         """Test that all expected result field names are strings."""
         for field_name in EXPECTED_RESULT_FIELD_NAMES:
@@ -41,10 +37,6 @@ class TestFieldNameConstants:
         assert "test_data" in TEST_DATA_FIELD_NAMES
         assert "data" in TEST_DATA_FIELD_NAMES
         assert "input" in TEST_DATA_FIELD_NAMES
-
-    def test_test_data_field_names_is_list(self) -> None:
-        """Test that test data field names is a list."""
-        assert isinstance(TEST_DATA_FIELD_NAMES, list)
 
     def test_test_data_field_names_contains_strings(self) -> None:
         """Test that all test data field names are strings."""
@@ -60,10 +52,6 @@ class TestFieldNameConstants:
         assert "action" in STEP_DESCRIPTION_FIELD_NAMES
         assert "stepDescription" in STEP_DESCRIPTION_FIELD_NAMES
         assert "step_description" in STEP_DESCRIPTION_FIELD_NAMES
-
-    def test_step_description_field_names_is_list(self) -> None:
-        """Test that step description field names is a list."""
-        assert isinstance(STEP_DESCRIPTION_FIELD_NAMES, list)
 
     def test_step_description_field_names_contains_strings(self) -> None:
         """Test that all step description field names are strings."""
@@ -84,11 +72,6 @@ class TestRobotFrameworkConstants:
         """Test that indent is 4 spaces."""
         assert ROBOT_FRAMEWORK_INDENT == "    "
         assert len(ROBOT_FRAMEWORK_INDENT) == 4
-
-    def test_robot_framework_constants_are_strings(self) -> None:
-        """Test that Robot Framework constants are strings."""
-        assert isinstance(ROBOT_FRAMEWORK_ARGUMENT_SEPARATOR, str)
-        assert isinstance(ROBOT_FRAMEWORK_INDENT, str)
 
     def test_robot_framework_constants_contain_only_spaces(self) -> None:
         """Test that Robot Framework constants contain only spaces."""

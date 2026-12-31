@@ -290,6 +290,9 @@ class TestValidationSuite:
 
         try:
             suite.time_validate_valid_input()
+
+            output = Path(suite.temp_dir) / "output.robot"
+            assert "*** Test Cases ***" in output.read_text(encoding="utf-8")
         finally:
             suite.teardown()
 
@@ -299,8 +302,11 @@ class TestValidationSuite:
         suite.setup()
 
         try:
-            # This benchmark should handle errors gracefully
             suite.time_validate_invalid_input()
+
+            # The steps are missing, and the converted test says so
+            output = Path(suite.temp_dir) / "output.robot"
+            assert "    Fail    " in output.read_text(encoding="utf-8")
         finally:
             suite.teardown()
 
