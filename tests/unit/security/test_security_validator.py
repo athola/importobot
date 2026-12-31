@@ -10,9 +10,13 @@ shape callers depend on.
 
 from __future__ import annotations
 
+import logging
+import time
+
 import pytest
 
 from importobot.security import security_validator
+from importobot.security.credential_manager import CredentialManager
 from importobot.security.patterns import SecurityPatterns
 from importobot.security.security_validator import SecurityValidator
 from importobot.services.security_types import SecurityLevel
@@ -104,8 +108,8 @@ class TestDelegationHelpers:
 
     def test_sanitize_command_parameters_returns_string(self) -> None:
         validator = SecurityValidator()
-        out = validator.sanitize_command_parameters("ls -la")
-        assert isinstance(out, str)
+        assert validator.sanitize_command_parameters("ls -la") == "ls -la"
+        assert validator.sanitize_command_parameters("ls; rm -rf /") == ""
 
     def test_validate_file_operations_returns_list(self) -> None:
         validator = SecurityValidator()
@@ -119,10 +123,34 @@ class TestDelegationHelpers:
         out = validator.validate_file_operations("/var/log/../../../etc/shadow", "read")
         assert out != []
 
-    def test_sanitize_error_message_returns_string(self) -> None:
+    @pytest.mark.parametrize(
+        ("message", "expected"),
+        [
+            ("Error: token=abc123", "Error: token=[REDACTED]"),
+            ("password: 'a b c' refused", "password: [REDACTED] refused"),
+            ('{"api_key": "k-1", "id": 7}', '{"api_key": [REDACTED], "id": 7}'),
+            ("GET /x?access_token=abc&page=2", "GET /x?access_token=[REDACTED]&page=2"),
+            ("Authorization: Bearer abc.def-123", "Authorization: Bearer [REDACTED]"),
+            (
+                "Cannot reach https://bob:hunter2@host.example",
+                "Cannot reach https://bob:[REDACTED]@host.example",
+            ),
+            ("password=/a/b/c/d", "password=[REDACTED]"),
+            ("The password was refused", "The password was refused"),
+            ("Tokens expire after 5 min", "Tokens expire after 5 min"),
+        ],
+    )
+    def test_error_messages_do_not_show_credentials(
+        self, message: str, expected: str
+    ) -> None:
+        assert SecurityValidator().sanitize_error_message(message) == expected
+
+    def test_long_messages_are_sanitized_quickly(self) -> None:
         validator = SecurityValidator()
-        out = validator.sanitize_error_message("Error: token=abc123")
-        assert isinstance(out, str)
+        start = time.perf_counter()
+        for text in ("a-" * 20_000, "://" + "a" * 40_000, "token" * 8_000):
+            validator.sanitize_error_message(text)
+        assert time.perf_counter() - start < 2
 
     def test_generate_security_recommendations_returns_list(self) -> None:
         validator = SecurityValidator()
@@ -155,31 +183,30 @@ class TestBackwardsCompatibility:
         )
 
     def test_audit_logger_property_returns_underlying_logger(self) -> None:
-        validator = SecurityValidator()
-        # The property exposes the underlying logging.Logger, not the
-        # SecurityAuditLogger wrapper, for legacy compatibility.
-        assert hasattr(validator.audit_logger, "warning")
-        assert hasattr(validator.audit_logger, "error")
+        # Not the SecurityAuditLogger wrapper: callers use it as a plain logger.
+        assert isinstance(SecurityValidator().audit_logger, logging.Logger)
 
 
 class TestCredentialManagerInitialization:
     """The validator wires up CredentialManager from env or ephemeral key."""
 
     def test_env_key_present_uses_env_backed_manager(self) -> None:
-        # IMPORTOBOT_ENCRYPTION_KEY is set by the autouse fixture; the
-        # manager must initialise without raising.
-        validator = SecurityValidator()
-        assert validator.credential_manager is not None
+        manager = SecurityValidator().credential_manager
+        encrypted = manager.encrypt_credential("hunter2")
+        assert manager.decrypt_credential(encrypted) == "hunter2"
+        # The key is the one in the environment, not one made up for this validator
+        assert CredentialManager().decrypt_credential(encrypted) == "hunter2"
 
     def test_env_key_absent_falls_back_to_ephemeral_key(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        # Override the autouse fixture for this test only.
         monkeypatch.delenv("IMPORTOBOT_ENCRYPTION_KEY", raising=False)
-        validator = SecurityValidator()
-        # No env key, but construction still succeeds via an ephemeral
-        # 32-byte key generated with secrets.token_bytes.
-        assert validator.credential_manager is not None
+        manager = SecurityValidator().credential_manager
+        encrypted = manager.encrypt_credential("hunter2")
+        assert manager.decrypt_credential(encrypted) == "hunter2"
+        other = SecurityValidator().credential_manager
+        with pytest.raises(ValueError, match="different manager"):
+            other.decrypt_credential(encrypted)
 
 
 class TestModulePrivacy:

@@ -242,6 +242,14 @@ DEFAULT_DANGEROUS_CHARS: list[str] = list(DANGEROUS_CHARACTERS)
 # =============================================================================
 
 ERROR_SANITIZATION_PATTERNS: list[tuple[str, str]] = [
+    # Credentials come first, because a password can look like a path
+    (
+        r"(?i)\b([\w-]{0,40}(?:password|passwd|pwd|secret|token|api[_-]?key)[\"']?"
+        r"\s{0,5}[=:]\s{0,5})(?:\"[^\"]*\"|'[^']*'|[^\s,;&\"']+)",
+        r"\1[REDACTED]",
+    ),
+    (r"(?i)\b(bearer\s{1,5})[\w.~+/=-]+", r"\1[REDACTED]"),
+    (r"(://[^/\s:@]{1,200}:)[^/\s@]{1,200}@", r"\1[REDACTED]@"),
     # User home directories (prevents username disclosure)
     (r"/home/[^/\s]+", "/home/[USER]"),  # Linux
     (r"/Users/[^/\s]+", "/Users/[USER]"),  # macOS
