@@ -1,6 +1,6 @@
 # API Reference
 
-This document serves as the reference for Importobot's public API. All components described here are officially supported; modules under `importobot.core.*` or `importobot.medallion.*` are considered internal and private.
+This page describes Importobot's public API. Everything on it is supported; modules under `importobot.core.*` or `importobot.medallion.*` are considered internal and private.
 
 For practical demonstrations, refer to [API Examples](API-Examples.md), which illustrates detailed usage patterns for the latest features.
 
@@ -11,7 +11,7 @@ Importobot's API is structured into two primary layers:
 1.  **`importobot`**: The core package, encompassing the main `JsonToRobotConverter` class, global configuration settings, and custom exceptions.
 2.  **`importobot.api`**: A collection of modules tailored for advanced use cases, including CI/CD integration, custom validation, and experimental features.
 
-The public API surface maintains stability across releases. Internal modules (e.g., `core`, `medallion`) are subject to change. All public APIs include comprehensive type hints for enhanced IDE support.
+The public API stays stable across releases. Internal modules (e.g., `core`, `medallion`) can change at any time. All public functions have type hints.
 
 ## Primary Interface
 
@@ -278,5 +278,5 @@ engine: suggestions.GenericSuggestionEngine = suggestions.GenericSuggestionEngin
 -   **Bulk Operations**: For processing hundreds or thousands of files, use `convert_directory()`.
 -   **Memory Management**: Input larger than `IMPORTOBOT_MAX_JSON_SIZE_MB` is refused.
 -   **Sequential Processing**: `convert_directory()` converts one file at a time. Start several processes to use more cores.
--   **Error Recovery**: Individual file failures do not halt batch processing, ensuring robust operation.
+-   **Error Recovery**: A file that cannot be converted does not stop the rest of the batch.
 -   **Bayesian Calculations**: Confidence scoring is O(1) per evaluation, with optional Monte Carlo sampling available for uncertainty quantification.

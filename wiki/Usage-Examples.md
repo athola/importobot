@@ -1,6 +1,6 @@
 # Usage Examples
 
-This page presents common usage examples for Importobot, demonstrating how to perform various conversion tasks.
+Examples of common conversion tasks.
 
 ## Command-Line Interface (CLI)
 

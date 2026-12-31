@@ -6,7 +6,7 @@ Property-based tests using [Hypothesis](https://hypothesis.readthedocs.io/) to v
 
 Tests fundamental properties that must always hold true, regardless of input:
 - Confidence scores remain within valid bounds (0.0-1.0)
-- JSON parsing/serialization is robust and reversible
+- JSON that is parsed and written again stays the same
 - Conversion pipeline preserves essential test data
 - Security sanitization handles all inputs safely
 - Configuration validation catches all invalid states

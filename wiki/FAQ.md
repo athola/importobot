@@ -52,7 +52,7 @@ Blueprint templates learn patterns from your existing Robot Framework files and 
 ## Troubleshooting
 
 ### "File not found" error
-Check that the file path is correct. Using absolute paths is generally more reliable, especially in scripts.
+Check that the file path is correct. In scripts, use absolute paths: they do not depend on the current directory.
 
 ### My converted tests are not running correctly. What should I do?
 1.  First, ensure you have installed the Robot Framework libraries that are listed in the `*** Settings ***` section of the generated file (e.g., `SeleniumLibrary`).
@@ -63,10 +63,10 @@ Check that the file path is correct. Using absolute paths is generally more reli
 They are kept in the documentation of the converted test, but do not change its steps. If a custom field replaces a standard one, rename it in the export first. See [Mapping Custom Field Names](User-Guide.md#mapping-custom-field-names).
 
 ### What if my JSON format is slightly different from the standard?
-Importobot can handle minor variations in JSON structure. If your format is significantly different, the conversion may fail. In that case, please open a GitHub issue and provide a small, anonymized sample of your export file.
+Importobot can handle minor variations in JSON structure. If your format is significantly different, the conversion may fail. In that case, open a GitHub issue and provide a small, anonymized sample of your export file.
 
 ### I'm getting a MongoDB library error. What should I do?
-If you see `[ WARN ] Imported library 'RobotMongoDBLibrary' contains no keywords.` this is expected behavior. The current MongoDB library provides functions rather than proper Robot Framework keywords. The conversion will still work, but you may want to manually review MongoDB-related steps. We're working on a comprehensive MongoDB library replacement (GitHub issue #82).
+If you see `[ WARN ] Imported library 'RobotMongoDBLibrary' contains no keywords.` this is expected behavior. The current MongoDB library provides functions rather than proper Robot Framework keywords. The conversion will still work, but review the MongoDB steps by hand. A replacement library is tracked in GitHub issue #82.
 
 ## Development
 

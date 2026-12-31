@@ -4,11 +4,11 @@ This document details the mathematical principles underpinning Importobot's form
 
 ## Motivation
 
-Importobot requires reliable identification of diverse test export formats (e.g., Zephyr, TestRail) from various JSON structures. Traditional methods, such as string searches or `if/else` cascades, are brittle and difficult to maintain. Consequently, we employ Bayesian confidence scoring to infer the format based on observed evidence within the file.
+Importobot has to tell which tool (e.g., Zephyr, TestRail) a JSON export came from. String searches and `if/else` cascades break when an export adds or renames a field, so Importobot scores each format with Bayesian confidence, based on the fields it finds in the file.
 
 This probabilistic approach offers several advantages:
 
--   **Ambiguity Handling**: When multiple formats are plausible, the Bayesian scorer assigns a probability to each, enabling selection of the most likely candidate or flagging for manual review.
+-   **Ambiguity Handling**: When multiple formats are plausible, the Bayesian scorer assigns a probability to each, so that the most likely one can be chosen or the file can be reviewed by hand.
 -   **Adaptability**: The parameters can be fitted again to new examples with `importobot_scripts.train_bayesian_parameters`. Nothing is learned while Importobot runs.
 -   **Diagnostic Feedback**: Instead of generic errors, the system provides insights into the probabilistic basis of its format predictions.
 
@@ -34,25 +34,25 @@ Importobot's format detection relies on a Bayesian scorer. This section elucidat
 
 ### Bayesian Confidence Scoring
 
-Rather than employing a complex rule-based system for format identification, we leverage probabilistic inference. The central concept involves calculating the probability of a file belonging to a specific format, conditioned on the observed evidence within the file. This is formally expressed by Bayes' theorem:
+Importobot calculates the probability that a file belongs to a format, given the evidence in the file. Bayes' theorem expresses this as:
 
 `P(Format | Evidence) = [P(Evidence | Format) * P(Format)] / P(Evidence)`
 
 - `P(Format | Evidence)` represents the **posterior probability**: the probability that the file corresponds to a specific `Format` given the `Evidence`.
 - `P(Evidence | Format)` denotes the **likelihood**: the probability of observing the given `Evidence` assuming the file *is* of that `Format`.
 - `P(Format)` signifies the **prior probability**: our initial assessment of the prevalence of a particular `Format`.
-- `P(Evidence)` serves as a **normalization factor**.
+- `P(Evidence)` is a **normalization factor**.
 
 This framework is implemented in `src/importobot/medallion/bronze/independent_bayesian_scorer.py`, where the `calculate_all_format_likelihoods()` method computes a likelihood for each supported format from the collected evidence.
 
 ### Two-Stage Classification
 
-To optimize computational efficiency, a two-stage classification process is employed, avoiding full Bayesian analysis on every input:
+Classification has two stages, so that not every input needs the full Bayesian analysis:
 
 1.  **Test Data Validation Gate**: An initial, rapid assessment determines if the file exhibits characteristics of a test export (e.g., presence of common keywords and structures). If this preliminary check fails, further processing is halted.
-2.  **Format-Specific Discrimination**: If the file passes the first stage, a comprehensive Bayesian analysis is performed to identify the specific format (e.g., Zephyr, TestRail).
+2.  **Format-Specific Discrimination**: If the file passes the first stage, a full Bayesian analysis identifies the format (e.g., Zephyr, TestRail).
 
-This strategy, implemented in `src/importobot/medallion/bronze/format_detector.py`, significantly enhances performance by minimizing computation on irrelevant files.
+This strategy, implemented in `src/importobot/medallion/bronze/format_detector.py`, saves the calculation for files that are not test exports.
 
 ## Empirical Validation & Benchmarks
 

@@ -170,6 +170,8 @@ stats = detection_cache.get_stats()
   replace it.
 - Path checks compare whole folder names, and layer names and record ids
   cannot point outside the storage folder.
+- `sanitize_error_message` hides passwords, tokens, API keys and credentials in
+  URLs. It returned a message such as `Error: token=...` unchanged.
 - An SSH log in a directory that every user can write to gives a warning.
 - Dependencies in the lock file are updated to releases without known
   vulnerabilities. One pillow advisory has no fixed release yet. On
@@ -331,6 +333,7 @@ stats = detection_cache.get_stats()
   from the telemetry extras.
 - Dev dependencies `black`, `pycodestyle`, `seaborn`, and the
   `importobot-mcp` script entry, which pointed at a missing module.
+- The `pandas` dependency, which no code imports. The extras keep their names.
 - **Backwards Compatibility Code** (0.1.x has no external users):
   - Removed `importlib_metadata` fallback for Python < 3.8 (project requires Python 3.10+)
   - Removed `setup_logger()` function - use `get_logger()` instead
@@ -405,6 +408,12 @@ stats = detection_cache.get_stats()
   `uv sync --dev`. They needed `make init` before.
 - The interactive demo ends with a message when there is no terminal.
 - A context cleanup that takes no measurable time counts as the shortest one.
+- "Move file on SSH server" and "Copy file on SSH server" stay on the server,
+  with `mv` or `cp` and a check. They became `Put File`, which uploads a file
+  from the machine that runs the tests. Asking for the size or the permissions
+  of a file no longer downloads it: the step fails as not converted.
+- "Verify directory exists" with a path becomes `Directory Should Exist`,
+  remote in SSH steps. It used to look for the text on a web page.
 - SSH steps are chosen by their wording, not by parts of words or by values.
   `systemctl restart nginx` became `Start Command`, which does not wait for the
   command or notice that it failed. A password login to a host called `monkey`,

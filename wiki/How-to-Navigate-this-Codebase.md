@@ -65,7 +65,7 @@ The keyword a step gets depends on its wording. `src/importobot/data/intent_patt
 
 ## Test Structure
 
-The `tests/` directory is organized by testing type. The tests serve as living documentation for how components are expected to behave.
+The `tests/` directory is organized by testing type. To see how a component should behave, start with its tests.
 
 - **`unit/`**: Tests for individual functions and classes in isolation.
 - **`invariant/`**: Property-based tests of rules that hold for every input.

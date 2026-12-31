@@ -77,7 +77,7 @@ from importobot.integrations.clients.zephyr import ZephyrClient
 
 ### Improvements
 - **Test Suite**: The test suite now uses 55 named constants, replacing magic numbers, and adopts modern pytest patterns for improved readability and maintainability.
-- **Type Safety**: Mypy now performs comprehensive type checking across the entire test suite, ensuring consistent code quality.
+- **Type Safety**: Mypy now checks the types in the whole test suite.
 - **Performance**: Lazy loading of modules has improved import speed by 3x.
 - **Documentation**: The project documentation has been enhanced with more factual and technical descriptions.
 

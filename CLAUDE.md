@@ -19,10 +19,10 @@ Key principles from experience:
 Write failing test first, make it pass, then refactor. The converter touches many layers (parsing, validation, rendering), so maintain both unit and integration coverage. Use the existing fixtures in `tests/fixtures/` instead of copying setup code across test files.
 
 ### CI/CD Standards
-The full test suite runs on every change. Red builds block merges. PRs also run a coverage-delta job that measures coverage on modified source files (60% threshold). Start with simple design, then refactor once tests protect the behavior. No module ownership—leave the code cleaner than you found it.
+The full test suite runs on every change. Red builds block merges. PRs also run a coverage-delta job that measures coverage on modified source files (60% threshold). Start with simple design, then refactor once tests protect the behavior. Nobody owns a module: leave the code cleaner than you found it.
 
 ### Error Handling
-Validate JSON immediately with `load_and_parse_json` and fail fast on missing fields. Reject bad CLI input before starting long conversions to avoid wasting time. Keep configuration validation and type hints in sync—this catches many issues during development instead of runtime.
+Validate JSON immediately with `load_and_parse_json` and fail fast on missing fields. Reject bad CLI input before starting long conversions to avoid wasting time. Keep configuration validation and type hints in sync. This catches many issues during development instead of runtime.
 
 Shipped changes are recorded in [CHANGELOG.md](CHANGELOG.md), not here.
 
