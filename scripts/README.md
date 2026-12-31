@@ -63,7 +63,6 @@ The scripts subproject depends on:
 
 - **importobot** (workspace dependency)
 - **matplotlib** - For data visualizations
-- **pandas** - For data manipulation
 - **numpy** - For numerical operations
 
 ## Development

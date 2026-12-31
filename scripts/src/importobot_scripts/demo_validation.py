@@ -226,7 +226,7 @@ def validate_demo_environment() -> tuple[bool, list[str]]:
     issues = []
 
     # Check for required dependencies
-    required_deps = ["matplotlib", "numpy", "pandas"]
+    required_deps = ["matplotlib", "numpy"]
     missing_deps = [
         f"Missing required dependency: {dep}"
         for dep in required_deps

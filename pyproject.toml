@@ -64,42 +64,27 @@ viz = [
 ]
 analytics = [
     "numpy>=2.2.6",
-    "pandas>=2.3.3",
 ]
 demo = [
     "matplotlib>=3.10.7",
     "numpy>=2.2.6",
-    "pandas>=2.3.3",
 ]
 advanced = [
     "scipy>=1.15.3",
 ]
-medallion = [
-    # Core medallion architecture dependencies
-    # Note: All dependencies use standard library or existing requirements
-    # Storage backends (for future cloud integration)
-    # "boto3>=1.26.0",  # For AWS S3 backend (commented out for now)
-    # "azure-storage-blob>=12.14.0",  # For Azure backend (commented out for now)
-    # "google-cloud-storage>=2.7.0",  # For GCP backend (commented out for now)
-]
+medallion = []  # needs nothing beyond the standard dependencies
 enterprise = [
     # Key rotation
     "cryptography>=42.0.0",
     "keyring>=24.3.0",
-    # Enterprise features
-    "pandas>=2.3.3",  # For advanced analytics
-    "numpy>=2.2.6",   # For statistical analysis
-    # Cloud storage backends
-    # "boto3>=1.26.0",  # AWS integration
-    # "azure-storage-blob>=12.14.0",  # Azure integration
-    # "google-cloud-storage>=2.7.0",  # GCP integration
+    # Statistics
+    "numpy>=2.2.6",
 ]
 all = [
     "cryptography>=42.0.0",
     "keyring>=24.3.0",
     "matplotlib>=3.10.7",
     "numpy>=2.2.6",
-    "pandas>=2.3.3",
     "scipy>=1.15.3",
 ]
 security = [
@@ -127,7 +112,6 @@ dev = [
     "types-psutil>=7.0.0.20251001",
     "types-requests>=2.32.0.20240622",
     "numpy>=2.2.6",
-    "pandas>=2.3.3",
     "matplotlib>=3.10.7",
     "detect-secrets>=1.5.0",
     "bandit>=1.7.0",
