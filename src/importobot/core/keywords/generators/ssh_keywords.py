@@ -182,6 +182,20 @@ class SSHKeywordGenerator(BaseKeywordGenerator):
 
         return format_robot_framework_arguments(keyword_name, source, destination)
 
+    def generate_remote_transfer_keyword(self, test_data: str, command: str) -> str:
+        """Generate keywords that move or copy a file within the remote host."""
+        source = extract_pattern(test_data, r"\b(?:source|from):\s*([^,\s]+)")
+        destination = extract_pattern(
+            test_data, r"\b(?:destination|dest|to):\s*([^,\s]+)"
+        )
+        source = source or "${SOURCE_FILE}"
+        destination = destination or "${DESTINATION_PATH}"
+        return _remote_command(
+            f"{command} {_shell_quote(source)} {_shell_quote(destination)}",
+            "File Should Exist",
+            destination,
+        )
+
     def generate_file_verification_keyword(
         self, test_data: str, should_exist: bool = True
     ) -> str:

@@ -31,13 +31,11 @@ from importobot.core.keywords.generators.web_keywords import WebKeywordGenerator
 from importobot.core.keywords.step_values import find_path, labelled_value, plain_value
 from importobot.core.keywords_registry import IntentRecognitionEngine
 from importobot.core.multi_command_parser import MultiCommandParser
-from importobot.core.parsers import GenericTestFileParser
 from importobot.core.pattern_matcher import (
     IntentType,
     LibraryDetector,
     RobotFrameworkLibrary,
 )
-from importobot.utils.field_extraction import extract_field
 from importobot.utils.pattern_extraction import extract_pattern
 from importobot.utils.ssh_patterns import (
     SSH_FILE_PATH_INDICATORS,
@@ -78,6 +76,7 @@ _SSH_INTENTS = frozenset(
 _FILE_INTENTS = frozenset(
     intent for intent in IntentType if intent.name.startswith("FILE_")
 )
+_GETS_FILE = frozenset({IntentType.FILE_TRANSFER, IntentType.SSH_FILE_DOWNLOAD})
 # Keywords OperatingSystem has as well, for local files
 _LOCAL_AND_REMOTE = re.compile(
     r"^(?=(?:(?:File|Directory) Should (?:Not )?Exist|Get File|List Directory)\b)",
@@ -125,6 +124,18 @@ _UPLOADS = re.compile(r"\b(?:upload|put|send)(?:s|t?ing)?\b", re.IGNORECASE)
 _DOWNLOADS = re.compile(
     r"\b(?:download|get|receive|retrieve)s?\b"
     r"|\bfrom (?:the |a )?(?:remote|server|ssh)\b",
+    re.IGNORECASE,
+)
+_WITHIN_SERVER = re.compile(
+    r"\b(?P<verb>move|copy)\b.*\bon (?:the |a )?(?:remote|server|ssh)\b", re.IGNORECASE
+)
+_FILE_ATTRIBUTE = re.compile(
+    r"\bfile (?:size|permissions?|mode|owner)\b"
+    r"|\b(?:size|permissions?|mode|owner) of\b.*\bfile\b",
+    re.IGNORECASE,
+)
+_DIRECTORY_EXISTS = re.compile(
+    r"\b(?:directory|folder) (?:(?:should|must) )?(?:exists?|is present)\b",
     re.IGNORECASE,
 )
 _LOCAL_TARGET = re.compile(r"\blocal destination\b", re.IGNORECASE)
@@ -317,6 +328,34 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
             return _name_ssh_library(keyword)
         return self.file_generator.generate_absence_keyword(data, kind)
 
+    def _generate_misread_keywords(
+        self, intent: IntentType | None, description: str, test_data: str
+    ) -> str:
+        """Generate keywords for steps that mean something else than their intent."""
+        if intent in _GETS_FILE and _FILE_ATTRIBUTE.search(description):
+            # Get File would download the file
+            return unconverted_step(description)
+        if intent not in _PAGE_CHECKS:
+            return ""
+        # Data with SQL in it is a query, however the step describes the check
+        if contains_sql(test_data):
+            return self.database_generator.generate_query_keyword(test_data)
+        if _DIRECTORY_EXISTS.search(description):
+            data = test_data if find_path(test_data) else description
+            if find_path(data):
+                return self._generate_directory_check(description, data)
+        return ""
+
+    def _generate_directory_check(self, description: str, data: str) -> str:
+        """Generate a check that a directory exists."""
+        if self._is_ssh_context(description, data):
+            return _name_ssh_library(
+                self.ssh_generator.generate_directory_operations_keyword(
+                    data, "verify_exists"
+                )
+            )
+        return self.file_generator.generate_exists_keyword(data, "directory")
+
     def _recognize_intent(self, description: str, test_data: str) -> IntentType | None:
         """Return what the step wants to do."""
         intent = IntentRecognitionEngine.recognize_intent(
@@ -338,14 +377,6 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
         """Detect required Robot Framework libraries from step content."""
         return LibraryDetector.detect_libraries_from_steps(steps, json_data)
 
-    def _get_parser(self) -> GenericTestFileParser:
-        """Get parser instance."""
-        return GenericTestFileParser()
-
-    def _extract_field(self, data: dict[str, Any], field_names: list[str]) -> str:
-        """Extract value from first matching field name."""
-        return extract_field(data, field_names)
-
     def _determine_robot_keyword(
         self, description: str, test_data: str, expected: str
     ) -> str:
@@ -361,9 +392,9 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
         if combined_keywords:
             return combined_keywords
 
-        # Data with SQL in it is a query, however the step describes the check
-        if intent in _PAGE_CHECKS and contains_sql(test_data):
-            return self.database_generator.generate_query_keyword(test_data)
+        misread = self._generate_misread_keywords(intent, description, test_data)
+        if misread:
+            return misread
 
         # Delegate to specialized generators (using IntentType enums)
         web = self.web_generator
@@ -640,6 +671,12 @@ class GenericKeywordGenerator(BaseKeywordGenerator):
     def _handle_file_transfer(self, description: str, test_data: str) -> str:
         """Handle file transfer operations, routing to SSH or local file operations."""
         if self._is_ssh_context(description, test_data):
+            within_server = _WITHIN_SERVER.search(description)
+            if within_server:
+                command = "mv" if within_server["verb"].lower() == "move" else "cp"
+                return self.ssh_generator.generate_remote_transfer_keyword(
+                    test_data, command
+                )
             if _UPLOADS.search(description):
                 operation = "upload"
             elif _DOWNLOADS.search(description) or _LOCAL_TARGET.search(test_data):

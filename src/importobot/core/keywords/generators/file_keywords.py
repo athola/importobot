@@ -52,17 +52,21 @@ class FileKeywordGenerator(BaseKeywordGenerator):
             return "    ".join(["SSHLibrary.Get File", *paths])
         return f"Get File    {find_path(test_data) or '${FILE_PATH}'}"
 
-    def generate_exists_keyword(self, test_data: str) -> str:
-        """Generate file exists verification keyword."""
-        return f"File Should Exist    {find_path(test_data) or '${FILE_PATH}'}"
+    def generate_exists_keyword(self, test_data: str, kind: str = "file") -> str:
+        """Generate a check that a file or directory exists."""
+        return self._generate_existence_check("Should Exist", test_data, kind)
 
     def generate_absence_keyword(self, test_data: str, kind: str = "file") -> str:
         """Generate a check that a file or directory does not exist."""
+        return self._generate_existence_check("Should Not Exist", test_data, kind)
+
+    def _generate_existence_check(self, check: str, test_data: str, kind: str) -> str:
+        """Generate a check of a path for a file or directory."""
         if kind == "directory":
             path = labelled_value(test_data, "directory", "dir", "folder")
             path = path or find_path(test_data) or "${DIRECTORY_PATH}"
-            return f"Directory Should Not Exist    {path}"
-        return f"File Should Not Exist    {find_path(test_data) or '${FILE_PATH}'}"
+            return f"Directory {check}    {path}"
+        return f"File {check}    {find_path(test_data) or '${FILE_PATH}'}"
 
     def generate_remove_keyword(self, test_data: str) -> str:
         """Generate file removal keyword."""

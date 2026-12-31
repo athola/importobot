@@ -1,6 +1,7 @@
 """Generative tests for SSH keywords, ensuring all 42 keywords are covered."""
 
 import json
+import re
 import sys
 import tempfile
 import time
@@ -305,13 +306,25 @@ class TestSSHKeywordCoverage:
             ) as robot_file:
                 robot_file_path = robot_file.name
 
-            # convert_file raises exception on failure, returns None on success
             convert_file(temp_file_path, robot_file_path)
+            keywords = [
+                line.split("    ")[1]
+                for line in Path(robot_file_path).read_text("utf-8").splitlines()
+                if re.match(r" {4}\w", line)
+            ]
 
         finally:
             Path(temp_file_path).unlink(missing_ok=True)
             if robot_file_path:
                 Path(robot_file_path).unlink(missing_ok=True)
+
+        assert keywords == [
+            "Put File",
+            "SSHLibrary.File Should Exist",
+            "Fail",  # SSHLibrary has no keyword that reads permissions
+            "Execute Command",
+            "SSHLibrary.File Should Not Exist",
+        ]
 
     def test_ssh_interactive_shell_workflow(
         self, ssh_generator: SSHKeywordTestGenerator

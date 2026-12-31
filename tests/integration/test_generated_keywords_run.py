@@ -488,6 +488,65 @@ def test_ssh_connections_use_the_given_port(data: str, expected: list[str]) -> N
     assert _keywords(("Connect to the ssh server", data, "")) == expected
 
 
+@pytest.mark.parametrize(
+    ("step", "command"),
+    [
+        ("Move file on SSH server", "mv"),
+        ("Copy file on SSH server", "cp"),
+    ],
+)
+def test_a_file_moved_on_the_server_stays_there(step: str, command: str) -> None:
+    """Put File would upload a file from the machine that runs the tests."""
+    data = "source: /srv/old.txt destination: /srv/new.txt"
+
+    assert _keywords((step, data, "")) == [
+        f"Execute Command    {command} /srv/old.txt /srv/new.txt",
+        "SSHLibrary.File Should Exist    /srv/new.txt",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("step", "keyword"),
+    [
+        ("Move file to SSH server", "Put File"),
+        ("Copy file to the remote server", "Put File"),
+        ("Copy file from the server", "SSHLibrary.Get File"),
+    ],
+)
+def test_a_file_moved_between_machines_is_transferred(step: str, keyword: str) -> None:
+    data = "source: /srv/a.txt destination: /srv/b.txt"
+
+    assert _keywords((step, data, "")) == [f"{keyword}    /srv/a.txt    /srv/b.txt"]
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        "Get file permissions on SSH server",
+        "Get file size on SSH server",
+        "Get the size of the file on the server",
+    ],
+)
+def test_asking_about_a_file_does_not_download_it(step: str) -> None:
+    """SSHLibrary has no keyword for this, so the author must write the step."""
+    assert _keywords((step, "path: /srv/a.txt", "")) == [
+        f"Fail    Step not converted: {step}"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("step", "keyword"),
+    [
+        ("Verify directory exists on SSH server", "SSHLibrary.Directory Should Exist"),
+        ("Check that the folder exists", "Directory Should Exist"),
+    ],
+)
+def test_a_directory_is_not_looked_for_on_a_page(step: str, keyword: str) -> None:
+    assert _keywords((step, "path: /srv/data", "The directory exists")) == [
+        f"{keyword}    /srv/data"
+    ]
+
+
 @pytest.mark.parametrize("path", ["/home/bob/a.txt", "/etc/a.conf", "/tmp/a.txt"])
 def test_a_path_alone_does_not_make_a_file_remote(path: str) -> None:
     """These folders exist on the machine that runs the tests, too."""
