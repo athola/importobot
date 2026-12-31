@@ -375,7 +375,7 @@ class LocalStorageBackend(StorageBackend):
         metadata = self._load_metadata_from_file(metadata_path)
         data_id = metadata_path.stem
 
-        if not self._matches_query(data_id, metadata, query):
+        if not matches_query_filters(data_id, metadata, query):
             return 0, None
 
         if not should_materialize and not query.filters:
@@ -669,10 +669,3 @@ class LocalStorageBackend(StorageBackend):
         except Exception as e:
             logger.error("Failed to restore layer %s: %s", layer_name, str(e))
             return False
-
-    def _matches_query(
-        self, data_id: str, metadata: LayerMetadata, query: LayerQuery
-    ) -> bool:
-        """Check if a data item matches the query criteria."""
-        # Use shared query filter logic
-        return matches_query_filters(data_id, metadata, query)

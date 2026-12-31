@@ -1,7 +1,7 @@
 """Parse customer documentation to extract test data schema information.
 
-This module enables users to provide documentation (e.g., SOPs, READMEs) that
-describes their test data format, thereby enhancing parsing quality and suggestions.
+Documents such as SOPs and READMEs can describe a team's test data format. The
+field names and descriptions found there improve parsing and suggestions.
 
 Security Considerations
 -----------------------

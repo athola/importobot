@@ -1,10 +1,10 @@
-"""Robust command security validation and sanitization utilities.
+"""Validate and sanitize commands before they are run.
 
-This module provides enterprise-grade security for command execution with:
+This module provides:
 - Whitelist-based command validation
 - Parameter validation and sanitization
 - Context-aware security levels
-- Comprehensive audit logging
+- Audit logging
 - Built-in security policies for different environments
 """
 

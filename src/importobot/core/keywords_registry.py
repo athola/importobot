@@ -12,7 +12,6 @@ from importobot.core.pattern_matcher import IntentType, PatternMatcher
 class RobotFrameworkKeywordRegistry:
     """A centralized registry of Robot Framework keywords across major libraries."""
 
-    # Comprehensive Robot Framework library coverage
     KEYWORD_LIBRARIES: ClassVar[dict[str, Any]] = {
         # BuiltIn Library (always available)
         "builtin": {

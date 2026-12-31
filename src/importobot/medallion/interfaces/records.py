@@ -14,7 +14,7 @@ from .enums import DataQuality, ProcessingStatus
 
 @dataclass(frozen=True)
 class RecordMetadata:
-    """Enhanced metadata for medallion layer records with comprehensive tracking."""
+    """Metadata of a record in a medallion layer."""
 
     record_id: str = field(default_factory=lambda: str(uuid.uuid4()))
     version: str = "1.0"
@@ -58,7 +58,7 @@ class RecordMetadata:
 
 @dataclass(frozen=True)
 class BronzeRecord:
-    """Immutable Bronze layer record for raw data with comprehensive tracking.
+    """Immutable Bronze layer record for raw data.
 
     Bronze layer stores raw, unprocessed data with full metadata and lineage
     tracking as defined in Databricks Medallion Architecture patterns.

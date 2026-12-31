@@ -44,17 +44,11 @@ class ComparisonAnalyzer:
         self, steps: list[dict[str, Any]], case_num: int, suggestions: list[str]
     ) -> None:
         """Check for opportunities to add result comparison steps."""
-        command_steps = self._collect_command_steps(steps)
+        command_steps = collect_command_steps(steps)
         comparison_candidates = self._group_comparable_commands(command_steps)
 
         if len(comparison_candidates) >= 2 and not self._comparison_step_exists(steps):
             self._suggest_comparison(comparison_candidates, case_num, suggestions)
-
-    def _collect_command_steps(
-        self, steps: list[dict[str, Any]]
-    ) -> list[dict[str, Any]]:
-        """Collect steps that contain command execution."""
-        return collect_command_steps(steps)
 
     def _comparison_step_exists(self, steps: list[dict[str, Any]]) -> bool:
         """Check whether a generated comparison step already exists."""
@@ -160,9 +154,7 @@ class ComparisonAnalyzer:
 
         # Only the outputs of the same command can be equal
         by_signature: dict[str, list[dict[str, Any]]] = {}
-        for entry in self._group_comparable_commands(
-            self._collect_command_steps(steps)
-        ):
+        for entry in self._group_comparable_commands(collect_command_steps(steps)):
             by_signature.setdefault(entry["signature"], []).append(entry)
 
         inserted_pairs = 0

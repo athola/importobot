@@ -4,7 +4,10 @@ import json
 import re
 from typing import Any
 
-from importobot.core.keywords.base_generator import BaseKeywordGenerator
+from importobot.core.keywords.base_generator import (
+    BaseKeywordGenerator,
+    PatternExtractionMixin,
+)
 from importobot.core.keywords.generators.step_meaning import (
     Polarity,
     expected_texts,
@@ -21,13 +24,8 @@ from importobot.utils.step_processing import extract_step_information
 from importobot.utils.validation import mark_imported_text, unmark_imported_text
 
 
-class ConversionKeywordsMixin:
+class ConversionKeywordsMixin(PatternExtractionMixin):
     """Mixin for type conversion keywords."""
-
-    def _extract_pattern(self, text: str, pattern: str) -> str:
-        """Extract pattern from text."""
-        match = re.search(pattern, text, re.IGNORECASE)
-        return match.group(1) if match else ""
 
     def generate_convert_to_integer_keyword(self, test_data: str) -> str:
         """Generate Convert To Integer keyword."""
@@ -87,13 +85,8 @@ def _unresolved_name(name: str) -> str:
     return f"{sigil or '$'}{bare or braced}"
 
 
-class VariableKeywordsMixin:
+class VariableKeywordsMixin(PatternExtractionMixin):
     """Mixin for variable manipulation keywords."""
-
-    def _extract_pattern(self, text: str, pattern: str) -> str:
-        """Extract pattern from text."""
-        match = re.search(pattern, text, re.IGNORECASE)
-        return match.group(1) if match else ""
 
     def generate_log_keyword(self, test_data: str) -> str:
         """Generate Log keyword."""
@@ -147,13 +140,8 @@ class VariableKeywordsMixin:
         return f"Get Length    {item}"
 
 
-class AssertionKeywordsMixin:
+class AssertionKeywordsMixin(PatternExtractionMixin):
     """Mixin for assertion and verification keywords."""
-
-    def _extract_pattern(self, text: str, pattern: str) -> str:
-        """Extract pattern from text."""
-        match = re.search(pattern, text, re.IGNORECASE)
-        return match.group(1) if match else ""
 
     def generate_length_should_be_keyword(self, test_data: str, expected: str) -> str:
         """Generate Length Should Be keyword."""
@@ -230,13 +218,8 @@ class AssertionKeywordsMixin:
         return re.sub(r"^Should ", "Should Not ", keywords, flags=re.MULTILINE)
 
 
-class ControlFlowKeywordsMixin:
+class ControlFlowKeywordsMixin(PatternExtractionMixin):
     """Mixin for control flow keywords."""
-
-    def _extract_pattern(self, text: str, pattern: str) -> str:
-        """Extract pattern from text."""
-        match = re.search(pattern, text, re.IGNORECASE)
-        return match.group(1) if match else ""
 
     def generate_evaluate_keyword(self, test_data: str) -> str:
         """Generate Evaluate keyword."""
@@ -308,13 +291,8 @@ def _split_items(text: str) -> list[str]:
     return [re.sub(r'^"([^"]*)"$', r"\1", item) for item in items if item]
 
 
-class DataStructureKeywordsMixin:
+class DataStructureKeywordsMixin(PatternExtractionMixin):
     """Mixin for data structure keywords."""
-
-    def _extract_pattern(self, text: str, pattern: str) -> str:
-        """Extract pattern from text."""
-        match = re.search(pattern, text, re.IGNORECASE)
-        return match.group(1) if match else ""
 
     def generate_get_count_keyword(self, test_data: str, expected: str) -> str:
         """Generate Get Count keyword."""
@@ -381,7 +359,7 @@ class BuiltInKeywordGenerator(
         # Check if test_data is malformed and provide helpful guidance
         if test_data and not self._is_valid_test_data(test_data, description):
             # Add helpful parameter guidance comment
-            guidance_comment = self._generate_parameter_guidance(description, test_data)
+            guidance_comment = self._generate_parameter_guidance(description)
             lines.append(f"    {guidance_comment}")
             lines.append(unconverted_step(description, test_data))
             return lines
@@ -436,12 +414,6 @@ class BuiltInKeywordGenerator(
         # Default case
         return unconverted_step(description, test_data)
 
-    # Helper methods for the main class
-    def _extract_pattern(self, text: str, pattern: str) -> str:
-        """Extract pattern from text."""
-        match = re.search(pattern, text, re.IGNORECASE)
-        return match.group(1) if match else ""
-
     def _is_valid_test_data(self, test_data: str, description: str) -> bool:
         """Check if test_data contains valid structured data for given description.
 
@@ -488,9 +460,8 @@ class BuiltInKeywordGenerator(
         # For other cases, assume it's valid if it contains some structure
         return ":" in test_data or "=" in test_data
 
-    def _generate_parameter_guidance(self, description: str, test_data: str) -> str:
+    def _generate_parameter_guidance(self, description: str) -> str:
         """Generate helpful parameter guidance comments for malformed test data."""
-        _ = test_data  # Unused parameter, kept for interface consistency
         desc_lower = description.lower()
 
         if "convert to number" in desc_lower:

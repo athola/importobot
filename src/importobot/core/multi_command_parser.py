@@ -1,7 +1,6 @@
 """Provides multi-command parsing for Robot Framework conversion.
 
-This module facilitates the conversion of single JSON test steps into multiple
-Robot Framework commands, enabling more sophisticated test automation scenarios.
+One JSON step can need several commands, such as filling in each field of a form.
 """
 
 import json
@@ -50,11 +49,7 @@ def _join_json(parts: list[str]) -> list[str]:
 
 
 class MultiCommandParser:
-    """Generate multiple Robot Framework commands from a single JSON step.
-
-    This parser converts single JSON test steps into multiple Robot Framework commands,
-    thereby enabling more sophisticated test automation scenarios.
-    """
+    """Generate multiple Robot Framework commands from a single JSON step."""
 
     def parse_test_data(self, test_data: str) -> dict[str, str]:
         """Parse a test data string into key-value pairs."""
@@ -139,7 +134,7 @@ class MultiCommandParser:
         )
 
         # Detect the type of operations needed
-        if self._is_form_filling_operation(description, parsed_data):
+        if self._is_form_filling_operation(description):
             keywords.extend(
                 self._generate_form_filling_keywords(parsed_data, full_context)
             )
@@ -161,13 +156,8 @@ class MultiCommandParser:
 
         return keywords
 
-    def _is_form_filling_operation(
-        self, description: str, parsed_data: dict[str, str]
-    ) -> bool:
+    def _is_form_filling_operation(self, description: str) -> bool:
         """Check if the operation is a form-filling action."""
-        # parsed_data parameter is kept for interface consistency
-        # but not used in this implementation
-        _ = parsed_data  # Mark as intentionally unused
         return bool(_FORM.search(description))
 
     def _is_database_operation(self, description: str) -> bool:

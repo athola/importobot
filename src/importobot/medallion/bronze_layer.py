@@ -171,7 +171,7 @@ class BronzeLayer(BaseMedallionLayer):
             self._lineage_store[data_id] = lineage
             self._register_in_memory_record(data_id, start_time)
             self._enforce_in_memory_capacity()
-            self._cache_bronze_record(data_id)
+            self._resolve_cached_record(data_id)
 
             errors = []
             if not self._persist(data_id, data, metadata):
@@ -426,7 +426,7 @@ class BronzeLayer(BaseMedallionLayer):
         )
 
     def get_record_lineage(self, record_id: str) -> DataLineage | None:
-        """Retrieve comprehensive lineage information for a specific record.
+        """Retrieve lineage information for a specific record.
 
         Args:
             record_id: The unique identifier for the record
@@ -632,9 +632,9 @@ class BronzeLayer(BaseMedallionLayer):
             )
 
             records.append(
-                self._build_bronze_record(
+                BronzeRecord(
                     data=data,
-                    record_metadata=record_metadata,
+                    metadata=record_metadata,
                     format_detection=self._create_format_detection(
                         metadata.format_type,
                         method="storage_query",
@@ -691,26 +691,6 @@ class BronzeLayer(BaseMedallionLayer):
             source_location=str(source_path),
         )
 
-    def _build_bronze_record(
-        self,
-        *,
-        data: Any,
-        record_metadata: RecordMetadata,
-        format_detection: FormatDetectionResult,
-        lineage: DataLineage,
-    ) -> BronzeRecord:
-        """Create a BronzeRecord instance with the provided metadata."""
-        return BronzeRecord(
-            data=data,
-            metadata=record_metadata,
-            format_detection=format_detection,
-            lineage=lineage,
-        )
-
-    def _cache_bronze_record(self, record_id: str) -> None:
-        """Cache immutable BronzeRecord for fast retrieval."""
-        self._resolve_cached_record(record_id)
-
     def _resolve_cached_record(self, record_id: str) -> BronzeRecord | None:
         """Return a cached BronzeRecord, constructing it if absent."""
         cached = self._record_cache.get(record_id)
@@ -732,9 +712,9 @@ class BronzeLayer(BaseMedallionLayer):
             source_path=metadata.source_path,
         )
 
-        cached_record = self._build_bronze_record(
+        cached_record = BronzeRecord(
             data=data,
-            record_metadata=record_metadata,
+            metadata=record_metadata,
             format_detection=self._create_format_detection(
                 metadata.format_type,
                 method="metadata_analysis",

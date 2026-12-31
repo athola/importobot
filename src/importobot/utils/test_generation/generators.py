@@ -510,7 +510,6 @@ class TestSuiteGenerator:
         # Create output directory before validation
         Path(output_dir).mkdir(parents=True, exist_ok=True)
 
-        # Comprehensive resource validation
         self.resource_manager.validate_generation_request(total_tests, output_dir)
 
         # Start operation tracking

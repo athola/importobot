@@ -31,7 +31,7 @@ class FormatDetectionResult:
 
 @dataclass(frozen=True)
 class DataLineage:
-    """Comprehensive data lineage tracking for medallion architecture."""
+    """Where a record came from and how it was transformed."""
 
     source_id: str
     source_type: str  # "file", "api", "stream", etc.

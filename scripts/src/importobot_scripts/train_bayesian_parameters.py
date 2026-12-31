@@ -2,11 +2,11 @@
 """Train Bayesian confidence parameters from empirical test data.
 
 This script:
-1. Loads labeled test data from integration test fixtures
+1. Loads labeled test data (the loader has none yet, see issue #83)
 2. Learns optimal P(E|¬H) parameters (a, b, c) from cross-format evidence
 3. Learns optimal priors from format frequency
 4. Validates learned parameters vs hardcoded baseline
-5. Updates shared_config.py with learned parameters if improvement > 10%
+5. Prints the learned parameters to copy into shared_config.py
 
 Usage:
     uv run python -m importobot_scripts.train_bayesian_parameters

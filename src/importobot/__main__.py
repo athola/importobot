@@ -112,7 +112,7 @@ def _handle_error(e: Exception) -> None:
         logger.error(str(e))
         sys.exit(1)
     elif isinstance(e, json.JSONDecodeError):
-        # User-friendly error for corrupted JSON files
+        # The file is not valid JSON
         logger.error(str(e))  # This now contains our enhanced message
         sys.exit(1)
     elif isinstance(e, (FileNotFoundError, ValueError, IOError)):

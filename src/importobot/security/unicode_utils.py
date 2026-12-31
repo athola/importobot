@@ -52,7 +52,7 @@ def detect_string_encoding(
     has_katakana = any(0x30A0 <= ord(char) <= 0x30FF for char in text)  # Katakana
     has_japanese = has_hiragana or has_katakana
 
-    # Chinese characters - more comprehensive ranges
+    # Chinese characters
     has_chinese = any(
         0x4E00 <= ord(char) <= 0x9FFF  # CJK Unified Ideographs
         or 0x3400 <= ord(char) <= 0x4DBF  # CJK Unified Ideographs Extension A
@@ -141,7 +141,7 @@ def normalize_unicode_string(
 # Digits, spaces and punctuation are used with every language
 _SHARED_CHARACTERS = frozenset(string.digits + string.punctuation + " \t\n\r")
 
-# Language character ranges (more comprehensive)
+# Language character ranges
 _LANGUAGE_RANGES = {
     "en": [(0x0000, 0x007F)],  # ASCII
     "ja": [

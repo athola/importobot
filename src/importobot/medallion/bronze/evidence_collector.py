@@ -96,14 +96,12 @@ class EvidenceCollector:
     def _build_format_patterns(self) -> dict[SupportedFormat, dict[str, Any]]:
         """Construct indicator and pattern definitions for each registered format.
 
-        Stores full field information including weights from format definitions,
-        not just field names. This ensures discriminative evidence weighting.
+        The weights of the fields are kept, because they decide between formats.
         """
         patterns: dict[SupportedFormat, dict[str, Any]] = {}
         for format_type, format_def in self._format_registry.get_all_formats().items():
             all_fields = format_def.get_all_fields()
 
-            # Store fields with their weights, not just names
             patterns[format_type] = {
                 "required_keys": [
                     field.name

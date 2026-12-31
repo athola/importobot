@@ -1,14 +1,7 @@
 """Evidence accumulation system for format detection confidence scoring.
 
-Based on medallion architecture best practices and Bayesian evidence accumulation
-research, this module provides a mathematically sound confidence scoring system
-that avoids arbitrary scaling factors.
-
-Key principles:
-1. Evidence accumulation follows Bayesian principles
-2. Confidence reflects quality of evidence, not just quantity
-3. Handles edge cases, ties, and uncertainty quantification
-4. Provides transparent reasoning for confidence scores
+Turns the evidence for each format into a probability with Bayes' theorem. Weak,
+sparse or tied evidence lowers the confidence through penalty factors.
 """
 
 from __future__ import annotations
@@ -166,11 +159,10 @@ class EvidenceAccumulator:
     ) -> dict[str, int | float]:
         """Calculate properly normalized multi-class Bayesian confidence scores.
 
-        This implements the mathematically correct multi-class Bayesian formula:
+        This is the multi-class form of Bayes' theorem:
             P(H_i|E) = P(E|H_i) * P(H_i) / Σ_j[P(E|H_j) * P(H_j)]
 
-        where the denominator sums over ALL format hypotheses, not just
-        the binary "format vs not-format" case.
+        where the denominator sums over all format hypotheses.
 
         Args:
             format_likelihoods: Dictionary mapping format names to their
@@ -254,7 +246,7 @@ class EvidenceAccumulator:
         elif profile.format_name in REQUIRED_FIELD_FORMATS and any(
             item.source.is_missing() for item in profile.evidence_items
         ):
-            # Missing required indicators should dramatically reduce confidence for the
+            # Missing required indicators reduce confidence for the
             # structured formats that rely on them.
             penalty_factor = min(penalty_factor, REQUIRED_FIELD_PENALTY)
 

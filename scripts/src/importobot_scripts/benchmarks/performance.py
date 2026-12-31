@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Comprehensive performance benchmarks for Importobot.
+"""Performance benchmarks for Importobot.
 
 This script validates performance across multiple domains:
 1. LRU cache cleanup (O(n) → O(log n) per entry removal)
@@ -554,7 +554,7 @@ class ConversionPerformanceBenchmark:
 
 
 class ComprehensivePerformanceBenchmark:
-    """Comprehensive performance benchmark suite."""
+    """Performance benchmark suite."""
 
     def __init__(self) -> None:
         """Initialize all benchmark components."""
@@ -739,9 +739,9 @@ class ComprehensivePerformanceBenchmark:
 
 
 def main() -> None:
-    """Run comprehensive performance benchmarks."""
+    """Run the performance benchmarks."""
     parser = argparse.ArgumentParser(
-        description="Run Importobot comprehensive performance benchmarks"
+        description="Run Importobot performance benchmarks"
     )
     parser.add_argument(
         "--types",

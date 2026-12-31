@@ -1,6 +1,7 @@
 """Base keyword generator with shared functionality."""
 
 import json
+import re
 from abc import ABC, abstractmethod
 from typing import Any
 
@@ -105,7 +106,16 @@ def render_documentation(test_data: dict[str, Any]) -> list[str]:
     return [f"    [Documentation]    {text}", *hidden]
 
 
-class BaseKeywordGenerator(KeywordGenerator, ABC):
+class PatternExtractionMixin:
+    """Mixin for reading values out of test data."""
+
+    def _extract_pattern(self, text: str, pattern: str) -> str:
+        """Extract pattern from text."""
+        match = re.search(pattern, text, re.IGNORECASE)
+        return match.group(1) if match else ""
+
+
+class BaseKeywordGenerator(PatternExtractionMixin, KeywordGenerator, ABC):
     """Base class for domain-specific keyword generators."""
 
     def __init__(self) -> None:

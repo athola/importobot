@@ -247,7 +247,7 @@ class SecurityGateway:
 
         # NOTE: This gateway hardens XSS vectors at API boundaries. SQL injection,
         # LDAP injection, and XXE are out of scope because this service neither
-        # executes database or directory queries nor processes XML payloads—it
+        # executes database or directory queries nor processes XML payloads. It
         # only receives JSON and delegates data storage to downstream layers with
         # their own validators.
 

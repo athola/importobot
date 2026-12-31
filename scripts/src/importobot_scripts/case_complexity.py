@@ -313,7 +313,7 @@ class TestCaseComplexityAnalyzer:
         return min(total_amplification, 1.5)
 
     def get_complexity_summary(self, test_data: dict[str, Any]) -> dict[str, Any]:
-        """Get comprehensive complexity analysis summary.
+        """Get complexity analysis summary.
 
         Args:
             test_data: Dictionary representing test case data

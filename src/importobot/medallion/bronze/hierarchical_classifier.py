@@ -369,7 +369,7 @@ class HierarchicalClassifier:
         return tokens
 
     def _build_stage1_indicator_tokens(self) -> set[str]:
-        """Build comprehensive indicator tokens for Stage 1 validation."""
+        """Build the indicator tokens for Stage 1 validation."""
         indicator_tokens = {
             indicator.lower() for indicator in self.TEST_DATA_INDICATORS
         }

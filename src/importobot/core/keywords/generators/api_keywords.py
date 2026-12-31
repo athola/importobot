@@ -133,8 +133,3 @@ class APIKeywordGenerator(BaseKeywordGenerator):
 
         lines.append(keyword)
         return lines
-
-    def _extract_pattern(self, text: str, pattern: str) -> str:
-        """Extract pattern from text."""
-        match = re.search(pattern, text, re.IGNORECASE)
-        return match.group(1) if match else ""

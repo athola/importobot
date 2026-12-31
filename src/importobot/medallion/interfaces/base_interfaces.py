@@ -101,7 +101,7 @@ class DataLayer(ABC):
 
     @abstractmethod
     def get_record_lineage(self, record_id: str) -> DataLineage | None:
-        """Retrieve comprehensive lineage information for a specific record."""
+        """Retrieve lineage information for a specific record."""
         pass  # pylint: disable=unnecessary-pass
 
     @abstractmethod

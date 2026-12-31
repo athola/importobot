@@ -102,8 +102,6 @@ class FileOperations:
             self.loader.demo_logger.warning(
                 f"Could not remove temporary file {file_path}: {e}"
             )
-        except Exception:
-            pass
 
 
 class CommandRunner:

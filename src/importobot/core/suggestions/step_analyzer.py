@@ -12,7 +12,6 @@ from importobot.core.constants import (
 from importobot.core.field_definitions import TEST_SCRIPT_FIELDS
 from importobot.core.parsers import GenericTestFileParser
 from importobot.utils.logging import get_logger
-from importobot.utils.step_processing import collect_command_steps
 
 from .steps import steps_container
 
@@ -71,12 +70,6 @@ class StepAnalyzer:
                 f"{indices}. Consider reordering steps to follow sequence: "
                 f"{expected_sequence_0} or {expected_sequence_1}"
             )
-
-    def collect_command_steps(
-        self, steps: list[dict[str, Any]]
-    ) -> list[dict[str, Any]]:
-        """Collect steps that contain command execution."""
-        return collect_command_steps(steps)
 
     def improve_steps(
         self,
